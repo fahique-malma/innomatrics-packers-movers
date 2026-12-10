@@ -1,0 +1,172 @@
+import { useEffect } from "react";
+import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
+
+import { AppProvider } from "./context/AppContext";
+import Navbar from "./components/Navbar";
+import ProtectedRoute from "./components/ProtectedRoute";
+import FloatingActions from "./components/FloatingActions";
+import Toast from "./components/Toast";
+import ConfirmModal from "./components/ConfirmModal";
+import AuthModal from "./components/AuthModal";
+
+import Home from "./pages/Home";
+import About from "./pages/About";
+import Services from "./pages/Services";
+import ServiceDetail from "./pages/ServiceDetail";
+import Works from "./pages/Works";
+import Quote from "./pages/Quote";
+import TrackShipment from "./pages/TrackShipment";
+import Contact from "./pages/Contact";
+import Login from "./pages/Login";
+import Dashboard from "./pages/Dashboard";
+import Admn from "./pages/Admn";
+
+function ScrollToTop() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
+  return null;
+}
+
+function AppRoutes() {
+  const { pathname } = useLocation();
+  const isAdminArea = pathname.startsWith("/admin");
+
+  return (
+    <>
+      <ScrollToTop />
+      {!isAdminArea && <Navbar />}
+
+      <main className={isAdminArea ? "admin-main" : undefined} id="app">
+        <Routes>
+          <Route path="/" element={<Home />} />
+          <Route path="/about" element={<About />} />
+          <Route path="/services" element={<Services />} />
+          <Route
+            path="/household"
+            element={<ServiceDetail serviceKey="household" />}
+          />
+          <Route
+            path="/office"
+            element={<ServiceDetail serviceKey="office" />}
+          />
+          <Route
+            path="/vehicle"
+            element={<ServiceDetail serviceKey="vehicle" />}
+          />
+          <Route path="/works" element={<Works />} />
+          <Route path="/quote" element={<Quote />} />
+          <Route path="/track" element={<TrackShipment />} />
+          <Route path="/contact" element={<Contact />} />
+          <Route
+            path="/login"
+            element={<Login key="login" initialMode="in" />}
+          />
+          <Route
+            path="/signup"
+            element={<Login key="signup" initialMode="up" />}
+          />
+          <Route
+            path="/dashboard"
+            element={
+              <ProtectedRoute>
+                <Dashboard />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin"
+            element={
+              <ProtectedRoute requireAdmin>
+                <Admn section="dashboard" />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/enquiries"
+            element={
+              <ProtectedRoute requireAdmin>
+                <Admn section="enquiries" />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/customers"
+            element={
+              <ProtectedRoute requireAdmin>
+                <Admn section="customers" />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/inventory"
+            element={
+              <ProtectedRoute requireAdmin>
+                <Admn section="inventory" />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/quotations"
+            element={
+              <ProtectedRoute requireAdmin>
+                <Admn section="quotations" />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/bookings"
+            element={
+              <ProtectedRoute requireAdmin>
+                <Admn section="bookings" />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/shipments"
+            element={
+              <ProtectedRoute requireAdmin>
+                <Admn section="shipments" />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/invoices"
+            element={
+              <ProtectedRoute requireAdmin>
+                <Admn section="invoices" />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/config"
+            element={
+              <ProtectedRoute requireAdmin>
+                <Admn section="config" />
+              </ProtectedRoute>
+            }
+          />
+          <Route path="*" element={<Home />} />
+        </Routes>
+      </main>
+
+      {!isAdminArea && <FloatingActions />}
+      <Toast />
+      <ConfirmModal />
+      <AuthModal />
+    </>
+  );
+}
+
+function App() {
+  return (
+    <AppProvider>
+      <BrowserRouter>
+        <AppRoutes />
+      </BrowserRouter>
+    </AppProvider>
+  );
+}
+
+export default App;
