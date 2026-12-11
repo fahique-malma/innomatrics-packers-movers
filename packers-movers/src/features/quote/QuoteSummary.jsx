@@ -1,5 +1,6 @@
 import React from "react";
 import { useApp } from "../../context/useApp";
+import UiIcon from "../../components/UiIcon";
 import { calculateEstimate, formatINR } from "../../data/mockData";
 
 const QuoteSummary = () => {
@@ -47,7 +48,12 @@ const QuoteSummary = () => {
           </div>
         </div>
 
-        {hint && <p className="mu">💡 {hint}</p>}
+        {hint && (
+          <p className="mu icon-label">
+            <UiIcon name="lightbulb" size={16} />
+            {hint}
+          </p>
+        )}
 
         <div className="note">
           Indicative only. The final quotation is subject to admin verification.

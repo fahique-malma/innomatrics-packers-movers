@@ -87,7 +87,7 @@ export const SHIPMENT_STAGES = [
 export const SERVICES = {
   household: {
     slug: "household",
-    icon: "🏠",
+    icon: "house",
     title: "Household Shifting",
     description:
       "Careful packing, loading, transport and unloading for homes of every size.",
@@ -100,7 +100,7 @@ export const SERVICES = {
   },
   office: {
     slug: "office",
-    icon: "🏢",
+    icon: "building",
     title: "Office Relocation",
     description:
       "Planned moves with minimal downtime for small offices and growing teams.",
@@ -113,7 +113,7 @@ export const SERVICES = {
   },
   vehicle: {
     slug: "vehicle",
-    icon: "🚗",
+    icon: "car",
     title: "Vehicle Transportation",
     description:
       "Cars and bikes moved on covered carriers with a condition check at pickup and delivery.",
@@ -347,15 +347,15 @@ export const SAMPLE_SHIPMENTS = {
 };
 
 export const ADMIN_TABS = [
-  { path: "/admin", label: "Dashboard", icon: "📊", end: true },
-  { path: "/admin/enquiries", label: "Enquiries", icon: "📥" },
-  { path: "/admin/customers", label: "Customers", icon: "👥" },
-  { path: "/admin/inventory", label: "Inventory", icon: "📋" },
-  { path: "/admin/quotations", label: "Quotations", icon: "📝" },
-  { path: "/admin/bookings", label: "Bookings", icon: "📦" },
-  { path: "/admin/shipments", label: "Shipment tracking", icon: "🚚" },
-  { path: "/admin/invoices", label: "Invoices", icon: "🧾" },
-  { path: "/admin/config", label: "Settings", icon: "⚙️" },
+  { path: "/admin", label: "Dashboard", icon: "dashboard", end: true },
+  { path: "/admin/enquiries", label: "Enquiries", icon: "inbox" },
+  { path: "/admin/customers", label: "Customers", icon: "users" },
+  { path: "/admin/inventory", label: "Inventory", icon: "checklist" },
+  { path: "/admin/quotations", label: "Quotations", icon: "file" },
+  { path: "/admin/bookings", label: "Bookings", icon: "package" },
+  { path: "/admin/shipments", label: "Shipment tracking", icon: "truck" },
+  { path: "/admin/invoices", label: "Invoices", icon: "receipt" },
+  { path: "/admin/config", label: "Settings", icon: "settings" },
 ];
 
 export function formatINR(amount) {

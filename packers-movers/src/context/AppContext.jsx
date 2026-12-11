@@ -463,7 +463,14 @@ export function AppProvider({ children }) {
     });
   };
 
-  const applyQuickEstimate = ({ houseType, fromCity, toCity }) => {
+  const applyQuickEstimate = ({
+    houseType,
+    fromCity,
+    toCity,
+    name,
+    phone,
+    email,
+  }) => {
     const currentCust = auth
       ? customers.find((c) => c.id === currentCustomerId)
       : null;
@@ -480,6 +487,9 @@ export function AppProvider({ children }) {
 
       return {
         ...base,
+        name: name !== undefined ? name : base.name,
+        phone: phone !== undefined ? phone : base.phone,
+        email: email !== undefined ? email : base.email,
         type: houseType || base.type,
         from: fromCity !== undefined ? fromCity : base.from,
         to: toCity !== undefined ? toCity : base.to,

@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import PrototypeBanner from "../components/PrototypeBanner";
+import UiIcon from "../components/UiIcon";
 import { useApp } from "../context/useApp";
 
 function Contact() {
@@ -45,9 +46,18 @@ function Contact() {
 
       <div className="g">
         <div className="c">
-          <p>📞 {phone} (sample number)</p>
-          <p>💬 WhatsApp button at bottom right (sample number)</p>
-          <p>✉️ hello@example.com (sample)</p>
+          <p className="icon-label">
+            <UiIcon name="phone" size={17} />
+            {phone} (sample number)
+          </p>
+          <p className="icon-label">
+            <UiIcon name="message" size={17} />
+            WhatsApp button at bottom right (sample number)
+          </p>
+          <p className="icon-label">
+            <UiIcon name="mail" size={17} />
+            hello@example.com (sample)
+          </p>
         </div>
 
         <div className="c w">
@@ -75,7 +85,12 @@ function Contact() {
             onChange={(e) => setMessage(e.target.value)}
           />
 
-          {err && <div className="er">⚠ {err}</div>}
+          {err && (
+            <div className="er icon-label">
+              <UiIcon name="alert" size={16} />
+              {err}
+            </div>
+          )}
 
           <button type="button" className="b o" onClick={handleSend}>
             Send message (demo)

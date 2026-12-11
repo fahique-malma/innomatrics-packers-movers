@@ -1,5 +1,6 @@
 import React from "react";
 import { Link } from "react-router-dom";
+import UiIcon from "./UiIcon";
 
 const ServiceCard = ({ icon, title, description, to, showLearnMore = false, white = false }) => {
   return (
@@ -8,7 +9,9 @@ const ServiceCard = ({ icon, title, description, to, showLearnMore = false, whit
       to={to}
       style={{ display: "block" }}
     >
-      <div className="ic">{icon}</div>
+      <div className="ic">
+        <UiIcon name={icon} size={24} />
+      </div>
       <h3>{title}</h3>
       <p className="mu">{description}</p>
       {showLearnMore && <b style={{ color: "var(--or)" }}>Learn more</b>}

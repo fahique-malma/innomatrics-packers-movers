@@ -17,11 +17,11 @@ const STEPS = [
 
 const Works = () => {
   return (
-    <div>
+    <div className="works-page">
       <h1>How it works</h1>
-      <ol className="tl">
+      <ol className="tl works-timeline">
         {STEPS.map(([title, desc], idx) => (
-          <li className="d" key={title}>
+          <li className="d works-step" key={title}>
             <em>{idx + 1}</em>
             <div>
               <b>{title}</b>

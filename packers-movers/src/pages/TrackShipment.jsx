@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
+import UiIcon from "../components/UiIcon";
 import { useApp } from "../context/useApp";
 import { SHIPMENT_STAGES } from "../data/mockData";
 
@@ -274,7 +275,10 @@ const TrackShipment = () => {
           <div className="rt">
             {selectedEnquiry && (
               <div className="c">
-                <span className="mu">📥 Enquiry status</span>
+                <span className="mu icon-label">
+                  <UiIcon name="inbox" size={15} />
+                  Enquiry status
+                </span>
                 <br />
                 <b>{enquiryStatus}</b>
                 <br />
@@ -282,22 +286,34 @@ const TrackShipment = () => {
               </div>
             )}
             <div className="c">
-              <span className="mu">📍 Last location</span>
+              <span className="mu icon-label">
+                <UiIcon name="mapPin" size={15} />
+                Last location
+              </span>
               <br />
               <b>{sh.loc}</b>
             </div>
             <div className="c">
-              <span className="mu">🕒 Last updated</span>
+              <span className="mu icon-label">
+                <UiIcon name="clock" size={15} />
+                Last updated
+              </span>
               <br />
               <b>{lastHistory ? lastHistory[2] : "No updates yet"}</b>
             </div>
             <div className="c">
-              <span className="mu">📅 Expected delivery</span>
+              <span className="mu icon-label">
+                <UiIcon name="calendar" size={15} />
+                Expected delivery
+              </span>
               <br />
               <b>{sh.eta || "Not set"}</b>
             </div>
             <div className="c">
-              <span className="mu">📝 Remarks</span>
+              <span className="mu icon-label">
+                <UiIcon name="checklist" size={15} />
+                Remarks
+              </span>
               <br />
               <b>{sh.rem || "None"}</b>
             </div>

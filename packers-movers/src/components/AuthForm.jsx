@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import UiIcon from "./UiIcon";
 import { useApp } from "../context/useApp";
 import { ADMIN_ACCOUNT, normalizePhone10 } from "../data/mockData";
 
@@ -218,7 +219,12 @@ const AuthForm = ({ initialMode = "in", onClose }) => {
               if (e.key === "Enter") handleVerifyOtp();
             }}
           />
-          {err && <div className="er">⚠ {err}</div>}
+          {err && (
+            <div className="er icon-label">
+              <UiIcon name="alert" size={16} />
+              {err}
+            </div>
+          )}
           <button type="button" className="b o" onClick={handleVerifyOtp}>
             Verify and continue
           </button>
@@ -252,7 +258,12 @@ const AuthForm = ({ initialMode = "in", onClose }) => {
             }}
           />
 
-          {err && !isNewUserPrompt && <div className="er">⚠ {err}</div>}
+          {err && !isNewUserPrompt && (
+            <div className="er icon-label">
+              <UiIcon name="alert" size={16} />
+              {err}
+            </div>
+          )}
 
           {isNewUserPrompt && (
             <div className="note" style={{ marginTop: "12px" }}>
@@ -330,7 +341,12 @@ const AuthForm = ({ initialMode = "in", onClose }) => {
           />
           {fieldErrors.se && <div className="er">{fieldErrors.se}</div>}
 
-          {err && <div className="er">⚠ {err}</div>}
+          {err && (
+            <div className="er icon-label">
+              <UiIcon name="alert" size={16} />
+              {err}
+            </div>
+          )}
 
           <button
             type="button"

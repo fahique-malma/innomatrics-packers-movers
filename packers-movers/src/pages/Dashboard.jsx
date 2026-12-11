@@ -1,5 +1,6 @@
 import React from "react";
 import { Link, useNavigate } from "react-router-dom";
+import UiIcon from "../components/UiIcon";
 import { useApp } from "../context/useApp";
 import { ADMIN_ACCOUNT, SHIPMENT_STAGES, formatINR } from "../data/mockData";
 
@@ -63,13 +64,15 @@ const Dashboard = () => {
 
         <div className="g k">
           {[
-            ["📥", "All enquiries", enquiries.length],
-            ["👥", "Customers", customers.length],
-            ["📦", "Bookings", bookings.length],
-            ["🚚", "Shipments", Object.keys(shipments).length],
+            ["inbox", "All enquiries", enquiries.length],
+            ["users", "Customers", customers.length],
+            ["package", "Bookings", bookings.length],
+            ["truck", "Shipments", Object.keys(shipments).length],
           ].map(([icon, label, val]) => (
             <div className="c kp" key={label}>
-              <span className="ic">{icon}</span>
+              <span className="ic">
+                <UiIcon name={icon} />
+              </span>
               <div>
                 <div className="est" style={{ fontSize: "22px" }}>
                   {val}
@@ -145,10 +148,10 @@ const Dashboard = () => {
 
       <div className="g k">
         {[
-          ["📥", "Enquiries", customerEnquiries.length],
-          ["📝", "Quotations", customerQuotes.length],
-          ["📦", "Bookings", customerBookings.length],
-          ["🚚", "Shipments", trackedBookings.length],
+          ["inbox", "Enquiries", customerEnquiries.length],
+          ["file", "Quotations", customerQuotes.length],
+          ["package", "Bookings", customerBookings.length],
+          ["truck", "Shipments", trackedBookings.length],
         ].map(([icon, label, val]) =>
           label === "Enquiries" ? (
             <a
@@ -157,7 +160,9 @@ const Dashboard = () => {
               href="#my-enquiries"
               aria-label={`View all ${customerEnquiries.length} enquiries`}
             >
-              <span className="ic">{icon}</span>
+              <span className="ic">
+                <UiIcon name={icon} />
+              </span>
               <div>
                 <div className="est" style={{ fontSize: "22px" }}>
                   {val}
@@ -167,7 +172,9 @@ const Dashboard = () => {
             </a>
           ) : (
             <div className="c kp" key={label}>
-              <span className="ic">{icon}</span>
+              <span className="ic">
+                <UiIcon name={icon} />
+              </span>
               <div>
                 <div className="est" style={{ fontSize: "22px" }}>
                   {val}

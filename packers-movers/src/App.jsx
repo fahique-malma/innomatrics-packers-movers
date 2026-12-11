@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 
 import { AppProvider } from "./context/AppContext";
@@ -32,13 +32,78 @@ function ScrollToTop() {
 function AppRoutes() {
   const { pathname } = useLocation();
   const isAdminArea = pathname.startsWith("/admin");
+  const pageMotionRef = useRef(null);
+
+  useEffect(() => {
+    const root = pageMotionRef.current;
+    if (!root || root.querySelector(".home-page")) return undefined;
+
+    const targets = Array.from(
+      root.querySelectorAll("h1, h2, h3, .c, .note, .tl > li"),
+    ).filter((element) => {
+      if (element.matches(".c") && element.parentElement.closest(".c")) {
+        return false;
+      }
+      return !(
+        element.matches("h1, h2, h3") &&
+        element.closest(".c")
+      );
+    });
+
+    targets.forEach((target, index) => {
+      target.classList.add("route-section");
+      target.style.setProperty(
+        "--route-delay",
+        `${Math.min(index, 5) * 55}ms`,
+      );
+    });
+
+    const revealAll = () => {
+      targets.forEach((target) => target.classList.add("is-visible"));
+    };
+    const prefersReducedMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+
+    if (!window.IntersectionObserver || prefersReducedMotion) {
+      revealAll();
+      return () => {
+        targets.forEach((target) => {
+          target.classList.remove("route-section", "is-visible");
+          target.style.removeProperty("--route-delay");
+        });
+      };
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          entry.target.classList.toggle("is-visible", entry.isIntersecting);
+        });
+      },
+      { rootMargin: "-4% 0px -12% 0px", threshold: 0.1 },
+    );
+
+    targets.forEach((target) => observer.observe(target));
+    return () => {
+      observer.disconnect();
+      targets.forEach((target) => {
+        target.classList.remove("route-section", "is-visible");
+        target.style.removeProperty("--route-delay");
+      });
+    };
+  }, [pathname]);
 
   return (
     <>
       <ScrollToTop />
       {!isAdminArea && <Navbar />}
 
-      <main className={isAdminArea ? "admin-main" : undefined} id="app">
+      <main
+        className={isAdminArea ? "admin-main" : undefined}
+        id="app"
+        ref={pageMotionRef}
+      >
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/about" element={<About />} />

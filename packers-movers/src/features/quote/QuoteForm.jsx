@@ -1,5 +1,6 @@
 import React from "react";
 import { Link } from "react-router-dom";
+import UiIcon from "../../components/UiIcon";
 import { useApp } from "../../context/useApp";
 import { STEP_NAMES, calculateEstimate, formatINR } from "../../data/mockData";
 import MovingDetails from "./MovingDetails";
@@ -200,8 +201,9 @@ const QuoteForm = () => {
                 onChange={(e) => handleQuoteFiles(e.target.files)}
               />
               {quote.files.map((fileName) => (
-                <div className="mu" key={fileName}>
-                  📎 {fileName}
+                <div className="mu icon-label" key={fileName}>
+                  <UiIcon name="attachment" size={15} />
+                  {fileName}
                 </div>
               ))}
 
@@ -284,7 +286,10 @@ const QuoteForm = () => {
           )}
 
           {quote.err && (
-            <p style={{ color: "#c0392b", fontWeight: 600 }}>⚠ {quote.err}</p>
+            <p className="er icon-label">
+              <UiIcon name="alert" size={16} />
+              {quote.err}
+            </p>
           )}
 
           <div style={{ marginTop: "16px" }}>

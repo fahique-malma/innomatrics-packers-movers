@@ -1,5 +1,6 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
+import UiIcon from "./UiIcon";
 import { useApp } from "../context/useApp";
 import "../styles/navbar.css";
 
@@ -15,8 +16,31 @@ const PUBLIC_LINKS = [
 
 const Navbar = () => {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const menuButtonRef = useRef(null);
   const { pathname } = useLocation();
   const { brand, auth, role, authModal, openAuthModal } = useApp();
+
+  useEffect(() => {
+    const updateScrollState = () => setScrolled(window.scrollY > 8);
+    updateScrollState();
+    window.addEventListener("scroll", updateScrollState, { passive: true });
+
+    return () => window.removeEventListener("scroll", updateScrollState);
+  }, []);
+
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+
+    const closeOnEscape = (event) => {
+      if (event.key !== "Escape") return;
+      setMenuOpen(false);
+      if (menuButtonRef.current) menuButtonRef.current.focus();
+    };
+
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [menuOpen]);
 
   const brandHead = brand.slice(0, 5);
   const brandTail = brand.slice(5);
@@ -33,23 +57,31 @@ const Navbar = () => {
   };
 
   return (
-    <header className="site-header">
+    <header className={`site-header${scrolled ? " is-scrolled" : ""}`}>
       <div className="bar">
         <Link to="/" className="logo" onClick={() => setMenuOpen(false)}>
           {brandHead}
-          <b>{brandTail}</b> 🚚
+          <b>{brandTail}</b>
+          <UiIcon name="truck" size={18} className="logo-icon" />
         </Link>
 
         <button
           type="button"
           className="b l s"
           id="mb"
+          ref={menuButtonRef}
+          aria-expanded={menuOpen}
+          aria-controls="primary-navigation"
+          aria-label={menuOpen ? "Close navigation" : "Open navigation"}
           onClick={() => setMenuOpen((prev) => !prev)}
         >
           {menuOpen ? "Close" : "Menu"}
         </button>
 
-        <nav className={`site-nav${menuOpen ? " open" : ""}`}>
+        <nav
+          className={`site-nav${menuOpen ? " open" : ""}`}
+          id="primary-navigation"
+        >
           {PUBLIC_LINKS.map((link) => {
             const extraActive = link.path === "/services" && isServicesActive;
 

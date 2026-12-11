@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
+import UiIcon from "../components/UiIcon";
 import { useApp } from "../context/useApp";
 import {
   ADMIN_ACCOUNT,
@@ -193,7 +194,12 @@ function ShipmentUpdater({ shipId, shipment, onSave }) {
           onChange={(e) => setShipRem(e.target.value)}
         />
 
-        {shipErr && <div className="er">⚠ {shipErr}</div>}
+        {shipErr && (
+          <div className="er icon-label">
+            <UiIcon name="alert" size={16} />
+            {shipErr}
+          </div>
+        )}
 
         <button
           type="button"
@@ -496,7 +502,10 @@ const Admn = ({ section = "dashboard" }) => {
                 <>
                   {files.map((fileName) => (
                     <div className="it" key={fileName}>
-                      <span>📎 {fileName}</span>
+                      <span className="icon-label">
+                        <UiIcon name="attachment" size={15} />
+                        {fileName}
+                      </span>
                       <span className="mu">File name only</span>
                     </div>
                   ))}
@@ -638,7 +647,12 @@ const Admn = ({ section = "dashboard" }) => {
                 <span>{statusText}</span>
               </p>
 
-              {quoteErr && <div className="er">⚠ {quoteErr}</div>}
+              {quoteErr && (
+                <div className="er icon-label">
+                  <UiIcon name="alert" size={16} />
+                  {quoteErr}
+                </div>
+              )}
 
               {!isLocked && !quotationSaved && (
                 <button
@@ -1098,35 +1112,35 @@ const Admn = ({ section = "dashboard" }) => {
                 <p>Here’s what’s happening across your moving operations.</p>
               </div>
               <Link className="admin-primary-action" to="/admin/enquiries">
-                Review enquiries <span aria-hidden="true">→</span>
+                Review enquiries <UiIcon name="arrowRight" size={17} />
               </Link>
             </div>
 
             <div className="admin-stats">
               {[
                 {
-                  icon: "📥",
+                  icon: "inbox",
                   label: "New enquiries",
                   value: newCount,
                   sub: "Need a quotation",
                   to: "/admin/enquiries",
                 },
                 {
-                  icon: "📝",
+                  icon: "file",
                   label: "Quoted",
                   value: quotedCount,
                   sub: "Awaiting customer",
                   to: "/admin/quotations",
                 },
                 {
-                  icon: "📦",
+                  icon: "package",
                   label: "Bookings",
                   value: bookings.length,
                   sub: `${formatINR(totalRevenue)} booked value`,
                   to: "/admin/bookings",
                 },
                 {
-                  icon: "🚚",
+                  icon: "truck",
                   label: "Active shipments",
                   value: activeCount,
                   sub: "Currently in progress",
@@ -1135,7 +1149,7 @@ const Admn = ({ section = "dashboard" }) => {
               ].map(({ icon, label, value, sub, to }) => (
                 <Link className="admin-stat-card" key={label} to={to}>
                   <span className="admin-stat-icon" aria-hidden="true">
-                    {icon}
+                    <UiIcon name={icon} size={20} />
                   </span>
                   <div className="admin-stat-copy">
                     <span>{label}</span>
@@ -1143,7 +1157,7 @@ const Admn = ({ section = "dashboard" }) => {
                     <small>{sub}</small>
                   </div>
                   <span className="admin-stat-arrow" aria-hidden="true">
-                    ↗
+                    <UiIcon name="arrowRight" size={16} />
                   </span>
                 </Link>
               ))}
@@ -1211,9 +1225,13 @@ const Admn = ({ section = "dashboard" }) => {
                 <div className="admin-quick-links">
                   {ADMIN_TABS.filter((tab) => !tab.end).map((tab) => (
                     <Link to={tab.path} key={tab.path}>
-                      <span aria-hidden="true">{tab.icon}</span>
+                      <span aria-hidden="true">
+                        <UiIcon name={tab.icon} size={17} />
+                      </span>
                       <span>{tab.label}</span>
-                      <span aria-hidden="true">→</span>
+                      <span aria-hidden="true">
+                        <UiIcon name="arrowRight" size={15} />
+                      </span>
                     </Link>
                   ))}
                 </div>
@@ -1251,7 +1269,7 @@ const Admn = ({ section = "dashboard" }) => {
               className={({ isActive }) => (isActive ? "active" : undefined)}
             >
               <span className="admin-nav-icon" aria-hidden="true">
-                {tab.icon}
+                <UiIcon name={tab.icon} size={18} />
               </span>
               <span>{tab.label}</span>
               {tab.path === "/admin/enquiries" && newEnquiryCount > 0 && (
