@@ -49,7 +49,13 @@ const Navbar = () => {
     pathname === "/services" ||
     pathname === "/household" ||
     pathname === "/office" ||
-    pathname === "/vehicle";
+    pathname === "/vehicle" ||
+    pathname === "/full-truck-load" ||
+    pathname === "/packing-moving" ||
+    pathname === "/storage" ||
+    pathname === "/international-relocation" ||
+    pathname === "/corporate-shifting" ||
+    pathname === "/transit-insurance";
 
   const handleOpenAuth = (mode) => {
     setMenuOpen(false);

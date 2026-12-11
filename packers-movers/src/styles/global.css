@@ -491,7 +491,18 @@ tr:hover td {
   padding: 10px 0 36px;
 }
 
+.works-page > h1 {
+  margin-bottom: 8px;
+}
+
+.works-intro {
+  max-width: 600px;
+  margin: 0;
+  color: var(--mu);
+}
+
 .works-timeline {
+  position: relative;
   margin: 24px 0 34px;
 }
 
@@ -517,6 +528,14 @@ tr:hover td {
   top: 72px;
   bottom: -22px;
   background: linear-gradient(180deg, #f07c1a77, var(--bd));
+  transform: scaleY(0);
+  transform-origin: top;
+  transition: transform 680ms cubic-bezier(0.2, 0.75, 0.25, 1);
+}
+
+.works-page .works-step.route-section.is-visible::before {
+  transform: scaleY(1);
+  transition-delay: var(--route-delay, 0ms);
 }
 
 .works-page .works-step:last-child::before {
@@ -538,19 +557,42 @@ tr:hover td {
     transform 360ms cubic-bezier(0.2, 0.75, 0.25, 1);
 }
 
-.works-page .works-step > div {
+.works-page .works-step-copy {
   padding: 2px 0 4px;
 }
 
-.works-page .works-step > div b {
+.works-page .works-step-copy > span {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--or);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.13em;
+}
+
+.works-page .works-step-copy > b {
   display: block;
   margin-bottom: 5px;
   color: var(--navy);
   font-size: 19px;
+  transition:
+    color 180ms ease,
+    transform 180ms ease;
 }
 
-.works-page .works-step > div .mu {
+.works-page .works-step-copy .mu {
+  opacity: 0;
+  transform: translateY(8px);
   line-height: 1.6;
+  transition:
+    opacity 360ms ease,
+    transform 360ms ease;
+}
+
+.works-page .works-step.route-section.is-visible .works-step-copy .mu {
+  opacity: 1;
+  transform: translateY(0);
+  transition-delay: calc(var(--route-delay, 0ms) + 100ms);
 }
 
 .side {
@@ -831,9 +873,18 @@ tr:hover td {
 
 @media (hover: hover) {
   .works-page .works-step.route-section.is-visible:hover {
-    transform: translateY(-3px) scale(1);
+    transform: translateY(-5px) scale(1.005);
     border-color: #f07c1a66;
-    box-shadow: 0 14px 30px #13294b18;
+    box-shadow: 0 16px 34px #13294b1c;
+  }
+
+  .works-page .works-step.route-section.is-visible:hover em {
+    transform: rotate(-6deg) scale(1.12);
+  }
+
+  .works-page .works-step:hover .works-step-copy > b {
+    color: var(--or);
+    transform: translateX(3px);
   }
 }
 
@@ -863,6 +914,10 @@ tr:hover td {
 
   .works-page .works-step.route-section.is-visible {
     transform: translateY(0) scale(1);
+  }
+
+  .works-page .works-step-copy > b {
+    font-size: 17px;
   }
 }
 
@@ -1025,6 +1080,19 @@ tr:hover td {
   .works-page .works-step,
   .works-page .works-step em {
     transition: none;
+  }
+
+  .works-page .works-step::before,
+  .works-page .works-step-copy .mu {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+
+  .works-page .works-step.route-section::before,
+  .works-page .works-step:nth-child(even).route-section::before,
+  .works-page .works-step.route-section.is-visible::before {
+    transform: none;
   }
 
   .works-page .works-step.route-section,

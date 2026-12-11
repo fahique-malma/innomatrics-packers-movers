@@ -124,6 +124,84 @@ export const SERVICES = {
       "Transit insurance option",
     ],
   },
+  fullTruckLoad: {
+    slug: "full-truck-load",
+    icon: "truck",
+    title: "Full Truck Load",
+    description:
+      "A dedicated truck for larger moves, with pickup and delivery planned for your route.",
+    features: [
+      "Dedicated vehicle for your consignment",
+      "Pickup and delivery scheduling",
+      "Inventory and load planning",
+      "Sample pricing only",
+    ],
+  },
+  packingMoving: {
+    slug: "packing-moving",
+    icon: "package",
+    title: "Packing & Moving",
+    description:
+      "Packing materials and careful handling help keep your belongings organized throughout the move.",
+    features: [
+      "Packing plans for household items",
+      "Protective materials for fragile goods",
+      "Labeled cartons for easier unpacking",
+      "Loading and unloading coordination",
+    ],
+  },
+  storage: {
+    slug: "storage",
+    icon: "inbox",
+    title: "Warehousing & Storage",
+    description:
+      "Short-term storage options for belongings between pickup and delivery.",
+    features: [
+      "Storage duration planned around your move",
+      "Itemized inventory for stored goods",
+      "Pickup and redelivery coordination",
+      "Storage conditions confirmed with provider",
+    ],
+  },
+  internationalRelocation: {
+    slug: "international-relocation",
+    icon: "mapPin",
+    title: "International Relocation",
+    description:
+      "Planning and packing support for moves across borders, with requirements based on your destination.",
+    features: [
+      "Move planning for international routes",
+      "Export packing coordination",
+      "Destination-specific document checklist",
+      "Customs and transport requirements vary",
+    ],
+  },
+  corporateShifting: {
+    slug: "corporate-shifting",
+    icon: "building",
+    title: "Corporate Shifting",
+    description:
+      "Coordinated relocations for business equipment, workstations, and office teams.",
+    features: [
+      "Move planning for business premises",
+      "Workstation and equipment inventory",
+      "Scheduling around business needs",
+      "Department and floor-by-floor coordination",
+    ],
+  },
+  transitInsurance: {
+    slug: "transit-insurance",
+    icon: "shield",
+    title: "Transit Insurance",
+    description:
+      "Optional transit cover may be available; coverage and terms depend on the provider and policy.",
+    features: [
+      "Optional cover shown in the quote flow",
+      "Coverage depends on the selected policy",
+      "Review exclusions and claim requirements",
+      "Confirm terms with your provider",
+    ],
+  },
 };
 
 export const SAMPLE_CUSTOMERS = [

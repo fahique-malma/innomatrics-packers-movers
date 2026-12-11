@@ -3,6 +3,8 @@ import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 
 import { AppProvider } from "./context/AppContext";
 import Navbar from "./components/Navbar";
+import Footer from "./components/Footer";
+import CommonQuestions from "./components/CommonQuestions";
 import ProtectedRoute from "./components/ProtectedRoute";
 import FloatingActions from "./components/FloatingActions";
 import Toast from "./components/Toast";
@@ -36,19 +38,29 @@ function AppRoutes() {
 
   useEffect(() => {
     const root = pageMotionRef.current;
-    if (!root || root.querySelector(".home-page")) return undefined;
+    if (!root) return undefined;
 
-    const targets = Array.from(
-      root.querySelectorAll("h1, h2, h3, .c, .note, .tl > li"),
-    ).filter((element) => {
-      if (element.matches(".c") && element.parentElement.closest(".c")) {
-        return false;
-      }
-      return !(
-        element.matches("h1, h2, h3") &&
-        element.closest(".c")
-      );
-    });
+    const pageTargets = root.querySelector(".home-page")
+      ? []
+      : Array.from(
+          root.querySelectorAll("h1, h2, h3, .c, .note, .tl > li"),
+        ).filter((element) => {
+          if (element.matches(".c") && element.parentElement.closest(".c")) {
+            return false;
+          }
+          return !(
+            element.matches("h1, h2, h3") &&
+            element.closest(".c")
+          );
+        });
+    const sharedTargets = isAdminArea
+      ? []
+      : Array.from(
+          document.querySelectorAll(
+            ".common-questions-intro, .common-questions-kicker, .common-question, .footer-cta-content, .site-footer-main > *, .site-footer-bottom",
+          ),
+        );
+    const targets = [...pageTargets, ...sharedTargets];
 
     targets.forEach((target, index) => {
       target.classList.add("route-section");
@@ -92,7 +104,7 @@ function AppRoutes() {
         target.style.removeProperty("--route-delay");
       });
     };
-  }, [pathname]);
+  }, [pathname, isAdminArea]);
 
   return (
     <>
@@ -119,6 +131,30 @@ function AppRoutes() {
           <Route
             path="/vehicle"
             element={<ServiceDetail serviceKey="vehicle" />}
+          />
+          <Route
+            path="/full-truck-load"
+            element={<ServiceDetail serviceKey="fullTruckLoad" />}
+          />
+          <Route
+            path="/packing-moving"
+            element={<ServiceDetail serviceKey="packingMoving" />}
+          />
+          <Route
+            path="/storage"
+            element={<ServiceDetail serviceKey="storage" />}
+          />
+          <Route
+            path="/international-relocation"
+            element={<ServiceDetail serviceKey="internationalRelocation" />}
+          />
+          <Route
+            path="/corporate-shifting"
+            element={<ServiceDetail serviceKey="corporateShifting" />}
+          />
+          <Route
+            path="/transit-insurance"
+            element={<ServiceDetail serviceKey="transitInsurance" />}
           />
           <Route path="/works" element={<Works />} />
           <Route path="/quote" element={<Quote />} />
@@ -216,6 +252,8 @@ function AppRoutes() {
         </Routes>
       </main>
 
+      {!isAdminArea && <CommonQuestions />}
+      {!isAdminArea && <Footer />}
       {!isAdminArea && <FloatingActions />}
       <Toast />
       <ConfirmModal />

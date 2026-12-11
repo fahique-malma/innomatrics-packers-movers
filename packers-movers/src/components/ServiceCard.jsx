@@ -1,20 +1,20 @@
 import React from "react";
 import { Link } from "react-router-dom";
 import UiIcon from "./UiIcon";
+import "../styles/services.css";
 
-const ServiceCard = ({ icon, title, description, to, showLearnMore = false, white = false }) => {
+const ServiceCard = ({ icon, title, description, to }) => {
   return (
-    <Link
-      className={`c${white ? " w" : ""}`}
-      to={to}
-      style={{ display: "block" }}
-    >
-      <div className="ic">
-        <UiIcon name={icon} size={24} />
+    <Link className="c w service-card" to={to}>
+      <div className="service-card-icon">
+        <UiIcon name={icon} size={21} />
       </div>
       <h3>{title}</h3>
       <p className="mu">{description}</p>
-      {showLearnMore && <b style={{ color: "var(--or)" }}>Learn more</b>}
+      <span className="service-card-link">
+        View details
+        <UiIcon name="arrowRight" size={15} />
+      </span>
     </Link>
   );
 };

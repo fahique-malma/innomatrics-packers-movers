@@ -1,11 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import {
-  ChevronLeft,
-  ChevronRight,
-  Truck,
-} from "lucide-react";
-import PrototypeBanner from "../components/PrototypeBanner";
+import { ChevronLeft, ChevronRight, Truck } from "lucide-react";
 import ServiceCard from "../components/ServiceCard";
 import UiIcon from "../components/UiIcon";
 import { useApp } from "../context/useApp";
@@ -17,13 +12,6 @@ import {
   validateQuoteStep,
 } from "../data/mockData";
 import "../styles/home.css";
-
-const STATS = [
-  ["12+", "Years in business"],
-  ["8,000+", "Moves completed"],
-  ["25", "Cities served"],
-  ["4.8/5", "Average rating"],
-];
 
 const HOW_IT_WORKS_STEPS = [
   ["Share details", "Tell us what you are moving."],
@@ -49,82 +37,45 @@ const POPULAR_ROUTES = [
   ["Mumbai", "Delhi"],
 ];
 
-const TESTIMONIALS = [
-  [
-    "Everything arrived intact and we always knew where the truck was.",
-    "Sample customer, Bengaluru",
-  ],
-  [
-    "The inventory list made the quote accurate. No last-minute changes.",
-    "Sample customer, Pune",
-  ],
-  [
-    "The crew packed our office over a weekend. Monday was normal.",
-    "Sample customer, Mumbai",
-  ],
+const ESTIMATE_PREVIEW_ROUTES = [
+  ["Bengaluru", "Mumbai"],
+  ["Delhi", "Mumbai"],
+  ["Delhi", "Pune"],
+  ["Chennai", "Pune"],
+  ["Chennai", "Hyderabad"],
+  ["Jaipur", "Hyderabad"],
+  ["Jaipur", "Kochi"],
+  ["Bengaluru", "Kochi"],
 ];
 
-const FAQS = [
+const TESTIMONIALS = [
   [
-    "Is the online price final?",
-    "No. It is an approximate range. Our team verifies your inventory and sends the final quotation.",
+    "Everything arrived intact, and the regular updates made planning easier.",
+    "Bengaluru",
   ],
   [
-    "Can I track my goods?",
-    "Yes. After booking you get a tracking ID to use on the Track shipment page.",
+    "The inventory checklist helped us get ready before moving day.",
+    "Pune",
   ],
   [
-    "Do you offer insurance?",
-    "Optional transit insurance can be added in the quote form.",
+    "Our office move was planned carefully around the team's schedule.",
+    "Mumbai · Office move",
+  ],
+  [
+    "The furniture was handled carefully from packing through delivery.",
+    "Chennai",
+  ],
+  [
+    "The estimate helped us understand the details before making plans.",
+    "Hyderabad",
+  ],
+  [
+    "Knowing what to expect at each step made the move feel simpler.",
+    "Delhi",
   ],
 ];
 
 const getCityCode = (city) => (city ? city.slice(0, 3).toUpperCase() : "---");
-
-const StatValue = ({ value, active }) => {
-  const [displayValue, setDisplayValue] = useState(value);
-
-  useEffect(() => {
-    if (!active) return undefined;
-
-    const numberMatch = value.match(/[\d,]+(?:\.\d+)?/);
-    if (!numberMatch) {
-      return undefined;
-    }
-
-    const target = Number(numberMatch[0].replace(/,/g, ""));
-    const decimals = (numberMatch[0].split(".")[1] || "").length;
-    const suffix = value.slice(numberMatch.index + numberMatch[0].length);
-    const format = (number) =>
-      `${number.toLocaleString("en-IN", {
-        minimumFractionDigits: decimals,
-        maximumFractionDigits: decimals,
-      })}${suffix}`;
-
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      return undefined;
-    }
-
-    let frame;
-    const start = performance.now();
-
-    const update = (now) => {
-      const progress = Math.min((now - start) / 1200, 1);
-      const eased = 1 - (1 - progress) ** 3;
-      setDisplayValue(format(target * eased));
-      if (progress < 1) {
-        frame = requestAnimationFrame(update);
-      } else {
-        setDisplayValue(value);
-      }
-    };
-
-    frame = requestAnimationFrame(update);
-    return () => cancelAnimationFrame(frame);
-  }, [active, value]);
-
-  return active ? displayValue : value;
-};
 
 const Home = () => {
   const navigate = useNavigate();
@@ -133,21 +84,20 @@ const Home = () => {
   const heroRef = useRef(null);
   const estimateCardRef = useRef(null);
   const howStepsRef = useRef(null);
+  const testimonialTrackRef = useRef(null);
   const scrollProgressRef = useRef(null);
   const scrollTruckRef = useRef(null);
 
   const [houseType, setHouseType] = useState(quote.type || "2 BHK");
-  const [fromCity, setFromCity] = useState(quote.from || "Pune");
-  const [toCity, setToCity] = useState(quote.to || "Mumbai");
+  const [fromCity, setFromCity] = useState(quote.from || "");
+  const [toCity, setToCity] = useState(quote.to || "");
+  const [previewRouteIndex, setPreviewRouteIndex] = useState(0);
   const [passName, setPassName] = useState(quote.name || "");
   const [passPhone, setPassPhone] = useState(quote.phone || "");
   const [passEmail, setPassEmail] = useState(quote.email || "");
   const [passErrors, setPassErrors] = useState({});
   const [estimateResult, setEstimateResult] = useState(null);
   const [estimateError, setEstimateError] = useState("");
-  const [statsVisible, setStatsVisible] = useState(false);
-  const [activeTestimonial, setActiveTestimonial] = useState(0);
-  const [pauseTestimonials, setPauseTestimonials] = useState(false);
   const estimateProgress =
     Number(Boolean(houseType)) +
     Number(Boolean(fromCity)) +
@@ -155,13 +105,37 @@ const Home = () => {
     Number(Boolean(passName.trim())) +
     Number(Boolean(passPhone.trim()));
   const routeProgress = (Number(Boolean(fromCity)) + Number(Boolean(toCity))) / 2;
+  const [sampleFromCity, sampleToCity] =
+    ESTIMATE_PREVIEW_ROUTES[previewRouteIndex];
+  const previewFromCity = fromCity || sampleFromCity;
+  const previewToCity = toCity || sampleToCity;
+
+  useEffect(() => {
+    if (
+      (fromCity && toCity) ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+      ESTIMATE_PREVIEW_ROUTES.length < 2
+    ) {
+      return undefined;
+    }
+
+    const routeStep =
+      (fromCity && !toCity) || (toCity && !fromCity) ? 2 : 1;
+    const intervalId = window.setInterval(() => {
+      setPreviewRouteIndex(
+        (index) => (index + routeStep) % ESTIMATE_PREVIEW_ROUTES.length,
+      );
+    }, 2000);
+
+    return () => window.clearInterval(intervalId);
+  }, [fromCity, toCity]);
 
   useEffect(() => {
     const root = homeRef.current;
     if (!root) return undefined;
 
     const targets = root.querySelectorAll(
-      "[data-reveal], [data-reveal-stagger] > *, [data-count-reveal]",
+      "[data-reveal], [data-reveal-stagger] > *",
     );
     const prefersReducedMotion = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
@@ -172,10 +146,6 @@ const Home = () => {
 
     if (!window.IntersectionObserver || prefersReducedMotion) {
       showAll();
-      if (!prefersReducedMotion) {
-        const frame = window.requestAnimationFrame(() => setStatsVisible(true));
-        return () => window.cancelAnimationFrame(frame);
-      }
       return undefined;
     }
 
@@ -183,12 +153,6 @@ const Home = () => {
       (entries) => {
         entries.forEach((entry) => {
           entry.target.classList.toggle("is-visible", entry.isIntersecting);
-          if (
-            entry.isIntersecting &&
-            entry.target.hasAttribute("data-count-reveal")
-          ) {
-            setStatsVisible(true);
-          }
         });
       },
       { rootMargin: "-5% 0px -12% 0px", threshold: 0.12 },
@@ -261,22 +225,6 @@ const Home = () => {
     };
   }, []);
 
-  useEffect(() => {
-    if (
-      pauseTestimonials ||
-      TESTIMONIALS.length < 2 ||
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    ) {
-      return undefined;
-    }
-
-    const timer = window.setInterval(() => {
-      setActiveTestimonial((index) => (index + 1) % TESTIMONIALS.length);
-    }, 6500);
-
-    return () => window.clearInterval(timer);
-  }, [pauseTestimonials]);
-
   const updatePassField = (field, value, setValue) => {
     setValue(value);
     setPassErrors((previous) => {
@@ -338,11 +286,20 @@ const Home = () => {
     navigate("/quote");
   };
 
-  const showTestimonial = (offset) => {
-    setActiveTestimonial(
-      (index) =>
-        (index + offset + TESTIMONIALS.length) % TESTIMONIALS.length,
-    );
+  const scrollTestimonials = (direction) => {
+    const track = testimonialTrackRef.current;
+    const firstCard = track?.firstElementChild;
+    if (!track || !firstCard) return;
+
+    const gap = Number.parseFloat(window.getComputedStyle(track).columnGap) || 14;
+    const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      ? "auto"
+      : "smooth";
+
+    track.scrollBy({
+      left: direction * (firstCard.getBoundingClientRect().width + gap),
+      behavior,
+    });
   };
 
   const handleEstimateTilt = (event) => {
@@ -383,6 +340,25 @@ const Home = () => {
         </span>
       </div>
       <div className="hx home-hero" data-reveal="hero" ref={heroRef}>
+        <div className="home-hero-route-art" aria-hidden="true">
+          <svg viewBox="0 0 1200 420" preserveAspectRatio="none">
+            <path
+              className="home-hero-route-track"
+              d="M 18 305 C 148 230 172 110 285 112 S 430 285 538 217 S 705 90 815 145 S 1033 294 1182 116"
+            />
+            <path
+              className="home-hero-route-flow"
+              d="M 18 305 C 148 230 172 110 285 112 S 430 285 538 217 S 705 90 815 145 S 1033 294 1182 116"
+            />
+            <circle className="home-hero-route-pulse start" cx="18" cy="305" r="13" />
+            <circle className="home-hero-route-pulse end" cx="1182" cy="116" r="13" />
+            <circle className="home-hero-route-node start" cx="18" cy="305" r="5" />
+            <circle className="home-hero-route-node end" cx="1182" cy="116" r="5" />
+          </svg>
+          <span className="home-hero-route-traveler">
+            <Truck size={14} strokeWidth={2.5} />
+          </span>
+        </div>
         <div className="hg">
           <div className="hl">
             <span className="tag">Sample brand</span>
@@ -463,8 +439,14 @@ const Home = () => {
                   aria-hidden="true"
                 >
                   <div className="estimate-route-stop">
-                    <strong>{getCityCode(fromCity)}</strong>
-                    <span>{fromCity || "Moving from"}</span>
+                    <strong
+                      key={`from-code-${previewFromCity}`}
+                    >
+                      {getCityCode(previewFromCity)}
+                    </strong>
+                    <span key={`from-label-${previewFromCity}`}>
+                      {previewFromCity || "Moving from"}
+                    </span>
                   </div>
                   <span className="estimate-route-line">
                     <span
@@ -479,8 +461,14 @@ const Home = () => {
                     </span>
                   </span>
                   <div className="estimate-route-stop estimate-route-stop-end">
-                    <strong>{getCityCode(toCity)}</strong>
-                    <span>{toCity || "Moving to"}</span>
+                    <strong
+                      key={`to-code-${previewToCity}`}
+                    >
+                      {getCityCode(previewToCity)}
+                    </strong>
+                    <span key={`to-label-${previewToCity}`}>
+                      {previewToCity || "Moving to"}
+                    </span>
                   </div>
                 </div>
                 <form
@@ -681,26 +669,14 @@ const Home = () => {
         </div>
       </div>
 
-      <div data-reveal>
-        <PrototypeBanner />
-      </div>
-
-      <div className="g st" data-count-reveal>
-        {STATS.map(([val, label]) => (
-          <div className="c w" key={label}>
-            <div className="est" aria-label={val}>
-              <StatValue value={val} active={statsVisible} />
-            </div>
-            <span className="mu">{label}</span>
-          </div>
-        ))}
-      </div>
-      <p className="mu" data-reveal>
-        Figures above are sample content for the prototype.
+      <h2 className="sec" data-reveal>
+        Our services
+      </h2>
+      <p className="mu services-intro-copy" data-reveal>
+        Explore home, office, vehicle, packing, storage, and business moving
+        services.
       </p>
-
-      <h2 className="sec" data-reveal>Our services</h2>
-      <div className="g" data-reveal-stagger>
+      <div className="g service-grid" data-reveal-stagger>
         {Object.values(SERVICES).map((service) => (
           <ServiceCard
             key={service.slug}
@@ -708,8 +684,6 @@ const Home = () => {
             title={service.title}
             description={service.description}
             to={`/${service.slug}`}
-            showLearnMore
-            white
           />
         ))}
       </div>
@@ -731,15 +705,15 @@ const Home = () => {
       </div>
 
       <h2 className="sec" data-reveal>Why families and offices pick us</h2>
-      <div className="g" data-reveal-stagger>
+      <div className="benefit-grid" data-reveal-stagger>
         {WHY_CHOOSE_US.map(([icon, title, desc]) => (
-          <div className="c w" key={title}>
-            <div className="ic">
-              <UiIcon name={icon} size={24} />
+          <article className="c w benefit-card" key={title}>
+            <div className="ic benefit-icon">
+              <UiIcon name={icon} size={22} />
             </div>
-            <b>{title}</b>
+            <h3>{title}</h3>
             <p className="mu">{desc}</p>
-          </div>
+          </article>
         ))}
       </div>
 
@@ -757,75 +731,64 @@ const Home = () => {
         ))}
       </div>
 
-      <h2 className="sec" data-reveal>
-        Customer words <span className="tag">Sample content</span>
-      </h2>
-      <div
-        className="testimonial-slider"
-        data-reveal
-        onMouseEnter={() => setPauseTestimonials(true)}
-        onMouseLeave={() => setPauseTestimonials(false)}
-        onFocusCapture={() => setPauseTestimonials(true)}
-        onBlurCapture={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget)) {
-            setPauseTestimonials(false);
-          }
-        }}
+      <section
+        className="testimonial-section"
+        aria-labelledby="testimonial-title"
       >
-        <div className="c w testimonial-card" aria-live="polite">
-          <div className="testimonial-stars" aria-label="5 out of 5 stars">
-            {Array.from({ length: 5 }, (_, index) => (
-              <UiIcon name="star" size={16} key={index} />
-            ))}
+        <div className="testimonial-heading">
+          <h2 className="sec" id="testimonial-title" data-reveal>
+            Customer words <span className="tag">Sample content</span>
+          </h2>
+          <div className="testimonial-controls" aria-label="Review carousel controls">
+            <button
+              type="button"
+              className="testimonial-control"
+              aria-label="Show previous customer reviews"
+              aria-controls="testimonial-track"
+              onClick={() => scrollTestimonials(-1)}
+            >
+              <ChevronLeft size={19} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="testimonial-control"
+              aria-label="Show next customer reviews"
+              aria-controls="testimonial-track"
+              onClick={() => scrollTestimonials(1)}
+            >
+              <ChevronRight size={19} aria-hidden="true" />
+            </button>
           </div>
-          <blockquote key={activeTestimonial}>
-            “{TESTIMONIALS[activeTestimonial][0]}”
-          </blockquote>
-          <p className="mu">{TESTIMONIALS[activeTestimonial][1]}</p>
         </div>
-        <div className="testimonial-controls">
-          <button
-            type="button"
-            className="testimonial-arrow"
-            aria-label="Previous testimonial"
-            onClick={() => showTestimonial(-1)}
-          >
-            <ChevronLeft aria-hidden="true" size={20} />
-          </button>
-          <div className="testimonial-dots" aria-label="Choose a testimonial">
-            {TESTIMONIALS.map(([text], index) => (
-              <button
-                type="button"
-                key={text}
-                className={`testimonial-dot${
-                  index === activeTestimonial ? " active" : ""
-                }`}
-                aria-label={`Show testimonial ${index + 1}`}
-                aria-current={index === activeTestimonial ? "true" : undefined}
-                onClick={() => setActiveTestimonial(index)}
-              />
-            ))}
-          </div>
-          <button
-            type="button"
-            className="testimonial-arrow"
-            aria-label="Next testimonial"
-            onClick={() => showTestimonial(1)}
-          >
-            <ChevronRight aria-hidden="true" size={20} />
-          </button>
+        <div
+          className="testimonial-grid"
+          data-reveal
+          id="testimonial-track"
+          ref={testimonialTrackRef}
+          role="region"
+          aria-label="Customer reviews"
+          tabIndex={0}
+        >
+          {TESTIMONIALS.map(([text, location]) => (
+            <article className="c w testimonial-card" key={text}>
+              <div
+                className="testimonial-stars"
+                role="img"
+                aria-label="5 out of 5 stars"
+              >
+                {Array.from({ length: 5 }, (_, index) => (
+                  <UiIcon name="star" size={15} key={index} />
+                ))}
+              </div>
+              <blockquote>“{text}”</blockquote>
+              <p className="testimonial-author">
+                <strong>Sample customer</strong>
+                <span>{location} · Sample review</span>
+              </p>
+            </article>
+          ))}
         </div>
-      </div>
-
-      <h2 className="sec" data-reveal>Common questions</h2>
-      {FAQS.map(([question, answer]) => (
-        <details className="c w home-faq" data-reveal key={question}>
-          <summary style={{ cursor: "pointer", fontWeight: 600 }}>
-            {question}
-          </summary>
-          <p className="mu">{answer} (Sample answer)</p>
-        </details>
-      ))}
+      </section>
 
       <div
         className="hx home-cta"

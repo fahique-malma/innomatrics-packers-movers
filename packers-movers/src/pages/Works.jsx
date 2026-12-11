@@ -19,11 +19,15 @@ const Works = () => {
   return (
     <div className="works-page">
       <h1>How it works</h1>
+      <p className="works-intro">
+        A clear walkthrough of planning, preparing, and following your move.
+      </p>
       <ol className="tl works-timeline">
         {STEPS.map(([title, desc], idx) => (
           <li className="d works-step" key={title}>
-            <em>{idx + 1}</em>
-            <div>
+            <em aria-hidden="true">{String(idx + 1).padStart(2, "0")}</em>
+            <div className="works-step-copy">
+              <span>STEP {String(idx + 1).padStart(2, "0")}</span>
               <b>{title}</b>
               <div className="mu">{desc}</div>
             </div>
