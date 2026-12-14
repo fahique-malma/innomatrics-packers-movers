@@ -1,0 +1,13 @@
+{
+  "name": "innomatrics-packers-movers",
+  "private": true,
+  "workspaces": [
+    "backend"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "npm --prefix backend start"
+  }
+}
