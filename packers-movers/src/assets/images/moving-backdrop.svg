@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" role="img" aria-label="Relocation route and moving truck illustration">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f9fbff"/>
+      <stop offset=".55" stop-color="#edf3fb"/>
+      <stop offset="1" stop-color="#dce7f6"/>
+    </linearGradient>
+    <linearGradient id="road" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#d5e1f0"/>
+      <stop offset=".55" stop-color="#c2d2e6"/>
+      <stop offset="1" stop-color="#dbe6f4"/>
+    </linearGradient>
+    <linearGradient id="truck" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff"/>
+      <stop offset="1" stop-color="#eaf1fa"/>
+    </linearGradient>
+    <linearGradient id="orange" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffad61"/>
+      <stop offset="1" stop-color="#f07c1a"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="180%">
+      <feDropShadow dx="0" dy="18" stdDeviation="18" flood-color="#13294b" flood-opacity=".18"/>
+    </filter>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="24"/>
+    </filter>
+  </defs>
+
+  <rect width="1600" height="900" fill="url(#sky)"/>
+  <circle cx="1325" cy="162" r="260" fill="#f07c1a" opacity=".08" filter="url(#soft)"/>
+  <circle cx="190" cy="650" r="245" fill="#4f77ad" opacity=".08" filter="url(#soft)"/>
+
+  <g opacity=".52" fill="none" stroke="#9bb2ce" stroke-width="2">
+    <path d="M70 615 C305 496 390 618 565 520 S891 384 1058 470 S1312 604 1530 442"/>
+    <path d="M84 635 C312 526 395 646 574 548 S895 414 1066 498 S1320 630 1522 470" stroke-dasharray="10 16"/>
+  </g>
+
+  <path d="M-40 687 C275 606 502 674 710 608 C946 534 1190 570 1640 465 L1640 900 L-40 900Z" fill="url(#road)" opacity=".82"/>
+  <path d="M-40 725 C292 642 493 708 724 643 C965 575 1205 610 1640 507" fill="none" stroke="#fff" stroke-width="4" stroke-dasharray="28 28" opacity=".72"/>
+
+  <g opacity=".2" fill="#13294b">
+    <rect x="110" y="500" width="84" height="116" rx="8"/>
+    <rect x="222" y="460" width="110" height="156" rx="8"/>
+    <rect x="360" y="530" width="72" height="86" rx="8"/>
+    <rect x="1270" y="474" width="84" height="142" rx="8"/>
+    <rect x="1380" y="438" width="116" height="178" rx="8"/>
+  </g>
+
+  <g transform="translate(790 330)" filter="url(#shadow)">
+    <rect x="0" y="80" width="430" height="185" rx="22" fill="url(#truck)"/>
+    <path d="M22 80h315v185H22a22 22 0 0 1-22-22V102a22 22 0 0 1 22-22Z" fill="#fff"/>
+    <path d="M337 120h76l75 82v63H337Z" fill="url(#orange)"/>
+    <path d="M353 137h55l46 51h-101Z" fill="#dce8f6"/>
+    <rect x="40" y="110" width="245" height="100" rx="12" fill="#edf3fb"/>
+    <path d="M70 178h185" stroke="#f07c1a" stroke-width="10" stroke-linecap="round"/>
+    <circle cx="97" cy="267" r="45" fill="#13294b"/>
+    <circle cx="97" cy="267" r="20" fill="#d9e4f2"/>
+    <circle cx="398" cy="267" r="45" fill="#13294b"/>
+    <circle cx="398" cy="267" r="20" fill="#d9e4f2"/>
+    <rect x="425" y="227" width="42" height="26" rx="8" fill="#f07c1a"/>
+  </g>
+
+  <g transform="translate(-250 405) scale(.82)" opacity=".72" filter="url(#shadow)">
+    <rect x="0" y="80" width="430" height="185" rx="22" fill="url(#truck)"/>
+    <path d="M22 80h315v185H22a22 22 0 0 1-22-22V102a22 22 0 0 1 22-22Z" fill="#fff"/>
+    <path d="M337 120h76l75 82v63H337Z" fill="url(#orange)"/>
+    <path d="M353 137h55l46 51h-101Z" fill="#dce8f6"/>
+    <rect x="40" y="110" width="245" height="100" rx="12" fill="#edf3fb"/>
+    <path d="M70 178h185" stroke="#f07c1a" stroke-width="10" stroke-linecap="round"/>
+    <circle cx="97" cy="267" r="45" fill="#13294b"/>
+    <circle cx="97" cy="267" r="20" fill="#d9e4f2"/>
+    <circle cx="398" cy="267" r="45" fill="#13294b"/>
+    <circle cx="398" cy="267" r="20" fill="#d9e4f2"/>
+  </g>
+
+  <g transform="translate(116 480)" opacity=".5">
+    <rect x="0" y="42" width="292" height="196" rx="22" fill="#fff"/>
+    <rect x="28" y="70" width="110" height="140" rx="14" fill="#dce8f6"/>
+    <rect x="158" y="70" width="106" height="54" rx="12" fill="#edf3fb"/>
+    <rect x="158" y="144" width="106" height="66" rx="12" fill="#edf3fb"/>
+    <path d="M80 42V0" stroke="#f07c1a" stroke-width="5"/>
+    <circle cx="80" cy="0" r="13" fill="#f07c1a"/>
+  </g>
+
+  <g opacity=".44">
+    <path d="M22 410 C180 350 286 402 406 346" fill="none" stroke="#315f9a" stroke-width="3" stroke-dasharray="12 14"/>
+    <circle cx="22" cy="410" r="11" fill="#f07c1a"/>
+    <circle cx="406" cy="346" r="11" fill="#13294b"/>
+  </g>
+
+  <g transform="translate(430 610)" opacity=".42">
+    <rect x="0" y="0" width="170" height="118" rx="18" fill="#fff"/>
+    <rect x="24" y="28" width="62" height="62" rx="10" fill="#dce8f6"/>
+    <rect x="104" y="28" width="42" height="62" rx="10" fill="#edf3fb"/>
+  </g>
+
+  <g opacity=".28" fill="#13294b">
+    <circle cx="520" cy="230" r="8"/>
+    <circle cx="580" cy="230" r="8"/>
+    <circle cx="640" cy="230" r="8"/>
+    <circle cx="700" cy="230" r="8"/>
+    <circle cx="760" cy="230" r="8"/>
+  </g>
+
+  <g fill="none" stroke="#f07c1a" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M644 576 C710 520 774 554 825 489" opacity=".72"/>
+    <circle cx="644" cy="576" r="16" fill="#f07c1a" stroke="none"/>
+    <circle cx="825" cy="489" r="16" fill="#f07c1a" stroke="none"/>
+  </g>
+
+  <g transform="translate(586 495)">
+    <path d="M0 0 C-30 0-54 24-54 54c0 43 54 92 54 92s54-49 54-92C54 24 30 0 0 0Z" fill="#f07c1a"/>
+    <circle cx="0" cy="52" r="18" fill="#fff"/>
+  </g>
+
+  <g transform="translate(1250 500)" opacity=".9">
+    <path d="M0 0 C-26 0-48 22-48 48c0 38 48 82 48 82s48-44 48-82C48 22 26 0 0 0Z" fill="#13294b"/>
+    <circle cx="0" cy="46" r="16" fill="#fff"/>
+  </g>
+</svg>

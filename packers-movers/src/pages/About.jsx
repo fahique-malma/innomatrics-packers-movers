@@ -1,6 +1,8 @@
 import React from "react";
-import UiIcon from "../components/UiIcon";
-import { useApp } from "../context/useApp";
+import UiIcon from "@shared/components/UiIcon";
+import Reveal from "../components/Reveal";
+import AnimatedPageBackdrop from "../components/AnimatedPageBackdrop";
+import { useUserApp } from "../context/useUserApp";
 import "../styles/about.css";
 
 const MOVE_STEPS = [
@@ -35,21 +37,26 @@ const PRINCIPLES = [
   [
     "mapPin",
     "Visible progress",
-    "A sample tracking timeline makes each stage easy to follow.",
+    "Follow the key milestones from pickup through delivery in a clear shipment timeline.",
   ],
   [
     "message",
     "Helpful contact options",
-    "Phone and WhatsApp links are included as sample contact details.",
+    "Reach the team by phone or WhatsApp when you need help planning your move.",
   ],
 ];
 
 function About() {
-  const { brand } = useApp();
+  const { brand } = useUserApp();
 
   return (
     <div className="about-page">
-      <section className="about-story" aria-labelledby="about-title">
+      <AnimatedPageBackdrop variant="about" />
+      <Reveal
+        as="section"
+        className="about-story"
+        aria-labelledby="about-title"
+      >
         <div className="about-visual" aria-hidden="true">
           <div className="about-brand-lockup">
             <span className="about-brand-icon">
@@ -103,13 +110,12 @@ function About() {
           <h1 id="about-title">Every move starts with a plan.</h1>
           <p>
             Moving home, relocating an office, or arranging vehicle transport
-            each comes with its own details. {brand} brings service information,
-            a sample estimate, and planning steps together in one place.
+            each comes with its own details. {brand} brings service information
+            and practical planning steps together in one place.
           </p>
           <p>
-            This experience is designed to make each stage easier to understand
-            — from sharing your move details to following a sample shipment
-            timeline.
+            Compare moving options, outline your requirements, and follow the
+            key stages of your move — from the first plan to delivery.
           </p>
           <div className="about-mission">
             <UiIcon name="check" size={19} />
@@ -119,9 +125,13 @@ function About() {
             </span>
           </div>
         </div>
-      </section>
+      </Reveal>
 
-      <section className="about-journey" aria-labelledby="about-journey-title">
+      <Reveal
+        as="section"
+        className="about-journey"
+        aria-labelledby="about-journey-title"
+      >
         <div className="about-section-heading">
           <span>OUR APPROACH</span>
           <h2 id="about-journey-title">One move, three clear steps</h2>
@@ -135,9 +145,10 @@ function About() {
             </article>
           ))}
         </div>
-      </section>
+      </Reveal>
 
-      <section
+      <Reveal
+        as="section"
         className="about-principles"
         aria-labelledby="about-principles-title"
       >
@@ -156,7 +167,7 @@ function About() {
             </article>
           ))}
         </div>
-      </section>
+      </Reveal>
     </div>
   );
 }

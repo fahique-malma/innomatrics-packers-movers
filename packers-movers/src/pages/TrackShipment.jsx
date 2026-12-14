@@ -1,30 +1,26 @@
 import React, { useState } from "react";
-import { Link } from "react-router-dom";
-import UiIcon from "../components/UiIcon";
-import { useApp } from "../context/useApp";
-import { SHIPMENT_STAGES } from "../data/mockData";
+import UiIcon from "@shared/components/UiIcon";
+import AnimatedPageBackdrop from "../components/AnimatedPageBackdrop";
+import { useUserApp } from "../context/useUserApp";
+import { SHIPMENT_STAGES } from "@shared/data/mockData";
 
 const TrackShipment = () => {
   const {
     activeTrackId,
     setActiveTrackId,
-    setAdminShipId,
     shipments,
     auth,
-    role,
     currentCustomerId,
     bookings,
     enquiries,
-  } = useApp();
+  } = useUserApp();
 
-  const customerEnquiries =
-    auth && role !== "admin"
-      ? enquiries.filter((enquiry) => enquiry.cid === currentCustomerId)
-      : enquiries;
-  const customerBookings =
-    auth && role !== "admin"
-      ? bookings.filter((booking) => booking.cid === currentCustomerId)
-      : bookings;
+  const customerEnquiries = auth
+    ? enquiries.filter((enquiry) => enquiry.cid === currentCustomerId)
+    : enquiries;
+  const customerBookings = auth
+    ? bookings.filter((booking) => booking.cid === currentCustomerId)
+    : bookings;
   const activeBooking = customerBookings.find(
     (booking) => booking.tid === activeTrackId
   );
@@ -33,7 +29,7 @@ const TrackShipment = () => {
       enquiry.id === activeTrackId || enquiry.id === activeBooking?.enq
   );
   const [selectedTrackId, setSelectedTrackId] = useState(() => {
-    if (auth && role !== "admin") {
+    if (auth) {
       return activeEnquiry?.id || customerEnquiries[0]?.id || "";
     }
     return activeTrackId;
@@ -62,7 +58,7 @@ const TrackShipment = () => {
     : "";
   const shipmentId =
     selectedBooking?.tid ||
-    (auth && role !== "admin" ? "" : lookupKey);
+    (auth ? "" : lookupKey);
   const sh = shipmentId ? shipments[shipmentId] : null;
   const shipmentHistory = sh && Array.isArray(sh.h) ? sh.h : [];
   const lastHistory = shipmentHistory[shipmentHistory.length - 1] || null;
@@ -152,11 +148,12 @@ const TrackShipment = () => {
   };
 
   return (
-    <div>
+    <div className="track-shipment-page">
+      <AnimatedPageBackdrop variant="track" />
       <h1>Track shipment</h1>
 
       <div className="c w">
-        {auth && role !== "admin" && customerEnquiries.length > 0 && (
+        {auth && customerEnquiries.length > 0 && (
           <>
             <label htmlFor="customer-enquiry">Track one of your enquiries</label>
             <select
@@ -389,15 +386,6 @@ const TrackShipment = () => {
                   <p className="mu">No tracking updates recorded yet.</p>
                 )}
               </div>
-              {auth && role === "admin" && (
-                <Link
-                  className="b o"
-                  to="/admin/shipments"
-                  onClick={() => setAdminShipId(shipmentId)}
-                >
-                  Update shipment tracking
-                </Link>
-              )}
             </div>
           </div>
         </>

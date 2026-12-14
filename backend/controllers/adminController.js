@@ -1,0 +1,444 @@
+import Booking from "../models/Booking.js";
+import Enquiry from "../models/Enquiry.js";
+import Shipment from "../models/Shipment.js";
+import User from "../models/User.js";
+import ApiError from "../utils/ApiError.js";
+import asyncHandler from "../utils/asyncHandler.js";
+import { normalizePhone } from "../utils/normalizers.js";
+import { createTrackingId } from "../utils/references.js";
+
+function escapeRegex(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function safeUser(user) {
+  return {
+    id: user._id,
+    name: user.name,
+    email: user.email,
+    phone: user.phone,
+    role: user.role,
+    status: user.status,
+    createdAt: user.createdAt,
+    updatedAt: user.updatedAt,
+  };
+}
+
+export const dashboard = asyncHandler(async (_request, response) => {
+  const [
+    totalUsers,
+    activeUsers,
+    totalEnquiries,
+    newEnquiries,
+    quotedEnquiries,
+    totalBookings,
+    activeShipments,
+    revenue,
+  ] = await Promise.all([
+    User.countDocuments({ role: "user" }),
+    User.countDocuments({ role: "user", status: "active" }),
+    Enquiry.countDocuments(),
+    Enquiry.countDocuments({ status: "New" }),
+    Enquiry.countDocuments({ status: "Quoted" }),
+    Booking.countDocuments(),
+    Shipment.countDocuments({ stage: { $lt: 6 } }),
+    Booking.aggregate([
+      { $group: { _id: null, total: { $sum: "$amount" } } },
+    ]),
+  ]);
+
+  response.json({
+    success: true,
+    data: {
+      users: {
+        total: totalUsers,
+        active: activeUsers,
+        inactive: totalUsers - activeUsers,
+      },
+      enquiries: {
+        total: totalEnquiries,
+        new: newEnquiries,
+        quoted: quotedEnquiries,
+      },
+      bookings: {
+        total: totalBookings,
+        revenue: revenue[0]?.total || 0,
+      },
+      activeShipments,
+    },
+  });
+});
+
+export const listUsers = asyncHandler(async (request, response) => {
+  const page = Math.max(1, Number(request.query.page) || 1);
+  const limit = Math.min(100, Math.max(1, Number(request.query.limit) || 20));
+  const search = String(request.query.search || "").trim();
+  const status = request.query.status;
+  const query = { role: "user" };
+
+  if (status === "active" || status === "inactive") {
+    query.status = status;
+  }
+  if (search) {
+    const pattern = new RegExp(escapeRegex(search), "i");
+    query.$or = [{ name: pattern }, { email: pattern }, { phone: pattern }];
+  }
+
+  const [users, total] = await Promise.all([
+    User.find(query)
+      .sort({ createdAt: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit),
+    User.countDocuments(query),
+  ]);
+
+  response.json({
+    success: true,
+    data: {
+      users: users.map(safeUser),
+      pagination: {
+        page,
+        limit,
+        total,
+        pages: Math.ceil(total / limit),
+      },
+    },
+  });
+});
+
+export const getUser = asyncHandler(async (request, response) => {
+  const user = await User.findOne({
+    _id: request.params.id,
+    role: "user",
+  });
+  if (!user) {
+    throw new ApiError(404, "User not found.");
+  }
+  response.json({ success: true, data: safeUser(user) });
+});
+
+export const updateUser = asyncHandler(async (request, response) => {
+  const user = await User.findOne({
+    _id: request.params.id,
+    role: "user",
+  });
+  if (!user) {
+    throw new ApiError(404, "User not found.");
+  }
+
+  if (request.body.name) user.name = request.body.name;
+  if (request.body.email) user.email = request.body.email.toLowerCase();
+  if (request.body.phone) user.phone = normalizePhone(request.body.phone);
+  await user.save();
+
+  response.json({ success: true, data: safeUser(user) });
+});
+
+export const updateUserStatus = asyncHandler(async (request, response) => {
+  const user = await User.findOne({
+    _id: request.params.id,
+    role: "user",
+  });
+  if (!user) {
+    throw new ApiError(404, "User not found.");
+  }
+
+  user.status = request.body.status;
+  await user.save();
+  response.json({ success: true, data: safeUser(user) });
+});
+
+export const deleteUser = asyncHandler(async (request, response) => {
+  if (request.body.confirm !== true) {
+    throw new ApiError(400, "Set confirm to true to delete this user.");
+  }
+
+  const user = await User.findOne({
+    _id: request.params.id,
+    role: "user",
+  });
+  if (!user) {
+    throw new ApiError(404, "User not found.");
+  }
+  if (String(user._id) === String(request.user._id)) {
+    throw new ApiError(400, "An administrator cannot delete their own account.");
+  }
+
+  const bookings = await Booking.find({ user: user._id }).distinct("_id");
+  await Shipment.deleteMany({ booking: { $in: bookings } });
+  await Booking.deleteMany({ user: user._id });
+  await Enquiry.deleteMany({ user: user._id });
+  await User.deleteOne({ _id: user._id });
+
+  response.json({
+    success: true,
+    data: {
+      deleted: true,
+      deletedOperations: {
+        bookings: bookings.length,
+      },
+    },
+  });
+});
+
+export const listAdmins = asyncHandler(async (_request, response) => {
+  const admins = await User.find({ role: "admin" }).sort({ createdAt: 1 });
+  response.json({
+    success: true,
+    data: admins.map(safeUser),
+  });
+});
+
+export const updateAdminStatus = asyncHandler(async (request, response) => {
+  const admin = await User.findOne({
+    _id: request.params.id,
+    role: "admin",
+  });
+  if (!admin) {
+    throw new ApiError(404, "Administrator not found.");
+  }
+  if (String(admin._id) === String(request.user._id)) {
+    throw new ApiError(400, "You cannot change your own administrator status.");
+  }
+  if (request.body.status === "inactive") {
+    const activeAdmins = await User.countDocuments({
+      role: "admin",
+      status: "active",
+    });
+    if (activeAdmins <= 1) {
+      throw new ApiError(400, "At least one administrator must remain active.");
+    }
+  }
+
+  admin.status = request.body.status;
+  await admin.save();
+  response.json({ success: true, data: safeUser(admin) });
+});
+
+export const listEnquiries = asyncHandler(async (request, response) => {
+  const page = Math.max(1, Number(request.query.page) || 1);
+  const limit = Math.min(100, Math.max(1, Number(request.query.limit) || 20));
+  const status = request.query.status;
+  const search = String(request.query.search || "").trim();
+  const query = {};
+
+  if (["New", "Quoted", "Booked"].includes(status)) {
+    query.status = status;
+  }
+  if (search) {
+    const pattern = new RegExp(escapeRegex(search), "i");
+    query.$or = [
+      { reference: pattern },
+      { name: pattern },
+      { phone: pattern },
+      { route: pattern },
+    ];
+  }
+
+  const [enquiries, total] = await Promise.all([
+    Enquiry.find(query)
+      .populate("user", "name email phone")
+      .sort({ createdAt: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit),
+    Enquiry.countDocuments(query),
+  ]);
+
+  response.json({
+    success: true,
+    data: {
+      enquiries,
+      pagination: {
+        page,
+        limit,
+        total,
+        pages: Math.ceil(total / limit),
+      },
+    },
+  });
+});
+
+export const getEnquiry = asyncHandler(async (request, response) => {
+  const enquiry = await Enquiry.findById(request.params.id).populate(
+    "user",
+    "name email phone"
+  );
+  if (!enquiry) {
+    throw new ApiError(404, "Enquiry not found.");
+  }
+  response.json({ success: true, data: enquiry });
+});
+
+export const saveQuotation = asyncHandler(async (request, response) => {
+  const enquiry = await Enquiry.findById(request.params.id);
+  if (!enquiry) {
+    throw new ApiError(404, "Enquiry not found.");
+  }
+  if (enquiry.booking) {
+    throw new ApiError(409, "A booked enquiry cannot be re-quoted.");
+  }
+
+  const lines = request.body.lines.map((line) => ({
+    description: line.description,
+    amount: line.amount,
+  }));
+  const total = lines.reduce((sum, line) => sum + line.amount, 0);
+  const quotationId =
+    enquiry.quotation?.id || `Q-${Date.now()}-${Math.floor(Math.random() * 100)}`;
+
+  enquiry.quotation = {
+    id: quotationId,
+    lines,
+    total,
+    savedAt: new Date(),
+  };
+  enquiry.status = "Quoted";
+  enquiry.history.push({
+    stage: 1,
+    title: "Quotation prepared",
+    timestamp: new Date(),
+    description: `Quotation ${quotationId} saved.`,
+  });
+  await enquiry.save();
+
+  response.json({ success: true, data: enquiry });
+});
+
+export const approveBooking = asyncHandler(async (request, response) => {
+  const enquiry = await Enquiry.findById(request.params.id);
+  if (!enquiry) {
+    throw new ApiError(404, "Enquiry not found.");
+  }
+  if (!enquiry.quotation) {
+    throw new ApiError(409, "Save a quotation before approving.");
+  }
+  if (enquiry.booking) {
+    throw new ApiError(409, "This enquiry is already booked.");
+  }
+
+  const bookingReference = `BK-${Date.now()}-${Math.floor(Math.random() * 100)}`;
+  const booking = await Booking.create({
+    reference: bookingReference,
+    enquiry: enquiry._id,
+    user: enquiry.user,
+    customerName: enquiry.name,
+    route: enquiry.route,
+    movingDate: enquiry.movingDate,
+    quotationId: enquiry.quotation.id,
+    amount: enquiry.quotation.total,
+  });
+
+  enquiry.quotation.approvedAt = new Date();
+  enquiry.booking = booking._id;
+  enquiry.status = "Booked";
+  enquiry.history.push({
+    stage: 2,
+    title: "Booking confirmed",
+    timestamp: new Date(),
+    description: `Booking ${bookingReference} is confirmed.`,
+  });
+
+  try {
+    await enquiry.save();
+  } catch (error) {
+    await Booking.deleteOne({ _id: booking._id });
+    throw error;
+  }
+
+  response.status(201).json({ success: true, data: booking });
+});
+
+export const listBookings = asyncHandler(async (_request, response) => {
+  const bookings = await Booking.find()
+    .populate("enquiry")
+    .populate("user", "name email phone")
+    .sort({ createdAt: -1 });
+  response.json({ success: true, data: bookings });
+});
+
+export const createTracking = asyncHandler(async (request, response) => {
+  const booking = await Booking.findById(request.params.id);
+  if (!booking) {
+    throw new ApiError(404, "Booking not found.");
+  }
+  if (booking.trackingId) {
+    throw new ApiError(409, "This booking already has a tracking ID.");
+  }
+
+  let trackingId;
+  do {
+    trackingId = createTrackingId();
+  } while (await Shipment.exists({ trackingId }));
+
+  const origin = booking.route.split(" → ")[0] || "Origin";
+  const shipment = await Shipment.create({
+    trackingId,
+    booking: booking._id,
+    customerName: booking.customerName,
+    route: booking.route,
+    stage: 0,
+    location: origin,
+    history: [
+      {
+        stage: 0,
+        location: origin,
+        timestamp: new Date(),
+        remark: "Booking confirmed",
+      },
+    ],
+  });
+
+  booking.trackingId = trackingId;
+  await booking.save();
+  response.status(201).json({ success: true, data: shipment });
+});
+
+export const updateShipment = asyncHandler(async (request, response) => {
+  const shipment = await Shipment.findOne({
+    trackingId: request.params.trackingId.toUpperCase(),
+  });
+  if (!shipment) {
+    throw new ApiError(404, "Shipment not found.");
+  }
+
+  const nextStage = request.body.stage;
+  if (nextStage < shipment.stage && !request.body.remark) {
+    throw new ApiError(400, "A remark is required when moving a stage backward.");
+  }
+  if (
+    nextStage === shipment.stage &&
+    request.body.location === shipment.location &&
+    !request.body.remark &&
+    !request.body.eta
+  ) {
+    throw new ApiError(400, "No shipment changes were provided.");
+  }
+
+  shipment.stage = nextStage;
+  shipment.location = request.body.location;
+  shipment.remark = request.body.remark || shipment.remark;
+  if (request.body.eta) shipment.eta = request.body.eta;
+  shipment.history.push({
+    stage: nextStage,
+    location: request.body.location,
+    timestamp: new Date(),
+    remark: request.body.remark || "",
+  });
+  await shipment.save();
+
+  response.json({ success: true, data: shipment });
+});
+
+export const createInvoice = asyncHandler(async (request, response) => {
+  const booking = await Booking.findById(request.params.id);
+  if (!booking) {
+    throw new ApiError(404, "Booking not found.");
+  }
+  if (booking.invoiceId) {
+    throw new ApiError(409, "This booking already has an invoice.");
+  }
+
+  booking.invoiceId = `INV-${Date.now()}-${Math.floor(Math.random() * 100)}`;
+  await booking.save();
+  response.json({ success: true, data: booking });
+});

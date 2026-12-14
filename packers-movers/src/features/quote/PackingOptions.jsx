@@ -1,8 +1,8 @@
 import React from "react";
-import { useApp } from "../../context/useApp";
+import { useUserApp } from "../../context/useUserApp";
 
 const PackingOptions = () => {
-  const { quote, setQuoteField, setQuoteExtra } = useApp();
+  const { quote, setQuoteField, setQuoteExtra } = useUserApp();
   const fe = quote.fe || {};
 
   return (
@@ -55,7 +55,7 @@ const PackingOptions = () => {
           checked={!!quote.ex?.ins}
           onChange={(e) => setQuoteExtra("ins", e.target.checked)}
         />{" "}
-        Transit insurance (sample ₹1,500)
+        Transit insurance
       </label>
       <label style={{ fontWeight: 400 }}>
         <input
@@ -64,7 +64,7 @@ const PackingOptions = () => {
           checked={!!quote.ex?.unp}
           onChange={(e) => setQuoteExtra("unp", e.target.checked)}
         />{" "}
-        Unpacking at destination (sample ₹2,000)
+        Unpacking at destination
       </label>
 
       <label htmlFor="f-notes">Additional instructions</label>

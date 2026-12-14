@@ -1,66 +1,45 @@
 import React from "react";
-import { useApp } from "../../context/useApp";
-import UiIcon from "../../components/UiIcon";
-import { calculateEstimate, formatINR } from "../../data/mockData";
+import { Link } from "react-router-dom";
+import "../../styles/quote.css";
 
-const QuoteSummary = () => {
-  const { quote, rates } = useApp();
+const NEXT_STEPS = [
+  [
+    "Share your move details",
+    "Tell us about your route, moving date, and belongings.",
+  ],
+  [
+    "Our team reviews your request",
+    "Your details help the team understand the services and handling you need.",
+  ],
+  [
+    "Discuss the next steps",
+    "The team can follow up to confirm your requirements and quotation.",
+  ],
+];
 
-  const estimate = calculateEstimate({
-    houseType: quote.type,
-    fromCity: quote.from,
-    toCity: quote.to,
-    packing: quote.pack,
-    inv: quote.inv,
-    ex: quote.ex,
-    lift: quote.lift,
-    floor: quote.floor,
-    rates,
-  });
-
-  const formatSigned = (v) => (v < 0 ? `−${formatINR(-v)}` : formatINR(v));
-  const hint =
-    !quote.from.trim() || !quote.to.trim()
-      ? "Add pickup and destination cities for a closer range."
-      : estimate.invCount
-      ? ""
-      : "Add your household items for a closer range.";
-
-  return (
-    <div id="est" className="stk">
-      <div className="c w">
-        <h3>Approximate estimate</h3>
-        <div className="est">
-          {formatINR(estimate.lo)} – {formatINR(estimate.hi)}
-        </div>
-        <p className="mu">Sample pricing rules, not real market rates.</p>
-
-        <div className="bd">
-          {estimate.rows.map(([label, amount]) => (
-            <div key={label}>
-              <span>{label}</span>
-              <b>{formatSigned(amount)}</b>
-            </div>
-          ))}
-          <div className="tt">
-            <span>Middle of range</span>
-            <b>{formatINR(estimate.mid)}</b>
-          </div>
-        </div>
-
-        {hint && (
-          <p className="mu icon-label">
-            <UiIcon name="lightbulb" size={16} />
-            {hint}
-          </p>
-        )}
-
-        <div className="note">
-          Indicative only. The final quotation is subject to admin verification.
-        </div>
-      </div>
+const QuoteSummary = () => (
+  <aside className="stk quote-guidance" aria-labelledby="quote-guidance-title">
+    <div className="c w">
+      <span className="tag">What happens next</span>
+      <h3 id="quote-guidance-title">A clear plan for your move</h3>
+      <ol className="quote-guidance-list">
+        {NEXT_STEPS.map(([title, description], index) => (
+          <li key={title}>
+            <span className="quote-guidance-number">
+              {String(index + 1).padStart(2, "0")}
+            </span>
+            <span>
+              <strong>{title}</strong>
+              <small>{description}</small>
+            </span>
+          </li>
+        ))}
+      </ol>
+      <Link className="b l" to="/contact">
+        Have a question? Contact us
+      </Link>
     </div>
-  );
-};
+  </aside>
+);
 
 export default QuoteSummary;

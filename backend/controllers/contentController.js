@@ -1,0 +1,254 @@
+import Booking from "../models/Booking.js";
+import ContactMessage from "../models/ContactMessage.js";
+import Enquiry from "../models/Enquiry.js";
+import Faq from "../models/Faq.js";
+import Service from "../models/Service.js";
+import Settings from "../models/Settings.js";
+import Shipment from "../models/Shipment.js";
+import ApiError from "../utils/ApiError.js";
+import asyncHandler from "../utils/asyncHandler.js";
+import { normalizePhone } from "../utils/normalizers.js";
+
+export const getPublicContent = asyncHandler(async (_request, response) => {
+  const [settings, services, faqs] = await Promise.all([
+    Settings.findOne({ key: "website" }),
+    Service.find({ published: true }).sort({ order: 1, title: 1 }),
+    Faq.find({ published: true }).sort({ order: 1, createdAt: 1 }),
+  ]);
+
+  response.json({
+    success: true,
+    data: {
+      settings,
+      services,
+      faqs,
+    },
+  });
+});
+
+export const getSettings = asyncHandler(async (_request, response) => {
+  const settings = await Settings.findOne({ key: "website" });
+  if (!settings) {
+    throw new ApiError(404, "Website settings are not configured.");
+  }
+  response.json({ success: true, data: settings });
+});
+
+export const listServices = asyncHandler(async (_request, response) => {
+  const services = await Service.find({ published: true }).sort({
+    order: 1,
+    title: 1,
+  });
+  response.json({ success: true, data: services });
+});
+
+export const getService = asyncHandler(async (request, response) => {
+  const service = await Service.findOne({
+    slug: request.params.slug.toLowerCase(),
+    published: true,
+  });
+  if (!service) {
+    throw new ApiError(404, "Service not found.");
+  }
+  response.json({ success: true, data: service });
+});
+
+export const listFaqs = asyncHandler(async (_request, response) => {
+  const faqs = await Faq.find({ published: true }).sort({
+    order: 1,
+    createdAt: 1,
+  });
+  response.json({ success: true, data: faqs });
+});
+
+export const submitEnquiry = asyncHandler(async (request, response) => {
+  const body = request.body;
+  const reference = `ENQ-${Date.now()}-${Math.floor(Math.random() * 1000)
+    .toString()
+    .padStart(3, "0")}`;
+  const createdAt = new Date();
+
+  const enquiry = await Enquiry.create({
+    reference,
+    user: request.user?._id || null,
+    name: body.name,
+    phone: normalizePhone(body.phone),
+    email: body.email ? body.email.toLowerCase() : "",
+    pickup: {
+      city: body.from,
+      pin: body.fpin,
+    },
+    destination: {
+      city: body.to,
+      pin: body.tpin,
+    },
+    route: `${body.from} → ${body.to}`,
+    movingDate: body.date,
+    houseType: body.type,
+    packing: body.pack,
+    floor: body.floor,
+    lift: body.lift === "Yes",
+    extras: {
+      insurance: Boolean(body.ex?.ins),
+      unpacking: Boolean(body.ex?.unp),
+    },
+    notes: body.notes || "",
+    files: body.files || [],
+    inventory: body.inv || {},
+    history: [
+      {
+        stage: 0,
+        title: "Enquiry received",
+        timestamp: createdAt,
+        description: "Your moving request was submitted.",
+      },
+    ],
+  });
+
+  response.status(201).json({
+    success: true,
+    data: {
+      id: enquiry._id,
+      reference: enquiry.reference,
+      status: enquiry.status,
+    },
+  });
+});
+
+export const trackShipment = asyncHandler(async (request, response) => {
+  const shipment = await Shipment.findOne({
+    trackingId: request.params.trackingId.toUpperCase(),
+  });
+  if (!shipment) {
+    throw new ApiError(404, "Shipment not found.");
+  }
+
+  response.json({
+    success: true,
+    data: {
+      trackingId: shipment.trackingId,
+      customerName: shipment.customerName,
+      route: shipment.route,
+      stage: shipment.stage,
+      location: shipment.location,
+      eta: shipment.eta,
+      remark: shipment.remark,
+      history: shipment.history,
+    },
+  });
+});
+
+export const submitContact = asyncHandler(async (request, response) => {
+  const message = await ContactMessage.create({
+    name: request.body.name,
+    contact: request.body.contact,
+    message: request.body.message,
+  });
+  response.status(201).json({
+    success: true,
+    data: {
+      id: message._id,
+      status: message.status,
+    },
+  });
+});
+
+export const adminListServices = asyncHandler(async (_request, response) => {
+  const services = await Service.find().sort({ order: 1, title: 1 });
+  response.json({ success: true, data: services });
+});
+
+export const adminCreateService = asyncHandler(async (request, response) => {
+  const service = await Service.create(request.body);
+  response.status(201).json({ success: true, data: service });
+});
+
+export const adminUpdateService = asyncHandler(async (request, response) => {
+  const service = await Service.findByIdAndUpdate(
+    request.params.id,
+    { $set: request.body },
+    { returnDocument: "after", runValidators: true }
+  );
+  if (!service) {
+    throw new ApiError(404, "Service not found.");
+  }
+  response.json({ success: true, data: service });
+});
+
+export const adminDeleteService = asyncHandler(async (request, response) => {
+  const service = await Service.findByIdAndDelete(request.params.id);
+  if (!service) {
+    throw new ApiError(404, "Service not found.");
+  }
+  response.json({ success: true, data: { deleted: true } });
+});
+
+export const adminListFaqs = asyncHandler(async (_request, response) => {
+  const faqs = await Faq.find().sort({ order: 1, createdAt: 1 });
+  response.json({ success: true, data: faqs });
+});
+
+export const adminCreateFaq = asyncHandler(async (request, response) => {
+  const faq = await Faq.create(request.body);
+  response.status(201).json({ success: true, data: faq });
+});
+
+export const adminUpdateFaq = asyncHandler(async (request, response) => {
+  const faq = await Faq.findByIdAndUpdate(
+    request.params.id,
+    { $set: request.body },
+    { returnDocument: "after", runValidators: true }
+  );
+  if (!faq) {
+    throw new ApiError(404, "FAQ not found.");
+  }
+  response.json({ success: true, data: faq });
+});
+
+export const adminDeleteFaq = asyncHandler(async (request, response) => {
+  const faq = await Faq.findByIdAndDelete(request.params.id);
+  if (!faq) {
+    throw new ApiError(404, "FAQ not found.");
+  }
+  response.json({ success: true, data: { deleted: true } });
+});
+
+export const adminUpdateSettings = asyncHandler(async (request, response) => {
+  const settings = await Settings.findOneAndUpdate(
+    { key: "website" },
+    {
+      $set: {
+        brand: request.body.brand,
+        phone: request.body.phone,
+        contactEmail: request.body.contactEmail,
+        rates: request.body.rates,
+      },
+    },
+    {
+      upsert: true,
+      returnDocument: "after",
+      runValidators: true,
+      setDefaultsOnInsert: true,
+    }
+  );
+  response.json({ success: true, data: settings });
+});
+
+export const adminListContacts = asyncHandler(async (request, response) => {
+  const status = request.query.status;
+  const query = status ? { status } : {};
+  const messages = await ContactMessage.find(query).sort({ createdAt: -1 });
+  response.json({ success: true, data: messages });
+});
+
+export const adminUpdateContact = asyncHandler(async (request, response) => {
+  const message = await ContactMessage.findByIdAndUpdate(
+    request.params.id,
+    { $set: { status: request.body.status } },
+    { returnDocument: "after", runValidators: true }
+  );
+  if (!message) {
+    throw new ApiError(404, "Contact message not found.");
+  }
+  response.json({ success: true, data: message });
+});

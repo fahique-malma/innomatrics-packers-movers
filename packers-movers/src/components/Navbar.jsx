@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
-import UiIcon from "./UiIcon";
-import { useApp } from "../context/useApp";
+import UiIcon from "@shared/components/UiIcon";
+import { useUserApp } from "../context/useUserApp";
 import "../styles/navbar.css";
 
 const PUBLIC_LINKS = [
@@ -19,7 +19,7 @@ const Navbar = () => {
   const [scrolled, setScrolled] = useState(false);
   const menuButtonRef = useRef(null);
   const { pathname } = useLocation();
-  const { brand, auth, role, authModal, openAuthModal } = useApp();
+  const { brand, auth, authModal, openAuthModal } = useUserApp();
 
   useEffect(() => {
     const updateScrollState = () => setScrolled(window.scrollY > 8);
@@ -47,6 +47,7 @@ const Navbar = () => {
 
   const isServicesActive =
     pathname === "/services" ||
+    pathname.startsWith("/services/") ||
     pathname === "/household" ||
     pathname === "/office" ||
     pathname === "/vehicle" ||
@@ -113,16 +114,6 @@ const Navbar = () => {
               onClick={() => setMenuOpen(false)}
             >
               My account
-            </NavLink>
-          )}
-
-          {auth && role === "admin" && (
-            <NavLink
-              to="/admin"
-              className={({ isActive }) => (isActive ? "on" : undefined)}
-              onClick={() => setMenuOpen(false)}
-            >
-              Admin
             </NavLink>
           )}
 

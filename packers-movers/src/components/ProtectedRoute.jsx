@@ -1,16 +1,12 @@
 import React from "react";
 import { Navigate } from "react-router-dom";
-import { useApp } from "../context/useApp";
+import { useUserApp } from "../context/useUserApp";
 
-const ProtectedRoute = ({ requireAdmin = false, children }) => {
-  const { auth, role } = useApp();
+const ProtectedRoute = ({ children }) => {
+  const { auth } = useUserApp();
 
   if (!auth) {
     return <Navigate to="/login" replace />;
-  }
-
-  if (requireAdmin && role !== "admin") {
-    return <Navigate to="/dashboard" replace />;
   }
 
   return <>{children}</>;

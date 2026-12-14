@@ -1,32 +1,68 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ChevronLeft, ChevronRight, Truck } from "lucide-react";
+import { MapPin, Package, Truck } from "lucide-react";
 import ServiceCard from "../components/ServiceCard";
-import UiIcon from "../components/UiIcon";
-import { useApp } from "../context/useApp";
+import AnimatedPageBackdrop from "../components/AnimatedPageBackdrop";
+import UiIcon from "@shared/components/UiIcon";
+import { useUserApp } from "../context/useUserApp";
 import {
   CITIES,
   SERVICES,
-  calculateEstimate,
-  formatINR,
   validateQuoteStep,
-} from "../data/mockData";
+} from "@shared/data/mockData";
 import "../styles/home.css";
 
 const HOW_IT_WORKS_STEPS = [
   ["Share details", "Tell us what you are moving."],
-  ["See an estimate", "Get an approximate range instantly."],
-  ["Confirm quote", "We verify and send a fixed price."],
+  [
+    "Receive a tailored quotation",
+    "Our team reviews your move details and prepares a quotation for you.",
+  ],
+  [
+    "Confirm your booking",
+    "Once your requirements are agreed, confirm the moving plan with our team.",
+  ],
   ["Move and track", "Follow seven stages to delivery."],
+  ["Delivered", "Your belongings arrive and delivery is confirmed."],
 ];
 
 const WHY_CHOOSE_US = [
-  ["shield", "Insured transit", "Optional cover for your goods."],
-  ["camera", "Photo-verified inventory", "Fewer surprises on moving day."],
-  ["tools", "Trained packing crew", "Proper materials for every item."],
-  ["mapPin", "Live shipment tracking", "Always know where your goods are."],
-  ["receipt", "GST invoice", "Clear, itemised billing."],
-  ["phone", "Dedicated coordinator", "One contact from start to finish."],
+  [
+    "shield",
+    "Insured transit",
+    "Consider protection for eligible belongings while in transit.",
+    "Ask the provider to explain the policy, declared-value requirements, limits, exclusions, and claims process before you book. Coverage depends on the selected policy.",
+  ],
+  [
+    "camera",
+    "Photo-verified inventory",
+    "Keep a clear record of what is being moved.",
+    "Review the item list before pickup and flag fragile, bulky, or high-value belongings. An agreed inventory helps everyone prepare for loading and delivery.",
+  ],
+  [
+    "tools",
+    "Trained packing crew",
+    "Choose packing support to suit your belongings.",
+    "Protective materials and clear carton labels can make handling and unpacking more orderly. Confirm the packing scope and any special-item requirements in advance.",
+  ],
+  [
+    "mapPin",
+    "Live shipment tracking",
+    "Follow the key stages of your shipment.",
+    "Use the shipment timeline to check milestones such as pickup, transit, and delivery. Contact your coordinator if you need clarification on an update.",
+  ],
+  [
+    "receipt",
+    "GST invoice",
+    "Keep a record of the agreed charges.",
+    "Review the service breakdown and applicable taxes before confirming your move. Ask for an itemized invoice so the charges are easy to understand.",
+  ],
+  [
+    "phone",
+    "Dedicated coordinator",
+    "Keep questions and updates in one conversation.",
+    "A designated point of contact can help coordinate move-day details and share updates. Confirm their availability and preferred contact method when you book.",
+  ],
 ];
 
 const POPULAR_ROUTES = [
@@ -48,43 +84,129 @@ const ESTIMATE_PREVIEW_ROUTES = [
   ["Bengaluru", "Kochi"],
 ];
 
-const TESTIMONIALS = [
+const MOVING_STORIES = [
   [
-    "Everything arrived intact, and the regular updates made planning easier.",
+    "Aarav & family",
+    "A household move feels more manageable when the inventory, packing plan, and delivery details are agreed before moving day.",
     "Bengaluru",
   ],
   [
-    "The inventory checklist helped us get ready before moving day.",
+    "Mira Shah",
+    "A room-by-room checklist gives a family a practical way to prepare, set aside essentials, and keep track of cartons.",
     "Pune",
   ],
   [
-    "Our office move was planned carefully around the team's schedule.",
-    "Mumbai · Office move",
+    "Dev & team",
+    "For an office relocation, a phased schedule and labeled equipment can help teams get back to work with less disruption.",
+    "Mumbai · Office relocation",
   ],
   [
-    "The furniture was handled carefully from packing through delivery.",
+    "Nisha Rao",
+    "Protective wrapping and a confirmed item list help make furniture handling clearer from collection through delivery.",
     "Chennai",
   ],
   [
-    "The estimate helped us understand the details before making plans.",
+    "Kabir Mehta",
+    "An itemized quotation helps you review the planned services and ask useful questions before confirming a move date.",
     "Hyderabad",
   ],
   [
-    "Knowing what to expect at each step made the move feel simpler.",
+    "Anaya & family",
+    "Knowing the pickup, transit, and delivery stages in advance can make a long-distance move easier to organize.",
     "Delhi",
   ],
 ];
+
+const GoogleLogo = () => (
+  <svg
+    className="testimonial-google-logo"
+    viewBox="0 0 24 24"
+    aria-hidden="true"
+  >
+    <path
+      fill="#4285F4"
+      d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+    />
+    <path
+      fill="#34A853"
+      d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+    />
+    <path
+      fill="#FBBC05"
+      d="M5.84 14.1c-.22-.66-.35-1.36-.35-2.1s.13-1.44.35-2.1V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l3.66-2.84z"
+    />
+    <path
+      fill="#EA4335"
+      d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06L5.84 9.9C6.71 7.36 9.14 5.38 12 5.38z"
+    />
+  </svg>
+);
+
+const ReviewCard = ({ story }) => {
+  const [name, text, location] = story;
+
+  return (
+    <article className="c w testimonial-card">
+      <div className="testimonial-card-header">
+        <GoogleLogo />
+        <div
+          className="testimonial-stars"
+          role="img"
+          aria-label="5 out of 5 stars"
+        >
+          {Array.from({ length: 5 }, (_, index) => (
+            <UiIcon name="star" size={15} key={index} />
+          ))}
+        </div>
+      </div>
+      <blockquote>“{text}”</blockquote>
+      <p className="testimonial-author">
+        <strong>{name}</strong>
+        <span>{location}</span>
+      </p>
+    </article>
+  );
+};
+
+const DecorativeStar = ({ className = "" }) => {
+  const gradientId = useId().replace(/:/g, "");
+
+  return (
+    <svg
+      className={`testimonial-decor-star ${className}`}
+      viewBox="0 0 72 72"
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id={gradientId} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#ffbd72" />
+          <stop offset="0.52" stopColor="#f07c1a" />
+          <stop offset="1" stopColor="#c84f05" />
+        </linearGradient>
+      </defs>
+      <polygon
+        points="36,5 44.7,25.8 67,27.2 49.7,42.2 55.3,64 36,52.2 16.7,64 22.3,42.2 5,27.2 27.3,25.8"
+        fill={`url(#${gradientId})`}
+      />
+      <path
+        d="M36 5 44.7 25.8 67 27.2 49.7 42.2 55.3 64 36 52.2 36 5Z"
+        fill="#fff"
+        opacity=".16"
+      />
+    </svg>
+  );
+};
 
 const getCityCode = (city) => (city ? city.slice(0, 3).toUpperCase() : "---");
 
 const Home = () => {
   const navigate = useNavigate();
-  const { rates, quote, applyQuickEstimate } = useApp();
+  const { rates, quote, applyQuickEstimate } = useUserApp();
   const homeRef = useRef(null);
   const heroRef = useRef(null);
+  const heroBackdropRef = useRef(null);
   const estimateCardRef = useRef(null);
   const howStepsRef = useRef(null);
-  const testimonialTrackRef = useRef(null);
   const scrollProgressRef = useRef(null);
   const scrollTruckRef = useRef(null);
 
@@ -96,9 +218,7 @@ const Home = () => {
   const [passPhone, setPassPhone] = useState(quote.phone || "");
   const [passEmail, setPassEmail] = useState(quote.email || "");
   const [passErrors, setPassErrors] = useState({});
-  const [estimateResult, setEstimateResult] = useState(null);
-  const [estimateError, setEstimateError] = useState("");
-  const estimateProgress =
+  const moveDetailProgress =
     Number(Boolean(houseType)) +
     Number(Boolean(fromCity)) +
     Number(Boolean(toCity)) +
@@ -181,16 +301,25 @@ const Home = () => {
         const fill = scrollProgressRef.current;
         const truck = scrollTruckRef.current;
         const hero = heroRef.current;
+        const backdrop = heroBackdropRef.current;
         const howSteps = howStepsRef.current;
 
         if (fill) fill.style.transform = `scaleX(${progress})`;
         if (truck) {
-          truck.style.left = `${11 + progress * (viewportWidth - 22)}px`;
+          truck.style.transform = `translate3d(${
+            11 + progress * (viewportWidth - 22)
+          }px, 0, 0) translateX(-50%)`;
         }
         if (hero && !prefersReducedMotion) {
           hero.style.setProperty(
             "--hero-drift",
             `${Math.min(window.scrollY * 0.08, 36)}px`,
+          );
+        }
+        if (backdrop && !prefersReducedMotion) {
+          backdrop.style.setProperty(
+            "--backdrop-drift",
+            `${Math.min(window.scrollY * 0.035, 26)}px`,
           );
         }
         if (howSteps && !prefersReducedMotion) {
@@ -206,10 +335,7 @@ const Home = () => {
                   1,
                 )
               : 0;
-          howSteps.style.setProperty(
-            "--how-progress",
-            `${lineHeight * lineProgress}px`,
-          );
+          howSteps.style.setProperty("--how-progress", lineProgress);
         }
       });
     };
@@ -233,21 +359,6 @@ const Home = () => {
       delete next[field];
       return next;
     });
-    setEstimateResult(null);
-    setEstimateError("");
-  };
-
-  const handleQuickEstimate = () => {
-    if (!fromCity || !toCity) {
-      setEstimateResult(null);
-      setEstimateError("Select both cities to see an estimate.");
-      return;
-    }
-
-    setEstimateError("");
-    setEstimateResult(
-      calculateEstimate({ houseType, fromCity, toCity, rates }),
-    );
   };
 
   const handleFreeQuote = (event) => {
@@ -286,22 +397,6 @@ const Home = () => {
     navigate("/quote");
   };
 
-  const scrollTestimonials = (direction) => {
-    const track = testimonialTrackRef.current;
-    const firstCard = track?.firstElementChild;
-    if (!track || !firstCard) return;
-
-    const gap = Number.parseFloat(window.getComputedStyle(track).columnGap) || 14;
-    const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches
-      ? "auto"
-      : "smooth";
-
-    track.scrollBy({
-      left: direction * (firstCard.getBoundingClientRect().width + gap),
-      behavior,
-    });
-  };
-
   const handleEstimateTilt = (event) => {
     if (
       event.pointerType !== "mouse" ||
@@ -333,10 +428,41 @@ const Home = () => {
 
   return (
     <div className="home-page" ref={homeRef}>
+      <AnimatedPageBackdrop variant="home" />
       <div className="home-scroll-progress" aria-hidden="true">
         <span className="home-scroll-progress-fill" ref={scrollProgressRef} />
         <span className="home-scroll-truck" ref={scrollTruckRef}>
           <Truck size={15} strokeWidth={2.2} />
+        </span>
+      </div>
+      <div
+        className="home-hero-backdrop"
+        ref={heroBackdropRef}
+        aria-hidden="true"
+      >
+        <span className="home-backdrop-grid" />
+        <span className="home-backdrop-ring ring-one" />
+        <span className="home-backdrop-ring ring-two" />
+        <span className="home-backdrop-shape shape-one" />
+        <span className="home-backdrop-shape shape-two" />
+        <span className="home-backdrop-float float-box">
+          <Package size={18} strokeWidth={1.8} />
+        </span>
+        <span className="home-backdrop-float float-pin">
+          <MapPin size={18} strokeWidth={1.8} />
+        </span>
+        <svg className="home-backdrop-route" viewBox="0 0 800 220">
+          <path d="M18 186 C180 130 226 28 354 62 S582 194 782 34" />
+          <circle cx="18" cy="186" r="8" />
+          <circle cx="782" cy="34" r="8" />
+        </svg>
+        <span className="home-backdrop-route-label route-label-one">
+          <MapPin size={13} aria-hidden="true" />
+          Pickup
+        </span>
+        <span className="home-backdrop-route-label route-label-two">
+          <MapPin size={13} aria-hidden="true" />
+          Destination
         </span>
       </div>
       <div className="hx home-hero" data-reveal="hero" ref={heroRef}>
@@ -354,20 +480,41 @@ const Home = () => {
             <circle className="home-hero-route-pulse end" cx="1182" cy="116" r="13" />
             <circle className="home-hero-route-node start" cx="18" cy="305" r="5" />
             <circle className="home-hero-route-node end" cx="1182" cy="116" r="5" />
+            <g className="home-hero-route-traveler">
+              <circle r="14" />
+              <g
+                fill="none"
+                stroke="currentColor"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth="1.7"
+              >
+                <path d="M-7-3h8v7h-8z" />
+                <path d="M1-1h4l3 3v2H1z" />
+                <circle cx="-4" cy="5" r="2" fill="currentColor" />
+                <circle cx="5" cy="5" r="2" fill="currentColor" />
+              </g>
+              <animateMotion
+                dur="14s"
+                repeatCount="indefinite"
+                keyTimes="0;0.5;1"
+                keyPoints="0;1;0"
+                calcMode="spline"
+                keySplines="0.45 0 0.55 1;0.45 0 0.55 1"
+                path="M 18 305 C 148 230 172 110 285 112 S 430 285 538 217 S 705 90 815 145 S 1033 294 1182 116"
+              />
+            </g>
           </svg>
-          <span className="home-hero-route-traveler">
-            <Truck size={14} strokeWidth={2.5} />
-          </span>
         </div>
         <div className="hg">
           <div className="hl">
-            <span className="tag">Sample brand</span>
-            <h1 style={{ marginTop: "12px" }}>
+            <h1 data-reveal="text" style={{ marginTop: "12px" }}>
               Move across India with a crew you can trust
             </h1>
             <p>
               Careful packing, insured transit and live tracking for homes,
-              offices and vehicles. Get an approximate price in two minutes.
+              offices and vehicles. Share your move details and request a
+              tailored quotation from our team.
             </p>
             <Link className="b o" to="/quote">
               Get free quote
@@ -414,9 +561,9 @@ const Home = () => {
                 <div className="estimate-card-heading">
                   <div>
                     <span className="estimate-pass-kicker">
-                      Moving pass · free quote
+                      Move details · free quote
                     </span>
-                    <h3>Quick estimate</h3>
+                    <h3>Plan your move</h3>
                   </div>
                   <span className="estimate-card-icon" aria-hidden="true">
                     <Truck size={19} />
@@ -425,13 +572,13 @@ const Home = () => {
                 <div
                   className="estimate-progress"
                   role="progressbar"
-                  aria-label="Estimate details"
+                  aria-label="Move details"
                   aria-valuemin={0}
                   aria-valuemax={5}
-                  aria-valuenow={estimateProgress}
+                  aria-valuenow={moveDetailProgress}
                 >
                   <span
-                    style={{ width: `${(estimateProgress / 5) * 100}%` }}
+                    style={{ width: `${(moveDetailProgress / 5) * 100}%` }}
                   />
                 </div>
                 <div
@@ -607,11 +754,6 @@ const Home = () => {
                       )}
                     </div>
                   </div>
-                  {estimateError && (
-                    <div className="er estimate-error" role="alert">
-                      {estimateError}
-                    </div>
-                  )}
                   <div className="estimate-actions">
                     <button type="submit" className="b o">
                       Get free quote
@@ -619,20 +761,11 @@ const Home = () => {
                     <button
                       type="button"
                       className="b l"
-                      onClick={handleQuickEstimate}
+                      onClick={() => navigate("/services")}
                     >
-                      See approximate price
+                      Explore services
                     </button>
                   </div>
-                  {estimateResult && (
-                    <div className="estimate-result" role="status">
-                      <span>Approximate estimate</span>
-                      <strong>
-                        {formatINR(estimateResult.lo)} –{" "}
-                        {formatINR(estimateResult.hi)}
-                      </strong>
-                    </div>
-                  )}
                 </form>
               </div>
               <aside className="estimate-pass-stub" aria-label="Move summary">
@@ -664,31 +797,72 @@ const Home = () => {
                 <div className="estimate-stub-barcode" aria-hidden="true" />
               </aside>
             </div>
-            <p className="mu">Sample pricing. Not a real quote.</p>
           </div>
         </div>
       </div>
 
-      <h2 className="sec" data-reveal>
-        Our services
-      </h2>
-      <p className="mu services-intro-copy" data-reveal>
-        Explore home, office, vehicle, packing, storage, and business moving
-        services.
-      </p>
-      <div className="g service-grid" data-reveal-stagger>
-        {Object.values(SERVICES).map((service) => (
-          <ServiceCard
-            key={service.slug}
-            icon={service.icon}
-            title={service.title}
-            description={service.description}
-            to={`/${service.slug}`}
-          />
-        ))}
-      </div>
+      <section
+        className="home-service-marquee"
+        data-reveal
+        aria-label="SwiftMove moving services"
+      >
+        <h2 className="home-service-marquee-label">Moving with SwiftMove</h2>
+        <div className="home-service-marquee-window">
+          <div className="home-service-marquee-track">
+            {[0, 1].map((group) => (
+              <div
+                className="home-service-marquee-group"
+                key={group}
+                aria-hidden={group > 0}
+              >
+                {Object.values(SERVICES).map((service) => (
+                  <span className="home-service-marquee-item" key={service.slug}>
+                    {service.title}
+                    <span className="home-service-marquee-dot">✦</span>
+                  </span>
+                ))}
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
 
-      <h2 className="sec" data-reveal>How it works</h2>
+      <section className="home-services-section" aria-labelledby="home-services-title">
+        <div className="home-services-heading" data-reveal>
+          <div>
+            <span className="service-experience-kicker">Moving services</span>
+            <h2 className="sec" id="home-services-title">
+              Find the right way to move.
+            </h2>
+          </div>
+          <div>
+            <p className="mu services-intro-copy">
+              Explore home, office, vehicle, packing, storage, and business
+              moving services.
+            </p>
+            <Link className="home-services-all" to="/services">
+              View all services
+              <UiIcon name="arrowRight" size={15} />
+            </Link>
+          </div>
+        </div>
+        <div className="g service-grid" data-reveal-stagger>
+          {Object.values(SERVICES).map((service, index) => (
+            <ServiceCard
+              key={service.slug}
+              icon={service.icon}
+              title={service.title}
+              description={service.description}
+              features={service.features}
+              audience={service.audience}
+              to={`/services/${service.slug}`}
+              index={index}
+            />
+          ))}
+        </div>
+      </section>
+
+      <h2 className="sec">How it works</h2>
       <div className="how-steps" data-reveal-stagger ref={howStepsRef}>
         {HOW_IT_WORKS_STEPS.map(([title, desc], idx) => (
           <article className="how-step" key={title}>
@@ -704,20 +878,37 @@ const Home = () => {
         ))}
       </div>
 
-      <h2 className="sec" data-reveal>Why families and offices pick us</h2>
+      <h2 className="sec">Why families and offices pick us</h2>
+      <p className="mu home-section-intro" data-reveal>
+        Practical details and clear communication can make each stage of a move
+        easier to manage.
+      </p>
       <div className="benefit-grid" data-reveal-stagger>
-        {WHY_CHOOSE_US.map(([icon, title, desc]) => (
-          <article className="c w benefit-card" key={title}>
-            <div className="ic benefit-icon">
-              <UiIcon name={icon} size={22} />
+        {WHY_CHOOSE_US.map(([icon, title, desc, more]) => (
+          <article
+            className="c w benefit-card"
+            key={title}
+            tabIndex={0}
+            aria-label={`${title}. ${desc} ${more}`}
+          >
+            <div className="benefit-card-inner">
+              <div className="benefit-card-face benefit-card-front">
+                <div className="ic benefit-icon">
+                  <UiIcon name={icon} size={22} />
+                </div>
+                <h3>{title}</h3>
+                <p className="mu">{desc}</p>
+              </div>
+              <div className="benefit-card-face benefit-card-back">
+                <span>MORE TO KNOW</span>
+                <p>{more}</p>
+              </div>
             </div>
-            <h3>{title}</h3>
-            <p className="mu">{desc}</p>
           </article>
         ))}
       </div>
 
-      <h2 className="sec" data-reveal>Popular routes</h2>
+      <h2 className="sec">Popular routes</h2>
       <div className="fl" data-reveal>
         {POPULAR_ROUTES.map(([from, to]) => (
           <button
@@ -735,58 +926,67 @@ const Home = () => {
         className="testimonial-section"
         aria-labelledby="testimonial-title"
       >
-        <div className="testimonial-heading">
-          <h2 className="sec" id="testimonial-title" data-reveal>
-            Customer words <span className="tag">Sample content</span>
-          </h2>
-          <div className="testimonial-controls" aria-label="Review carousel controls">
-            <button
-              type="button"
-              className="testimonial-control"
-              aria-label="Show previous customer reviews"
-              aria-controls="testimonial-track"
-              onClick={() => scrollTestimonials(-1)}
-            >
-              <ChevronLeft size={19} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className="testimonial-control"
-              aria-label="Show next customer reviews"
-              aria-controls="testimonial-track"
-              onClick={() => scrollTestimonials(1)}
-            >
-              <ChevronRight size={19} aria-hidden="true" />
-            </button>
+        <div
+          className="testimonial-decoration testimonial-decoration--left"
+          aria-hidden="true"
+        >
+          <DecorativeStar className="testimonial-decor-star--main" />
+          <span className="testimonial-decor-sphere testimonial-decor-sphere--blue sphere-one" />
+          <span className="testimonial-decor-sphere testimonial-decor-sphere--orange sphere-two" />
+          <span className="testimonial-decor-sphere testimonial-decor-sphere--blue sphere-three" />
+          <div className="testimonial-decor-rating">
+            <span>★★★★★</span>
+            <small>Customer reviews</small>
           </div>
         </div>
         <div
-          className="testimonial-grid"
+          className="testimonial-decoration testimonial-decoration--right"
+          aria-hidden="true"
+        >
+          <span className="testimonial-decor-quote">“</span>
+          <DecorativeStar className="testimonial-decor-star--small" />
+          <DecorativeStar className="testimonial-decor-star--tiny" />
+          <span className="testimonial-decor-orb testimonial-decor-orb--blue" />
+          <span className="testimonial-decor-orb testimonial-decor-orb--orange" />
+          <div className="testimonial-decor-google">
+            <strong>G</strong>
+            <span>reviews</span>
+          </div>
+        </div>
+        <div className="testimonial-heading">
+          <div>
+            <h2 className="sec" id="testimonial-title">
+              Customer words
+            </h2>
+            <p className="mu testimonial-disclaimer">
+              The best review is a home that feels like yours.
+            </p>
+          </div>
+        </div>
+        <div className="testimonial-summary" data-reveal>
+          <span className="testimonial-summary-mark" aria-hidden="true">
+            <UiIcon name="star" size={16} />
+          </span>
+          <strong>Reviews</strong>
+        </div>
+        <div
+          className="testimonial-marquee"
           data-reveal
-          id="testimonial-track"
-          ref={testimonialTrackRef}
           role="region"
           aria-label="Customer reviews"
-          tabIndex={0}
         >
-          {TESTIMONIALS.map(([text, location]) => (
-            <article className="c w testimonial-card" key={text}>
-              <div
-                className="testimonial-stars"
-                role="img"
-                aria-label="5 out of 5 stars"
-              >
-                {Array.from({ length: 5 }, (_, index) => (
-                  <UiIcon name="star" size={15} key={index} />
-                ))}
-              </div>
-              <blockquote>“{text}”</blockquote>
-              <p className="testimonial-author">
-                <strong>Sample customer</strong>
-                <span>{location} · Sample review</span>
-              </p>
-            </article>
-          ))}
+          <div className="testimonial-track">
+            <div className="testimonial-group">
+              {MOVING_STORIES.map((story) => (
+                <ReviewCard story={story} key={story[0]} />
+              ))}
+            </div>
+            <div className="testimonial-group" aria-hidden="true">
+              {MOVING_STORIES.map((story) => (
+                <ReviewCard story={story} key={`duplicate-${story[0]}`} />
+              ))}
+            </div>
+          </div>
         </div>
       </section>
 

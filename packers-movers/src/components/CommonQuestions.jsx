@@ -5,8 +5,8 @@ import "../styles/common-questions.css";
 
 const QUESTIONS = [
   [
-    "How much does a move cost?",
-    "The estimate depends on your move details and inventory. Prices shown in this prototype are sample estimates, not a final quote or real market rates.",
+    "How do I receive a quotation?",
+    "Share your route, moving date, and inventory in the quote form. Our team reviews your requirements and follows up about the services for your move.",
   ],
   [
     "How early should I book?",
@@ -38,13 +38,13 @@ function CommonQuestions() {
     >
       <div className="common-questions-inner">
         <div className="common-questions-intro">
-          <span className="common-questions-tag">Quick answers</span>
+          <span className="common-questions-tag">Moving, made clearer</span>
           <h2 id="common-questions-title">
-            Good moves start with good answers.
+            A few answers before you move.
           </h2>
           <p>
-            Find helpful information about pricing, timing, and moving
-            services.
+            Find practical details about planning your move, choosing support,
+            and preparing for moving day.
           </p>
           <Link to="/quote" className="b o common-questions-cta">
             Plan your move
@@ -53,11 +53,17 @@ function CommonQuestions() {
         </div>
 
         <div className="common-questions-content">
-          <span className="common-questions-kicker">Common questions</span>
+          <span className="common-questions-kicker">FAQ</span>
           <div className="common-questions-list">
-            {QUESTIONS.map(([question, answer]) => (
+            {QUESTIONS.map(([question, answer], index) => (
               <details className="common-question" key={question}>
-                <summary>{question}</summary>
+                <summary>
+                  <span className="common-question-number">
+                    {String(index + 1).padStart(2, "0")}
+                  </span>
+                  <span className="common-question-title">{question}</span>
+                  <span className="common-question-toggle" aria-hidden="true" />
+                </summary>
                 <p>{answer}</p>
               </details>
             ))}

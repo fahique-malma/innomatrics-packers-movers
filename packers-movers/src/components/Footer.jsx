@@ -7,15 +7,15 @@ import {
   Phone,
   Truck,
 } from "lucide-react";
-import { useApp } from "../context/useApp";
+import { useUserApp } from "../context/useUserApp";
 import "../styles/footer.css";
 
 const COMPANY_LINKS = [
   { label: "About us", to: "/about" },
   { label: "Services", to: "/services" },
-  { label: "Household moving", to: "/household" },
-  { label: "Office relocation", to: "/office" },
-  { label: "Vehicle transport", to: "/vehicle" },
+  { label: "Household moving", to: "/services/household" },
+  { label: "Office relocation", to: "/services/office" },
+  { label: "Vehicle transport", to: "/services/vehicle" },
   { label: "How it works", to: "/works" },
   { label: "Request a quote", to: "/quote" },
   { label: "Track a shipment", to: "/track" },
@@ -25,7 +25,7 @@ const COMPANY_LINKS = [
 const CURRENT_YEAR = new Date().getFullYear();
 
 function Footer() {
-  const { brand, phone } = useApp();
+  const { brand, phone } = useUserApp();
   const telDigits = phone.replace(/[^\d+]/g, "");
   const whatsappDigits = phone.replace(/\D/g, "");
 
@@ -33,10 +33,13 @@ function Footer() {
     <>
       <section className="footer-cta" aria-labelledby="footer-cta-title">
         <div className="footer-cta-content">
-          <MapPin size={25} aria-hidden="true" />
-          <h2 id="footer-cta-title">See you at your new address.</h2>
+          <span className="footer-cta-kicker">
+            <MapPin size={15} aria-hidden="true" />
+            A smoother move starts here
+          </span>
+          <h2 id="footer-cta-title">Your next chapter is one move away.</h2>
           <p>
-            Planning a move? Get a free quote or get in touch with the {brand}{" "}
+            Planning a move? Request a quote or get in touch with the {brand}{" "}
             team.
           </p>
           <div className="footer-cta-actions">
@@ -58,6 +61,12 @@ function Footer() {
               WhatsApp
             </a>
           </div>
+        </div>
+        <div className="footer-cta-road" aria-hidden="true">
+          <span className="footer-cta-road-line" />
+          <span className="footer-cta-truck">
+            <Truck size={58} strokeWidth={1.7} />
+          </span>
         </div>
       </section>
 
@@ -91,7 +100,7 @@ function Footer() {
               <h2>Contact</h2>
               <a href={`tel:${telDigits}`}>
                 <Phone size={15} aria-hidden="true" />
-                <span>{phone} <small>(sample number)</small></span>
+                <span>{phone}</span>
               </a>
               <a
                 href={`https://wa.me/${whatsappDigits}`}
@@ -105,14 +114,23 @@ function Footer() {
             </div>
           </div>
 
-          <div className="site-footer-bottom">
-            <span>
-              &copy; {CURRENT_YEAR} {brand}. Prototype.
-            </span>
-            <Link to="/contact">Get in touch</Link>
-          </div>
         </div>
       </footer>
+
+      <aside className="footer-legal-bar" aria-label="Copyright and safety notice">
+        <div className="footer-legal-content">
+          <span>&copy; {CURRENT_YEAR} {brand}. All rights reserved by innomatrics technologies.</span>
+          <p>
+            Verify service details and payment information directly with the
+            SwiftMove team.
+          </p>
+          <div className="footer-legal-links">
+            <Link to="/contact">Get in touch</Link>
+            <Link to="/terms">Terms &amp; Conditions</Link>
+            <Link to="/privacy">Privacy Policy</Link>
+          </div>
+        </div>
+      </aside>
     </>
   );
 }

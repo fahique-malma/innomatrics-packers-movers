@@ -1,9 +1,9 @@
 import React, { useEffect } from "react";
-import { useApp } from "../context/useApp";
+import { useUserApp } from "../context/useUserApp";
 import AuthForm from "./AuthForm";
 
 const AuthModal = () => {
-  const { authModal, closeAuthModal } = useApp();
+  const { authModal, closeAuthModal } = useUserApp();
 
   useEffect(() => {
     if (!authModal) return undefined;

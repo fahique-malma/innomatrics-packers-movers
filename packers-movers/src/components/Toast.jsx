@@ -1,8 +1,8 @@
 import React from "react";
-import { useApp } from "../context/useApp";
+import { useUserApp } from "../context/useUserApp";
 
 const Toast = () => {
-  const { toast } = useApp();
+  const { toast } = useUserApp();
   if (!toast) return null;
 
   return (

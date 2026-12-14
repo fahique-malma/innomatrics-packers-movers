@@ -1,10 +1,13 @@
 import React, { useState } from "react";
-import PrototypeBanner from "../components/PrototypeBanner";
-import UiIcon from "../components/UiIcon";
-import { useApp } from "../context/useApp";
+import UiIcon from "@shared/components/UiIcon";
+import AnimatedPageBackdrop from "../components/AnimatedPageBackdrop";
+import { useUserApp } from "../context/useUserApp";
+import "../styles/contact.css";
+
+const CONTACT_EMAIL = "example@gmail.com";
 
 function Contact() {
-  const { phone, showToast } = useApp();
+  const { phone, showToast } = useUserApp();
   const [name, setName] = useState("");
   const [contact, setContact] = useState("");
   const [message, setMessage] = useState("");
@@ -36,31 +39,80 @@ function Contact() {
     setName("");
     setContact("");
     setMessage("");
-    showToast("Demo only: your message was checked but not sent or saved.");
+    showToast(
+      "Your message was checked, but this website is not connected to a message service.",
+    );
   };
 
   return (
-    <div>
-      <h1>Contact us</h1>
-      <PrototypeBanner />
+    <div className="contact-page">
+      <AnimatedPageBackdrop variant="contact" />
+      <header className="contact-intro">
+        <span className="tag">We’re here to help</span>
+        <h1>Let’s plan your move</h1>
+        <p className="mu">
+          Talk to our team about your route, packing needs, or moving date.
+        </p>
+      </header>
 
-      <div className="g">
-        <div className="c">
-          <p className="icon-label">
-            <UiIcon name="phone" size={17} />
-            {phone} (sample number)
+      <div className="contact-layout">
+        <section
+          className="c w contact-options"
+          aria-labelledby="contact-options-title"
+        >
+          <h2 id="contact-options-title">Get in touch</h2>
+          <p className="mu">
+            Choose the channel that works best for you. We’re happy to help
+            with your moving questions.
           </p>
-          <p className="icon-label">
-            <UiIcon name="message" size={17} />
-            WhatsApp button at bottom right (sample number)
-          </p>
-          <p className="icon-label">
-            <UiIcon name="mail" size={17} />
-            hello@example.com (sample)
-          </p>
-        </div>
+          <a
+            className="contact-method"
+            href={`tel:${phone.replace(/[^\d+]/g, "")}`}
+          >
+            <span className="ic">
+              <UiIcon name="phone" size={19} />
+            </span>
+            <span>
+              <small>Call us</small>
+              <strong>{phone}</strong>
+            </span>
+          </a>
+          <a
+            className="contact-method"
+            href={`https://wa.me/${phone.replace(/\D/g, "")}`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            <span className="ic">
+              <UiIcon name="message" size={19} />
+            </span>
+            <span>
+              <small>WhatsApp</small>
+              <strong>Chat with our team</strong>
+            </span>
+          </a>
+          <a className="contact-method" href={`mailto:${CONTACT_EMAIL}`}>
+            <span className="ic">
+              <UiIcon name="mail" size={19} />
+            </span>
+            <span>
+              <small>Email</small>
+              <strong>{CONTACT_EMAIL}</strong>
+            </span>
+          </a>
+        </section>
 
-        <div className="c w">
+        <form
+          className="c w contact-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            handleSend();
+          }}
+        >
+          <h2>Send an enquiry</h2>
+          <p className="mu">
+            Share a few details and we’ll help you work out the next step.
+          </p>
           <label htmlFor="cn">Name</label>
           <input
             id="cn"
@@ -92,11 +144,14 @@ function Contact() {
             </div>
           )}
 
-          <button type="button" className="b o" onClick={handleSend}>
-            Send message (demo)
+          <button type="submit" className="b o">
+            Send message
           </button>
-          <p className="mu">Prototype: messages are not sent or stored.</p>
-        </div>
+          <p className="mu contact-form-note">
+            This form checks your message in the browser; it is not connected
+            to email. Please use the contact details to reach us.
+          </p>
+        </form>
       </div>
     </div>
   );

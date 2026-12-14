@@ -1,10 +1,10 @@
 import React, { useState } from "react";
-import { useApp } from "../../context/useApp";
-import { INVENTORY_CATEGORIES } from "../../data/mockData";
+import { useUserApp } from "../../context/useUserApp";
+import { INVENTORY_CATEGORIES } from "@shared/data/mockData";
 
 const Inventory = () => {
   const [openCategory, setOpenCategory] = useState("Living room");
-  const { quote, updateInventoryQty, clearInventory } = useApp();
+  const { quote, updateInventoryQty, clearInventory } = useUserApp();
 
   const totalCount = Object.values(quote.inv || {}).reduce((a, b) => a + b, 0);
 

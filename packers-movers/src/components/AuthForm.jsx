@@ -1,12 +1,12 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import UiIcon from "./UiIcon";
-import { useApp } from "../context/useApp";
-import { ADMIN_ACCOUNT, normalizePhone10 } from "../data/mockData";
+import UiIcon from "@shared/components/UiIcon";
+import { useUserApp } from "../context/useUserApp";
+import { normalizePhone10 } from "@shared/data/mockData";
 
 const AuthForm = ({ initialMode = "in", onClose }) => {
   const navigate = useNavigate();
-  const { customers, completeDemoLogin, demoOtp } = useApp();
+  const { customers, completeDemoLogin, demoOtp } = useUserApp();
 
   const [mode, setMode] = useState(initialMode);
   const [step, setStep] = useState(1);
@@ -21,7 +21,6 @@ const AuthForm = ({ initialMode = "in", onClose }) => {
   const [isNewUserPrompt, setIsNewUserPrompt] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
   const [pendingCid, setPendingCid] = useState("");
-  const [pendingRole, setPendingRole] = useState("user");
   const [pendingSignup, setPendingSignup] = useState(null);
 
   const switchMode = (nextMode, prefill = {}) => {
@@ -32,7 +31,6 @@ const AuthForm = ({ initialMode = "in", onClose }) => {
     setFieldErrors({});
     setOtpInput("");
     setPendingCid("");
-    setPendingRole("user");
     setPendingSignup(null);
     if (nextMode === "up" && (prefill.phone || prefill.email)) {
       setSignupForm((prev) => ({
@@ -46,20 +44,14 @@ const AuthForm = ({ initialMode = "in", onClose }) => {
   const findAccount = (value) => {
     const v = value.trim().toLowerCase();
     if (v.includes("@")) {
-      if (ADMIN_ACCOUNT.email.toLowerCase() === v) {
-        return { account: ADMIN_ACCOUNT, accountRole: "admin" };
-      }
       const user = customers.find((c) => (c.email || "").toLowerCase() === v);
-      return user ? { account: user, accountRole: "user" } : null;
+      return user ? { account: user } : null;
     }
 
     const p = normalizePhone10(v);
     if (p.length !== 10) return null;
-    if (ADMIN_ACCOUNT.phone === p) {
-      return { account: ADMIN_ACCOUNT, accountRole: "admin" };
-    }
     const user = customers.find((c) => normalizePhone10(c.phone) === p);
-    return user ? { account: user, accountRole: "user" } : null;
+    return user ? { account: user } : null;
   };
 
   const handleLoginContinue = () => {
@@ -93,7 +85,6 @@ const AuthForm = ({ initialMode = "in", onClose }) => {
 
     setErr("");
     setPendingCid(found.account.id);
-    setPendingRole(found.accountRole);
     setPendingSignup(null);
     setStep(2);
   };
@@ -122,16 +113,12 @@ const AuthForm = ({ initialMode = "in", onClose }) => {
     if (!/^[6-9]\d{9}$/.test(ph)) {
       fe.sp =
         "Enter a valid 10-digit Indian mobile number starting with 6, 7, 8 or 9.";
-    } else if (
-      ph === ADMIN_ACCOUNT.phone ||
-      customers.some((c) => normalizePhone10(c.phone) === ph)
-    ) {
+    } else if (customers.some((c) => normalizePhone10(c.phone) === ph)) {
       fe.sp = "This mobile number is already registered. Please log in instead.";
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e)) {
       fe.se = "Enter a valid email like name@example.com.";
     } else if (
-      e.toLowerCase() === ADMIN_ACCOUNT.email.toLowerCase() ||
       customers.some((c) => (c.email || "").toLowerCase() === e.toLowerCase())
     ) {
       fe.se = "This email is already registered. Please log in instead.";
@@ -146,7 +133,6 @@ const AuthForm = ({ initialMode = "in", onClose }) => {
     setErr("");
     setPendingSignup({ name: n, phone: ph, email: e });
     setPendingCid("");
-    setPendingRole("user");
     setStep(2);
   };
 
@@ -158,13 +144,9 @@ const AuthForm = ({ initialMode = "in", onClose }) => {
       return;
     }
     setErr("");
-    completeDemoLogin({
-      cid: pendingCid,
-      pendingSignup,
-      loginRole: pendingRole,
-    });
+    completeDemoLogin({ cid: pendingCid, pendingSignup });
     onClose?.();
-    navigate(pendingRole === "admin" ? "/admin" : "/dashboard");
+    navigate("/dashboard");
   };
 
   return (
@@ -293,10 +275,6 @@ const AuthForm = ({ initialMode = "in", onClose }) => {
             Sample user accounts: mobile <b>98000 11111</b>, <b>98000 22222</b>,{" "}
             <b>98000 33333</b> or <b>98000 44444</b>, or email{" "}
             <b>rohan@example.com</b>.
-          </p>
-          <p className="mu">
-            Sample admin account: mobile <b>99999 00000</b> or email{" "}
-            <b>admin@swiftmove.in</b>.
           </p>
         </div>
       ) : (

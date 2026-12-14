@@ -1,9 +1,9 @@
 import React from "react";
 import { Phone } from "lucide-react";
-import { useApp } from "../context/useApp";
+import { useUserApp } from "../context/useUserApp";
 
 const FloatingActions = () => {
-  const { phone } = useApp();
+  const { phone } = useUserApp();
   const telDigits = phone.replace(/[^\d+]/g, "") || "+910000000000";
   const waDigits = phone.replace(/\D/g, "") || "910000000000";
 

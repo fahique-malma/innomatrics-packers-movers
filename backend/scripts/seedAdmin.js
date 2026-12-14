@@ -1,0 +1,64 @@
+import dotenv from "dotenv";
+import { connectDB, disconnectDatabase } from "../config/db.js";
+import User from "../models/User.js";
+
+dotenv.config();
+
+async function seedAdmin() {
+  const name = process.env.ADMIN_NAME || "Admin";
+  const email = String(process.env.ADMIN_EMAIL || "").toLowerCase();
+  const phone = String(process.env.ADMIN_PHONE || "").replace(/\D/g, "");
+  const password = process.env.ADMIN_PASSWORD;
+
+  if (!email || !/^[6-9]\d{9}$/.test(phone) || !password) {
+    throw new Error(
+      "ADMIN_EMAIL, ADMIN_PHONE, and ADMIN_PASSWORD are required."
+    );
+  }
+  if (password.length < 12) {
+    throw new Error("ADMIN_PASSWORD must be at least 12 characters.");
+  }
+
+  await connectDB();
+  const conflictingUser = await User.findOne({
+    $or: [{ email }, { phone }],
+    role: { $ne: "admin" },
+  });
+  if (conflictingUser) {
+    throw new Error(
+      "The configured admin email or phone belongs to a normal user."
+    );
+  }
+
+  let admin = await User.findOne({ role: "admin", email });
+  if (!admin) {
+    admin = await User.findOne({ role: "admin", phone });
+  }
+
+  if (admin) {
+    admin.name = name;
+    admin.email = email;
+    admin.phone = phone;
+    admin.password = password;
+    admin.status = "active";
+    await admin.save();
+  } else {
+    await User.create({
+      name,
+      email,
+      phone,
+      password,
+      role: "admin",
+      status: "active",
+    });
+  }
+
+  console.log("Admin account created or updated.");
+}
+
+seedAdmin()
+  .catch((error) => {
+    console.error("Admin seed failed.", error.message);
+    process.exitCode = 1;
+  })
+  .finally(disconnectDatabase);

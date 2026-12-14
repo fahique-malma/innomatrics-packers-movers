@@ -1,8 +1,8 @@
 import React, { useEffect } from "react";
-import { useApp } from "../context/useApp";
+import { useUserApp } from "../context/useUserApp";
 
 const ConfirmModal = () => {
-  const { modal, closeConfirm } = useApp();
+  const { modal, closeConfirm } = useUserApp();
 
   useEffect(() => {
     if (!modal) return undefined;
@@ -18,6 +18,7 @@ const ConfirmModal = () => {
   return (
     <div
       id="mdl"
+      className="confirm-overlay"
       role="dialog"
       aria-modal="true"
       style={{
@@ -29,8 +30,14 @@ const ConfirmModal = () => {
         placeItems: "center",
         padding: "16px",
       }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) closeConfirm();
+      }}
     >
-      <div className="c w" style={{ maxWidth: "420px", width: "100%" }}>
+      <div
+        className="c w confirm-dialog"
+        style={{ maxWidth: "420px", width: "100%" }}
+      >
         <h3>{modal.title}</h3>
         <p>{modal.body}</p>
         <p className="mu">

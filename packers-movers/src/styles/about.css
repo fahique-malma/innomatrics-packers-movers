@@ -20,7 +20,13 @@
   isolation: isolate;
   border: 1px solid #ffffff1a;
   border-radius: 24px;
-  background: linear-gradient(145deg, #13294b 0%, #1c3b6b 65%, #24477c 100%);
+  background:
+    radial-gradient(
+      280px circle at var(--cursor-x, 50%) var(--cursor-y, 50%),
+      #f07c1a38,
+      transparent 70%
+    ),
+    linear-gradient(145deg, #13294b 0%, #1c3b6b 65%, #24477c 100%);
   padding: clamp(23px, 3vw, 34px);
   color: #fff;
   box-shadow: 0 18px 40px #13294b24;
@@ -329,11 +335,22 @@
   line-height: 1.6;
 }
 
-.about-step:hover,
-.about-principle-card:hover {
-  transform: translateY(-4px);
+.about-page .about-step.c:hover,
+.about-page .about-principle-card.c:hover {
   border-color: #f07c1a66;
   box-shadow: 0 12px 26px #13294b14;
+}
+
+.about-page .about-step:nth-child(1):hover {
+  transform: translateY(-7px);
+}
+
+.about-page .about-step:nth-child(2):hover {
+  transform: translateY(-4px) rotate(1deg);
+}
+
+.about-page .about-step:nth-child(3):hover {
+  transform: translateX(5px) scale(1.015);
 }
 
 .about-step:hover .about-step-number {
@@ -370,6 +387,22 @@
   transform: translateY(-2px);
   background: var(--or);
   color: #1b1206;
+}
+
+.about-principle-card:nth-child(1):hover {
+  transform: translateY(-6px);
+}
+
+.about-principle-card:nth-child(2):hover {
+  transform: translateY(-4px) rotate(-1deg);
+}
+
+.about-principle-card:nth-child(3):hover {
+  transform: translateX(4px) scale(1.02);
+}
+
+.about-principle-card:nth-child(4):hover {
+  transform: translateY(-3px) scale(1.03);
 }
 
 @keyframes about-visual-enter {
@@ -442,6 +475,11 @@
 @media (prefers-reduced-motion: reduce) {
   .about-visual {
     animation: none;
+  }
+
+  .about-step:hover,
+  .about-principle-card:hover {
+    transform: none;
   }
 
   .about-step,

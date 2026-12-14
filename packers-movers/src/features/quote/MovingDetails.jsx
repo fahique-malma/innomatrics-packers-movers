@@ -1,9 +1,9 @@
 import React from "react";
-import { useApp } from "../../context/useApp";
-import { CITIES, todayISO } from "../../data/mockData";
+import { useUserApp } from "../../context/useUserApp";
+import { CITIES, todayISO } from "@shared/data/mockData";
 
 const MovingDetails = () => {
-  const { quote, rates, setQuoteField } = useApp();
+  const { quote, rates, setQuoteField } = useUserApp();
   const fe = quote.fe || {};
 
   return (
