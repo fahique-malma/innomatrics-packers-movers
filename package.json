@@ -1,9 +1,6 @@
 {
   "name": "innomatrics-packers-movers",
   "private": true,
-  "workspaces": [
-    "backend"
-  ],
   "engines": {
     "node": ">=20"
   },
