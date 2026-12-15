@@ -12,6 +12,7 @@ import {
   errorHandler,
   notFound,
 } from "./middleware/errorMiddleware.js";
+import { validateAuthConfiguration } from "./utils/tokens.js";
 import adminRoutes from "./routes/adminRoutes.js";
 import authRoutes from "./routes/authRoutes.js";
 import contentRoutes from "./routes/contentRoutes.js";
@@ -133,6 +134,7 @@ app.use(notFound);
 app.use(errorHandler);
 
 export async function startServer() {
+  validateAuthConfiguration();
   await connectDB();
   const port = Number(process.env.PORT) || 5000;
   return app.listen(port, () => {

@@ -36,6 +36,9 @@ ADMIN_PASSWORD=replace_with_a_strong_password
 ```
 
 `JWT_SECRET` must be a long random value. Do not commit `.env`.
+The backend validates both JWT secrets and token expiry settings before
+connecting to the database; it will refuse to start if authentication
+configuration is missing or malformed.
 
 ## Seed the initial administrator
 

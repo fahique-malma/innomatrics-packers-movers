@@ -24,7 +24,7 @@ export function notFound(_request, _response, next) {
   next(new ApiError(404, "API route not found."));
 }
 
-export function errorHandler(error, _request, response, _next) {
+export function errorHandler(error, request, response, _next) {
   let statusCode = error.statusCode || 500;
   let message = error.message || "Unexpected server error.";
   let details = error.details;
@@ -52,7 +52,11 @@ export function errorHandler(error, _request, response, _next) {
   }
 
   if (statusCode === 500 && process.env.NODE_ENV !== "test") {
-    console.error(error);
+    console.error("API request failed.", {
+      method: request.method,
+      errorName: error.name || "Error",
+      ...(typeof error.code === "number" ? { errorCode: error.code } : {}),
+    });
   }
   if (statusCode === 500) {
     message = "Unexpected server error.";

@@ -54,6 +54,31 @@ function clearRefreshCookie(response, role) {
   response.clearCookie(LEGACY_REFRESH_COOKIE_NAME, refreshCookieOptions());
 }
 
+function clearInvalidRefreshCookies(response, role) {
+  clearRefreshCookie(response, role);
+  if (role) {
+    response.clearCookie(LEGACY_REFRESH_COOKIE_NAME, refreshCookieOptions());
+  }
+}
+
+function logAuthFailure(operation, stage, error) {
+  const knownConfigurationErrors = new Set([
+    "JWT_SECRET is required.",
+    "REFRESH_TOKEN_SECRET is required.",
+    "JWT_EXPIRES_IN is invalid.",
+    "REFRESH_TOKEN_EXPIRES_IN is invalid.",
+  ]);
+  console.error("Authentication operation failed.", {
+    operation,
+    stage,
+    errorName: error?.name || "Error",
+    ...(typeof error?.code === "number" ? { errorCode: error.code } : {}),
+    ...(knownConfigurationErrors.has(error?.message)
+      ? { configurationError: error.message }
+      : {}),
+  });
+}
+
 async function createRefreshSession(user, response) {
   const session = issueRefreshToken(user);
   await RefreshToken.create({
@@ -96,129 +121,192 @@ async function ensureUniqueIdentity(email, phone) {
 }
 
 export const register = asyncHandler(async (request, response) => {
-  const email = request.body.email.toLowerCase();
-  const phone = normalizePhone(request.body.phone);
-  await ensureUniqueIdentity(email, phone);
+  let stage = "identity_check";
+  try {
+    const email = request.body.email.toLowerCase();
+    const phone = normalizePhone(request.body.phone);
+    await ensureUniqueIdentity(email, phone);
 
-  const user = await User.create({
-    name: request.body.name,
-    email,
-    phone,
-    password: request.body.password,
-    role: "user",
-  });
+    stage = "create_user";
+    const user = await User.create({
+      name: request.body.name,
+      email,
+      phone,
+      password: request.body.password,
+      role: "user",
+    });
+    const data = authData(user);
 
-  await createRefreshSession(user, response);
+    stage = "create_refresh_session";
+    await createRefreshSession(user, response);
 
-  response.status(201).json({
-    success: true,
-    data: authData(user),
-  });
+    response.status(201).json({
+      success: true,
+      data,
+    });
+  } catch (error) {
+    if (!(error instanceof ApiError) && error?.code !== 11000) {
+      logAuthFailure("customer_register", stage, error);
+    }
+    throw error;
+  }
 });
 
 export const login = asyncHandler(async (request, response) => {
-  const identifier = request.body.identifier.toLowerCase();
-  const isEmail = identifier.includes("@");
-  const query = isEmail
-    ? { email: identifier }
-    : { phone: normalizePhone(identifier) };
+  let stage = "lookup_user";
+  try {
+    const identifier = request.body.identifier.toLowerCase();
+    const isEmail = identifier.includes("@");
+    const query = isEmail
+      ? { email: identifier }
+      : { phone: normalizePhone(identifier) };
 
-  const user = await User.findOne(query).select("+password");
-  if (!user || user.role !== "user") {
-    throw new ApiError(401, "Invalid credentials.");
-  }
-  if (user.status !== "active") {
-    throw new ApiError(403, "This account is inactive.");
-  }
-  if (!(await user.comparePassword(request.body.password))) {
-    throw new ApiError(401, "Invalid credentials.");
-  }
+    const user = await User.findOne(query).select("+password");
+    if (!user || user.role !== "user") {
+      throw new ApiError(401, "Invalid credentials.");
+    }
+    if (user.status !== "active") {
+      throw new ApiError(403, "This account is inactive.");
+    }
 
-  await createRefreshSession(user, response);
+    stage = "verify_password";
+    if (!(await user.comparePassword(request.body.password))) {
+      throw new ApiError(401, "Invalid credentials.");
+    }
+    const data = authData(user);
 
-  response.json({
-    success: true,
-    data: authData(user),
-  });
+    stage = "create_refresh_session";
+    await createRefreshSession(user, response);
+
+    response.json({
+      success: true,
+      data,
+    });
+  } catch (error) {
+    if (!(error instanceof ApiError) && error?.code !== 11000) {
+      logAuthFailure("customer_login", stage, error);
+    }
+    throw error;
+  }
 });
 
 export const adminLogin = asyncHandler(async (request, response) => {
-  const identifier = request.body.identifier.toLowerCase();
-  const isEmail = identifier.includes("@");
-  const query = isEmail
-    ? { email: identifier }
-    : { phone: normalizePhone(identifier) };
+  let stage = "lookup_admin";
+  try {
+    const identifier = request.body.identifier.toLowerCase();
+    const isEmail = identifier.includes("@");
+    const query = isEmail
+      ? { email: identifier }
+      : { phone: normalizePhone(identifier) };
 
-  const user = await User.findOne(query).select("+password");
-  if (!user || user.role !== "admin") {
-    throw new ApiError(401, "Invalid administrator credentials.");
-  }
-  if (user.status !== "active") {
-    throw new ApiError(403, "This administrator account is inactive.");
-  }
-  if (!(await user.comparePassword(request.body.password))) {
-    throw new ApiError(401, "Invalid administrator credentials.");
-  }
+    const user = await User.findOne(query).select("+password");
+    if (!user || user.role !== "admin") {
+      throw new ApiError(401, "Invalid administrator credentials.");
+    }
+    if (user.status !== "active") {
+      throw new ApiError(403, "This administrator account is inactive.");
+    }
 
-  await createRefreshSession(user, response);
+    stage = "verify_password";
+    if (!(await user.comparePassword(request.body.password))) {
+      throw new ApiError(401, "Invalid administrator credentials.");
+    }
+    const data = authData(user);
 
-  response.json({
-    success: true,
-    data: authData(user),
-  });
+    stage = "create_refresh_session";
+    await createRefreshSession(user, response);
+
+    response.json({
+      success: true,
+      data,
+    });
+  } catch (error) {
+    if (!(error instanceof ApiError) && error?.code !== 11000) {
+      logAuthFailure("admin_login", stage, error);
+    }
+    throw error;
+  }
 });
 
 async function refreshSession(request, response, expectedRole) {
-  const token =
-    request.cookies?.[
-      expectedRole ? REFRESH_COOKIE_NAMES[expectedRole] : ""
-    ] ||
-    request.cookies?.[REFRESH_COOKIE_NAMES.admin] ||
-    request.cookies?.[REFRESH_COOKIE_NAMES.user] ||
-    request.cookies?.[LEGACY_REFRESH_COOKIE_NAME];
-  if (!token) {
-    throw new ApiError(401, "A refresh session is required.");
+  let stage = "read_refresh_cookie";
+  try {
+    const token = expectedRole
+      ? request.cookies?.[REFRESH_COOKIE_NAMES[expectedRole]] ||
+        request.cookies?.[LEGACY_REFRESH_COOKIE_NAME]
+      : request.cookies?.[REFRESH_COOKIE_NAMES.admin] ||
+        request.cookies?.[REFRESH_COOKIE_NAMES.user] ||
+        request.cookies?.[LEGACY_REFRESH_COOKIE_NAME];
+    if (!token) {
+      throw new ApiError(401, "A refresh session is required.");
+    }
+
+    stage = "verify_refresh_token";
+    let payload;
+    try {
+      payload = verifyRefreshToken(token);
+    } catch (error) {
+      clearInvalidRefreshCookies(response, expectedRole);
+      if (
+        error.name === "JsonWebTokenError" ||
+        error.name === "TokenExpiredError"
+      ) {
+        throw new ApiError(401, "Invalid refresh session.");
+      }
+      throw error;
+    }
+    if (
+      !payload.sub ||
+      !payload.jti ||
+      payload.type !== "refresh" ||
+      (expectedRole && payload.role !== expectedRole)
+    ) {
+      clearInvalidRefreshCookies(response, expectedRole);
+      throw new ApiError(401, "Invalid refresh session.");
+    }
+
+    stage = "rotate_refresh_session";
+    const session = await RefreshToken.findOneAndUpdate(
+      {
+        jti: payload.jti,
+        revokedAt: null,
+        expiresAt: { $gt: new Date() },
+      },
+      { $set: { revokedAt: new Date() } },
+      { returnDocument: "before" }
+    );
+    if (!session) {
+      clearInvalidRefreshCookies(response, expectedRole);
+      throw new ApiError(401, "Refresh session has expired or was revoked.");
+    }
+
+    const user = await User.findById(payload.sub);
+    if (
+      !user ||
+      user.status !== "active" ||
+      user.role !== payload.role ||
+      (expectedRole && user.role !== expectedRole)
+    ) {
+      clearInvalidRefreshCookies(response, expectedRole);
+      throw new ApiError(401, "Account is unavailable.");
+    }
+    const data = authData(user);
+    await createRefreshSession(user, response);
+
+    response.json({
+      success: true,
+      data,
+    });
+  } catch (error) {
+    if (!(error instanceof ApiError) && error?.code !== 11000) {
+      logAuthFailure(
+        expectedRole ? `${expectedRole}_refresh` : "refresh",
+        stage,
+        error
+      );
+    }
+    throw error;
   }
-
-  const payload = verifyRefreshToken(token);
-  if (
-    !payload.sub ||
-    !payload.jti ||
-    payload.type !== "refresh" ||
-    (expectedRole && payload.role !== expectedRole)
-  ) {
-    throw new ApiError(401, "Invalid refresh session.");
-  }
-
-  const session = await RefreshToken.findOneAndUpdate(
-    {
-      jti: payload.jti,
-      revokedAt: null,
-      expiresAt: { $gt: new Date() },
-    },
-    { $set: { revokedAt: new Date() } },
-    { returnDocument: "before" }
-  );
-  if (!session) {
-    throw new ApiError(401, "Refresh session has expired or was revoked.");
-  }
-
-  const user = await User.findById(payload.sub);
-  if (
-    !user ||
-    user.status !== "active" ||
-    user.role !== payload.role ||
-    (expectedRole && user.role !== expectedRole)
-  ) {
-    throw new ApiError(401, "Account is unavailable.");
-  }
-
-  await createRefreshSession(user, response);
-
-  response.json({
-    success: true,
-    data: authData(user),
-  });
 }
 
 export const refresh = asyncHandler((request, response) =>

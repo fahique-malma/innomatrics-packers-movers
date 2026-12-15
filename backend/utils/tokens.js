@@ -19,6 +19,29 @@ function refreshSecret() {
   return secret;
 }
 
+function validateExpiration(name, secret, expiresIn) {
+  try {
+    jwt.sign({}, secret, { expiresIn });
+  } catch {
+    throw new Error(`${name} is invalid.`);
+  }
+}
+
+export function validateAuthConfiguration() {
+  const access = accessSecret();
+  const refresh = refreshSecret();
+  validateExpiration(
+    "JWT_EXPIRES_IN",
+    access,
+    process.env.JWT_EXPIRES_IN || "15m"
+  );
+  validateExpiration(
+    "REFRESH_TOKEN_EXPIRES_IN",
+    refresh,
+    process.env.REFRESH_TOKEN_EXPIRES_IN || "7d"
+  );
+}
+
 export function issueToken(user) {
   return jwt.sign(
     { role: user.role, type: "access" },

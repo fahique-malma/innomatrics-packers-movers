@@ -7,6 +7,7 @@ import mongoose from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import request from "supertest";
 import User from "../models/User.js";
+import { validateAuthConfiguration } from "../utils/tokens.js";
 
 process.env.NODE_ENV = "test";
 process.env.JWT_SECRET = "test_secret_at_least_32_characters_long";
@@ -51,6 +52,37 @@ test("health endpoint reports a connected database", async () => {
   assert.equal(response.body.data.mongodb.database, undefined);
 });
 
+test("auth startup configuration rejects missing secrets and invalid expiry values", () => {
+  const originalEnvironment = {
+    JWT_SECRET: process.env.JWT_SECRET,
+    REFRESH_TOKEN_SECRET: process.env.REFRESH_TOKEN_SECRET,
+    JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN,
+    REFRESH_TOKEN_EXPIRES_IN: process.env.REFRESH_TOKEN_EXPIRES_IN,
+    NODE_ENV: process.env.NODE_ENV,
+  };
+  try {
+    process.env.NODE_ENV = "production";
+    process.env.JWT_SECRET = "";
+    assert.throws(validateAuthConfiguration, /JWT_SECRET is required/);
+
+    process.env.JWT_SECRET = originalEnvironment.JWT_SECRET;
+    process.env.REFRESH_TOKEN_SECRET = "";
+    assert.throws(
+      validateAuthConfiguration,
+      /REFRESH_TOKEN_SECRET is required/
+    );
+
+    process.env.REFRESH_TOKEN_SECRET = originalEnvironment.REFRESH_TOKEN_SECRET;
+    process.env.JWT_EXPIRES_IN = "not-a-duration";
+    assert.throws(validateAuthConfiguration, /JWT_EXPIRES_IN is invalid/);
+  } finally {
+    for (const [name, value] of Object.entries(originalEnvironment)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
+});
+
 test("validation errors do not echo submitted credentials", async () => {
   const response = await request(app).post("/api/auth/login").send({
     identifier: "person@example.com",
@@ -82,6 +114,96 @@ test("seed script creates a secure administrator explicitly", async () => {
   assert.equal(admin.role, "admin");
   assert.equal(admin.status, "active");
   assert.notEqual(admin.password, "seed_password_123");
+});
+
+test("customer auth supports registration, both login identifiers, refresh, and logout", async () => {
+  const agent = request.agent(app);
+  const registration = await agent.post("/api/auth/register").send({
+    name: "Customer Auth Test",
+    email: "customer-auth@example.com",
+    phone: "9876543210",
+    password: "password_123",
+  });
+  assert.equal(registration.status, 201);
+  assert.ok(
+    registration.headers["set-cookie"].some(
+      (cookie) =>
+        cookie.startsWith("user_refresh_token=") &&
+        cookie.includes("HttpOnly") &&
+        cookie.includes("Path=/api/auth")
+    )
+  );
+
+  const duplicateEmail = await request(app)
+    .post("/api/auth/register")
+    .send({
+      name: "Duplicate Email",
+      email: "customer-auth@example.com",
+      phone: "9876500001",
+      password: "password_123",
+    });
+  assert.equal(duplicateEmail.status, 409);
+
+  const duplicatePhone = await request(app)
+    .post("/api/auth/register")
+    .send({
+      name: "Duplicate Phone",
+      email: "different@example.com",
+      phone: "9876543210",
+      password: "password_123",
+    });
+  assert.equal(duplicatePhone.status, 409);
+
+  const emailLogin = await agent.post("/api/auth/login").send({
+    identifier: "customer-auth@example.com",
+    password: "password_123",
+  });
+  assert.equal(emailLogin.status, 200);
+  assert.ok(emailLogin.body.data.accessToken);
+
+  const wrongPassword = await request(app).post("/api/auth/login").send({
+    identifier: "customer-auth@example.com",
+    password: "incorrect_password",
+  });
+  assert.equal(wrongPassword.status, 401);
+
+  const phoneLogin = await agent.post("/api/auth/login").send({
+    identifier: "9876543210",
+    password: "password_123",
+  });
+  assert.equal(phoneLogin.status, 200);
+
+  const refreshed = await agent.post("/api/auth/user/refresh");
+  assert.equal(refreshed.status, 200);
+  assert.ok(refreshed.body.data.accessToken);
+
+  const logout = await agent
+    .post("/api/auth/user/logout")
+    .set("Authorization", `Bearer ${refreshed.body.data.accessToken}`);
+  assert.equal(logout.status, 200);
+  assert.equal((await agent.post("/api/auth/user/refresh")).status, 401);
+
+  const revokedAccess = await request(app)
+    .get("/api/auth/me")
+    .set("Authorization", `Bearer ${refreshed.body.data.accessToken}`);
+  assert.equal(revokedAccess.status, 401);
+});
+
+test("invalid and missing customer refresh cookies return 401 safely", async () => {
+  const missing = await request(app).post("/api/auth/user/refresh");
+  assert.equal(missing.status, 401);
+
+  const invalid = await request(app)
+    .post("/api/auth/user/refresh")
+    .set("Cookie", "user_refresh_token=invalid");
+  assert.equal(invalid.status, 401);
+  assert.ok(
+    invalid.headers["set-cookie"].some(
+      (cookie) =>
+        cookie.startsWith("user_refresh_token=;") &&
+        cookie.includes("Path=/api/auth")
+    )
+  );
 });
 
 test("registers, logs in, revokes logout, and rejects unauthorized access", async () => {
