@@ -9,10 +9,8 @@ import {
 } from "@shared/services/api";
 import "../styles/contact.css";
 
-const CONTACT_EMAIL = "example@gmail.com";
-
 function Contact() {
-  const { phone, showToast } = useUserApp();
+  const { phone, contactEmail, showToast } = useUserApp();
   const [name, setName] = useState("");
   const [contact, setContact] = useState("");
   const [message, setMessage] = useState("");
@@ -114,15 +112,17 @@ function Contact() {
               <strong>Chat with our team</strong>
             </span>
           </a>
-          <a className="contact-method" href={`mailto:${CONTACT_EMAIL}`}>
-            <span className="ic">
-              <UiIcon name="mail" size={19} />
-            </span>
-            <span>
-              <small>Email</small>
-              <strong>{CONTACT_EMAIL}</strong>
-            </span>
-          </a>
+          {contactEmail && (
+            <a className="contact-method" href={`mailto:${contactEmail}`}>
+              <span className="ic">
+                <UiIcon name="mail" size={19} />
+              </span>
+              <span>
+                <small>Email</small>
+                <strong>{contactEmail}</strong>
+              </span>
+            </a>
+          )}
         </section>
 
         <form

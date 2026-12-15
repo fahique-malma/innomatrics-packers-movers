@@ -89,6 +89,14 @@ const adminLimiter = rateLimit({
   skip: () => process.env.NODE_ENV === "test",
 });
 
+const trackingLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  skip: () => process.env.NODE_ENV === "test",
+});
+
 app.get("/api/health", (_request, response) => {
   const databaseState = mongoose.connection.readyState;
   const databaseLabels = {
@@ -109,7 +117,6 @@ app.get("/api/health", (_request, response) => {
       mongodb: {
         status: databaseConnected ? "connected" : "unavailable",
         state: databaseLabels[databaseState] || "unknown",
-        database: databaseConnected ? mongoose.connection.name : null,
       },
     },
   });
@@ -117,6 +124,8 @@ app.get("/api/health", (_request, response) => {
 
 app.use("/api/auth", authLimiter, authRoutes);
 app.use("/api/user", userRoutes);
+app.use("/api/content/track", trackingLimiter);
+app.use("/api/content/enquiries", trackingLimiter);
 app.use("/api/content", contentRoutes);
 app.use("/api/admin", adminLimiter, adminRoutes);
 

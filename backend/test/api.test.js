@@ -48,6 +48,17 @@ test("health endpoint reports a connected database", async () => {
   assert.equal(response.status, 200);
   assert.equal(response.body.data.status, "ok");
   assert.equal(response.body.data.database, "connected");
+  assert.equal(response.body.data.mongodb.database, undefined);
+});
+
+test("validation errors do not echo submitted credentials", async () => {
+  const response = await request(app).post("/api/auth/login").send({
+    identifier: "person@example.com",
+    password: "secret1",
+  });
+
+  assert.equal(response.status, 422);
+  assert.equal(JSON.stringify(response.body).includes("secret1"), false);
 });
 
 test("seed script creates a secure administrator explicitly", async () => {
@@ -182,6 +193,13 @@ test("separates administrator login and protects admin routes", async () => {
       inv: { boxes: 5 },
     });
   assert.equal(quote.status, 201);
+  assert.ok(quote.body.data.reference.length >= 20);
+  const quoteTracking = await request(app).get(
+    `/api/content/enquiries/${quote.body.data.reference}`
+  );
+  assert.equal(quoteTracking.status, 200);
+  assert.equal(quoteTracking.body.data.status, "New");
+  assert.equal(quoteTracking.body.data.name, undefined);
 
   const dashboard = await adminAgent
     .get("/api/admin/dashboard")
@@ -369,6 +387,7 @@ test("manages users, settings, services, FAQs, and contact messages", async () =
   assert.equal(publicContent.body.data.services.length, 1);
   assert.equal(publicContent.body.data.faqs.length, 1);
   assert.equal(publicContent.body.data.settings.brand, "SwiftMove");
+  assert.equal(publicContent.body.data.settings.rates["2 BHK"], 12000);
 
   const deletedFaq = await request(app)
     .delete(`/api/admin/content/faqs/${faqId}`)
@@ -500,6 +519,14 @@ test("creates enquiries, quotations, bookings, shipments, and invoices", async (
   assert.equal(approve.status, 201);
   const bookingId = approve.body.data._id;
 
+  const publicEnquiry = await request(app).get(
+    `/api/content/enquiries/${enquiry.body.data.reference}`
+  );
+  assert.equal(publicEnquiry.status, 200);
+  assert.equal(publicEnquiry.body.data.status, "Booked");
+  assert.equal(publicEnquiry.body.data.booked, true);
+  assert.equal(publicEnquiry.body.data.name, undefined);
+
   const userBookings = await request(app)
     .get("/api/user/bookings")
     .set("Authorization", `Bearer ${userToken}`);
@@ -511,6 +538,12 @@ test("creates enquiries, quotations, bookings, shipments, and invoices", async (
     .set("Authorization", `Bearer ${adminToken}`);
   assert.equal(tracking.status, 201);
   const trackingId = tracking.body.data.trackingId;
+
+  const adminShipments = await request(app)
+    .get("/api/admin/shipments")
+    .set("Authorization", `Bearer ${adminToken}`);
+  assert.equal(adminShipments.status, 200);
+  assert.equal(adminShipments.body.data[0].trackingId, trackingId);
 
   const userShipments = await request(app)
     .get("/api/user/shipments")
@@ -530,11 +563,23 @@ test("creates enquiries, quotations, bookings, shipments, and invoices", async (
     });
   assert.equal(shipmentUpdate.status, 200);
 
+  const invalidEta = await request(app)
+    .patch(`/api/admin/shipments/${trackingId}`)
+    .set("Authorization", `Bearer ${adminToken}`)
+    .send({
+      stage: 3,
+      location: "Hub",
+      eta: "2027-01-14",
+      remark: "ETA should not precede the moving date.",
+    });
+  assert.equal(invalidEta.status, 400);
+
   const publicTrack = await request(app).get(
     `/api/content/track/${trackingId}`
   );
   assert.equal(publicTrack.status, 200);
   assert.equal(publicTrack.body.data.stage, 3);
+  assert.equal(publicTrack.body.data.customerName, undefined);
 
   const invoice = await request(app)
     .post(`/api/admin/bookings/${bookingId}/invoice`)

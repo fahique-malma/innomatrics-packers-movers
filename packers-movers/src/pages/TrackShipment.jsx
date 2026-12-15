@@ -3,6 +3,11 @@ import UiIcon from "@shared/components/UiIcon";
 import AnimatedPageBackdrop from "../components/AnimatedPageBackdrop";
 import { useUserApp } from "../context/useUserApp";
 import { SHIPMENT_STAGES } from "@shared/data/mockData";
+import {
+  getApiErrorMessage,
+  getPublicEnquiry,
+  getPublicShipment,
+} from "@shared/services/api";
 
 const TrackShipment = () => {
   const {
@@ -52,6 +57,10 @@ const TrackShipment = () => {
   });
   const [inputId, setInputId] = useState(null);
   const [inputError, setInputError] = useState("");
+  const [publicShipment, setPublicShipment] = useState(null);
+  const [publicEnquiry, setPublicEnquiry] = useState(null);
+  const [trackingError, setTrackingError] = useState("");
+  const [trackingLoading, setTrackingLoading] = useState(false);
 
   const resolvedSelectedTrackId =
     selectedTrackId ||
@@ -62,19 +71,40 @@ const TrackShipment = () => {
   const lookupKey = String(resolvedSelectedTrackId || "")
     .trim()
     .toUpperCase();
-  const selectedEnquiry =
+  const accountEnquiry =
     customerEnquiries.find((enquiry) => enquiry.id === lookupKey) ||
     customerEnquiries.find((enquiry) =>
       customerBookings.some(
         (booking) => booking.enq === enquiry.id && booking.tid === lookupKey
       )
     );
+  const selectedEnquiry =
+    accountEnquiry ||
+    (publicEnquiry?.reference === lookupKey
+      ? {
+          id: publicEnquiry.reference,
+          status: publicEnquiry.status,
+          createdAt: publicEnquiry.createdAt,
+          history: publicEnquiry.history || [],
+          quote: publicEnquiry.quotation
+            ? {
+                id: publicEnquiry.quotation.id,
+                saved: publicEnquiry.quotation.savedAt,
+                accepted: publicEnquiry.quotation.acceptedAt,
+                approved: Boolean(publicEnquiry.quotation.approvedAt),
+              }
+            : null,
+        }
+      : null);
   const selectedBooking = customerBookings.find(
     (booking) =>
       booking.enq === selectedEnquiry?.id || booking.tid === lookupKey
   );
+  const hasBooking =
+    Boolean(selectedBooking) ||
+    Boolean(publicEnquiry?.reference === lookupKey && publicEnquiry.booked);
   const enquiryStatus = selectedEnquiry
-    ? selectedBooking
+    ? hasBooking
       ? "Booked"
       : selectedEnquiry.quote?.accepted
       ? "Quotation accepted"
@@ -82,8 +112,10 @@ const TrackShipment = () => {
     : "";
   const shipmentId =
     selectedBooking?.tid ||
-    (auth ? "" : lookupKey);
-  const sh = shipmentId ? shipments[shipmentId] : null;
+    lookupKey;
+  const sh =
+    (shipmentId && shipments[shipmentId]) ||
+    (publicShipment?.trackingId === lookupKey ? publicShipment : null);
   const shipmentHistory = sh && Array.isArray(sh.h) ? sh.h : [];
   const lastHistory = shipmentHistory[shipmentHistory.length - 1] || null;
   const progressPct = sh
@@ -107,15 +139,22 @@ const TrackShipment = () => {
         },
         {
           title: "Booking confirmed",
-          timestamp: selectedBooking?.createdAt,
-          description: selectedBooking
-            ? `Booking ${selectedBooking.id} is confirmed.`
+          timestamp:
+            selectedBooking?.createdAt ||
+            (publicEnquiry?.reference === lookupKey
+              ? publicEnquiry.history?.find((event) => event.stage === 2)
+                  ?.timestamp
+              : ""),
+          description: hasBooking
+            ? selectedBooking
+              ? `Booking ${selectedBooking.id} is confirmed.`
+              : "Booking confirmed."
             : "Pending",
-          completed: !!selectedBooking,
+          completed: hasBooking,
         },
       ]
     : [];
-  const enquiryStage = selectedBooking
+  const enquiryStage = hasBooking
     ? 2
     : selectedEnquiry?.quote
     ? 1
@@ -169,7 +208,70 @@ const TrackShipment = () => {
     setSelectedTrackId(trackingId);
     setActiveTrackId(trackingId);
     setInputError("");
+    setTrackingError("");
+    setPublicShipment(null);
+    setPublicEnquiry(null);
   };
+
+  useEffect(() => {
+    let active = true;
+    const isTrackingId = /^SM-[A-Z0-9]{6}$/.test(lookupKey);
+    const isEnquiryReference = /^ENQ-[A-Za-z0-9_-]{16,80}$/.test(lookupKey);
+    if ((!isTrackingId && !isEnquiryReference) || shipments[lookupKey]) {
+      Promise.resolve().then(() => {
+        if (active) setTrackingLoading(false);
+      });
+      return () => {
+        active = false;
+      };
+    }
+
+    Promise.resolve()
+      .then(() => {
+        if (!active) return null;
+        setTrackingLoading(true);
+        setTrackingError("");
+        return isTrackingId
+          ? getPublicShipment(lookupKey)
+          : getPublicEnquiry(lookupKey);
+      })
+      .then((payload) => {
+        if (!active || !payload) return;
+        const shipment = payload?.data;
+        if (isTrackingId) {
+          setPublicShipment({
+            trackingId: shipment.trackingId,
+            route: shipment.route,
+            st: shipment.stage,
+            loc: shipment.location,
+            eta: shipment.eta || "",
+            rem: shipment.remark || "",
+            h: (shipment.history || []).map((entry) => [
+              entry.stage,
+              entry.location,
+              entry.timestamp,
+              entry.remark || "",
+            ]),
+          });
+        } else {
+          setPublicEnquiry(shipment);
+        }
+      })
+      .catch((error) => {
+        if (active) {
+          setPublicShipment(null);
+          setPublicEnquiry(null);
+          setTrackingError(getApiErrorMessage(error));
+        }
+      })
+      .finally(() => {
+        if (active) setTrackingLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [lookupKey, shipments]);
 
   return (
     <div className="track-shipment-page">
@@ -180,6 +282,11 @@ const TrackShipment = () => {
         {auth && recordsLoading && (
           <p className="mu" role="status">
             Loading your account records...
+          </p>
+        )}
+        {trackingLoading && (
+          <p className="mu" role="status">
+            Looking up shipment...
           </p>
         )}
         {auth && customerEnquiries.length > 0 && (
@@ -194,6 +301,9 @@ const TrackShipment = () => {
                 setSelectedTrackId(enquiryId);
                 setActiveTrackId(enquiryId);
                 setInputError("");
+                setTrackingError("");
+                setPublicShipment(null);
+                setPublicEnquiry(null);
               }}
             >
               <option value="">Select an enquiry</option>
@@ -227,6 +337,7 @@ const TrackShipment = () => {
           </button>
         </div>
         {inputError && <div className="er">{inputError}</div>}
+        {trackingError && <div className="er">{trackingError}</div>}
         <p className="mu">
           Enter an enquiry reference or shipment tracking ID.
         </p>
@@ -247,7 +358,7 @@ const TrackShipment = () => {
                 <h2 style={{ margin: 0 }}>{SHIPMENT_STAGES[sh.st]}</h2>
                 <span className="mu">
                   {selectedBooking && `${selectedBooking.enq} · `}
-                  {sh.route} · {sh.cust}
+                  {sh.route}
                 </span>
               </div>
               <span

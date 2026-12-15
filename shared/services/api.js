@@ -202,6 +202,24 @@ export async function getUserShipments() {
   return request("/user/shipments");
 }
 
+export async function getPublicShipment(trackingId) {
+  return request(`/content/track/${encodeURIComponent(trackingId)}`, {
+    auth: false,
+    skipRefresh: true,
+  });
+}
+
+export async function getPublicEnquiry(reference) {
+  return request(`/content/enquiries/${encodeURIComponent(reference)}`, {
+    auth: false,
+    skipRefresh: true,
+  });
+}
+
+export async function getPublicContent() {
+  return request("/content", { auth: false, skipRefresh: true });
+}
+
 export async function acceptUserQuotation(enquiryId) {
   return request(`/user/enquiries/${enquiryId}/accept`, {
     method: "PATCH",
@@ -242,8 +260,72 @@ export async function getAdminDashboard() {
   return request("/admin/dashboard");
 }
 
+export async function getAdminBookings() {
+  return request("/admin/bookings");
+}
+
+export async function getAdminShipments() {
+  return request("/admin/shipments");
+}
+
 export async function getAdminContacts() {
   return request("/admin/content/contacts");
+}
+
+export async function updateAdminContact(contactId, status) {
+  return request(`/admin/content/contacts/${contactId}`, {
+    method: "PATCH",
+    body: { status },
+  });
+}
+
+export async function updateAdminSettings(settings) {
+  return request("/admin/content/settings", {
+    method: "PUT",
+    body: settings,
+  });
+}
+
+export async function saveAdminQuotation(enquiryId, lines) {
+  return request(`/admin/enquiries/${enquiryId}/quotation`, {
+    method: "PUT",
+    body: {
+      lines: lines.map((line) => ({
+        description: line.d,
+        amount: Number(line.a),
+      })),
+    },
+  });
+}
+
+export async function approveAdminEnquiry(enquiryId) {
+  return request(`/admin/enquiries/${enquiryId}/approve`, {
+    method: "POST",
+  });
+}
+
+export async function createAdminTracking(bookingId) {
+  return request(`/admin/bookings/${bookingId}/tracking`, {
+    method: "POST",
+  });
+}
+
+export async function updateAdminShipment(trackingId, shipment) {
+  return request(`/admin/shipments/${trackingId}`, {
+    method: "PATCH",
+    body: {
+      stage: shipment.stage,
+      location: shipment.location,
+      ...(shipment.eta ? { eta: shipment.eta } : {}),
+      ...(shipment.remark ? { remark: shipment.remark } : {}),
+    },
+  });
+}
+
+export async function createAdminInvoice(bookingId) {
+  return request(`/admin/bookings/${bookingId}/invoice`, {
+    method: "POST",
+  });
 }
 
 export async function submitEnquiryRequest(body, idempotencyKey) {

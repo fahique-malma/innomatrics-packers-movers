@@ -11,7 +11,6 @@ import QuoteSummary from "./QuoteSummary";
 const QuoteForm = () => {
   const {
     auth,
-    openAuthModal,
     quote,
     setActiveTrackId,
     setQuoteField,
@@ -41,13 +40,10 @@ const QuoteForm = () => {
             View in my account
           </Link>
         ) : (
-          <button
-            type="button"
-            className="b o"
-            onClick={() => openAuthModal("in")}
-          >
-            Log in to view in my account
-          </button>
+          <p className="mu">
+            Keep this reference to track the enquiry.{" "}
+            <Link to="/signup">Create an account for future moves</Link>.
+          </p>
         )}
         <Link
           className="b l"

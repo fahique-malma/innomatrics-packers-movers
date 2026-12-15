@@ -21,6 +21,7 @@ import {
   getUserBookings,
   getUserEnquiries,
   getUserShipments,
+  getPublicContent,
   getApiErrorMessage,
   loginUser,
   logoutUserSession,
@@ -83,6 +84,8 @@ function normalizeSettings(settings) {
       settings.phone.trim() !== "+91 00000 00000"
         ? settings.phone
         : PHONE,
+    contactEmail:
+      typeof settings.contactEmail === "string" ? settings.contactEmail : "",
     rates,
   };
 }
@@ -194,6 +197,9 @@ export function UserProvider({ children }) {
   const [initialSettings] = useState(loadSettings);
   const [brand, setBrand] = useState(initialSettings.brand);
   const [phone, setPhone] = useState(initialSettings.phone);
+  const [contactEmail, setContactEmail] = useState(
+    initialSettings.contactEmail
+  );
   const [rates, setRates] = useState(initialSettings.rates);
   const [user, setUser] = useState(null);
   const [enquiries, setEnquiries] = useState([]);
@@ -243,6 +249,7 @@ export function UserProvider({ children }) {
           );
           setBrand(nextSettings.brand);
           setPhone(nextSettings.phone);
+          setContactEmail(nextSettings.contactEmail);
           setRates(nextSettings.rates);
         }
       } catch (error) {
@@ -254,6 +261,26 @@ export function UserProvider({ children }) {
     window.addEventListener("storage", handleStorage);
     return () => window.removeEventListener("storage", handleStorage);
   }, [showToast]);
+
+  useEffect(() => {
+    let active = true;
+    getPublicContent()
+      .then((payload) => {
+        if (!active || !payload?.data?.settings) return;
+        const settings = normalizeSettings(payload.data.settings);
+        setBrand(settings.brand);
+        setPhone(settings.phone);
+        setContactEmail(settings.contactEmail);
+        setRates(settings.rates);
+      })
+      .catch((error) => {
+        console.error("Unable to load public company settings.", error);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const fetchUserRecords = useCallback(async (userId) => {
     const [enquiryPayload, bookingPayload, shipmentPayload] = await Promise.all([
@@ -689,6 +716,7 @@ export function UserProvider({ children }) {
   const value = {
     brand,
     phone,
+    contactEmail,
     rates,
     user,
     enquiries,

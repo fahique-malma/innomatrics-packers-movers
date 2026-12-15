@@ -11,29 +11,27 @@ import {
   PHONE,
   SHIPMENT_STAGES,
   formatINR,
-  formatNow,
   isQuoteSavedMatch,
 } from "@shared/data/mockData";
 import {
-  loadStoredCollection,
-  loadStoredObject,
-  parseStoredCollection,
-  parseStoredObject,
-  saveStoredValue,
-} from "@shared/services/storage";
-import {
   ApiRequestError,
+  approveAdminEnquiry,
+  createAdminInvoice,
+  createAdminTracking,
   getAdminContacts,
+  getAdminBookings,
   getAdminEnquiries,
+  getAdminShipments,
+  getPublicContent,
   loginAdmin,
   logoutAdminSession,
   refreshAdminSession,
+  saveAdminQuotation as saveAdminQuotationRequest,
+  updateAdminContact,
+  updateAdminSettings,
+  updateAdminShipment,
 } from "@shared/services/api";
 import { summarizeEnquiryStats } from "./adminStats.js";
-
-const BOOKINGS_STORAGE_KEY = "swiftmove.bookings";
-const SHIPMENTS_STORAGE_KEY = "swiftmove.shipments";
-const SETTINGS_STORAGE_KEY = "swiftmove.settings";
 
 function normalizeAdminSettings(settings) {
   const savedRates =
@@ -63,17 +61,10 @@ function normalizeAdminSettings(settings) {
       settings.phone.trim() !== "+91 00000 00000"
         ? settings.phone
         : PHONE,
+    contactEmail:
+      typeof settings.contactEmail === "string" ? settings.contactEmail : "",
     rates,
   };
-}
-
-function loadAdminSettings() {
-  return normalizeAdminSettings(loadStoredObject(SETTINGS_STORAGE_KEY, {}));
-}
-
-function withoutSampleBookings(bookings) {
-  const sampleIds = new Set(["BK-5001"]);
-  return bookings.filter((booking) => !sampleIds.has(booking.id));
 }
 
 function formatDate(value) {
@@ -87,6 +78,40 @@ function formatDate(value) {
   });
 }
 
+function mapBooking(booking) {
+  return {
+    id: booking.reference,
+    mongoId: booking._id,
+    enq: booking.enquiry?.reference || "",
+    cid: String(booking.user?._id || booking.user || ""),
+    cust: booking.customerName,
+    route: booking.route,
+    date: formatDate(booking.movingDate),
+    createdAt: booking.createdAt,
+    tid: booking.trackingId || "",
+    qid: booking.quotationId,
+    amt: booking.amount,
+    inv: booking.invoiceId || "",
+  };
+}
+
+function mapShipment(shipment) {
+  return {
+    cust: shipment.customerName,
+    route: shipment.route,
+    st: shipment.stage,
+    loc: shipment.location,
+    eta: shipment.eta ? new Date(shipment.eta).toISOString().slice(0, 10) : "",
+    rem: shipment.remark || "",
+    h: (shipment.history || []).map((entry) => [
+      entry.stage,
+      entry.location,
+      formatDate(entry.timestamp),
+      entry.remark || "",
+    ]),
+  };
+}
+
 function mapEnquiry(enquiry) {
   const quotation = enquiry.quotation;
   const quoteLines = (quotation?.lines || []).map((line) => ({
@@ -97,7 +122,7 @@ function mapEnquiry(enquiry) {
   return {
     id: enquiry.reference || enquiry._id,
     mongoId: enquiry._id,
-    cid: enquiry.user?._id || enquiry.user || "",
+    cid: String(enquiry.user?._id || enquiry.user || ""),
     name: enquiry.name,
     phone: enquiry.phone,
     email: enquiry.email || "",
@@ -125,6 +150,11 @@ function mapEnquiry(enquiry) {
         : Object.entries(enquiry.inventory || {})
     ),
     status: enquiry.status,
+    bookingId: enquiry.booking
+      ? typeof enquiry.booking === "object"
+        ? enquiry.booking.reference || String(enquiry.booking._id || "")
+        : String(enquiry.booking)
+      : "",
     requestType: "Quote request",
     source: "Quote",
     lines: quoteLines,
@@ -178,32 +208,14 @@ function mapContactMessage(message) {
   };
 }
 
-function loadStoredBookings() {
-  return withoutSampleBookings(loadStoredCollection(BOOKINGS_STORAGE_KEY, []));
-}
-
-function loadStoredShipments() {
-  const shipments = loadStoredObject(SHIPMENTS_STORAGE_KEY, {});
-  delete shipments["SM-DEMO-1001"];
-  return shipments;
-}
-
-function nextNumericId(items, prefix, initialValue) {
-  const highestId = items.reduce((highest, item) => {
-    const value = Number(String(item.id || "").slice(prefix.length));
-    return Number.isFinite(value) ? Math.max(highest, value) : highest;
-  }, initialValue - 1);
-  return Math.max(initialValue, highestId + 1);
-}
-
 export function AdminProvider({ children }) {
-  const [initialSettings] = useState(loadAdminSettings);
-  const [brand, setBrand] = useState(initialSettings.brand);
-  const [phone, setPhone] = useState(initialSettings.phone);
-  const [rates, setRates] = useState(initialSettings.rates);
+  const [brand, setBrand] = useState(BRAND);
+  const [phone, setPhone] = useState(PHONE);
+  const [contactEmail, setContactEmail] = useState("");
+  const [rates, setRates] = useState(HOUSE_RATES);
   const [enquiries, setEnquiries] = useState([]);
-  const [bookings, setBookings] = useState(loadStoredBookings);
-  const [shipments, setShipments] = useState(loadStoredShipments);
+  const [bookings, setBookings] = useState([]);
+  const [shipments, setShipments] = useState({});
   const [auth, setAuth] = useState(false);
   const [authChecking, setAuthChecking] = useState(true);
   const [role, setRole] = useState(null);
@@ -216,23 +228,6 @@ export function AdminProvider({ children }) {
   const [toast, setToast] = useState("");
   const [modal, setModal] = useState(null);
 
-  const nextCounters = useRef({
-    bk: nextNumericId(bookings, "BK-", 5001),
-    qt: nextNumericId(
-      enquiries
-        .filter((enquiry) => enquiry.quote?.id)
-        .map((enquiry) => ({ id: enquiry.quote.id })),
-      "Q-",
-      3103
-    ),
-    inv: nextNumericId(
-      bookings
-        .filter((booking) => booking.inv)
-        .map((booking) => ({ id: booking.inv })),
-      "INV-",
-      7001
-    ),
-  });
   const toastTimer = useRef(null);
   const enquiryFetchRef = useRef(null);
 
@@ -254,9 +249,16 @@ export function AdminProvider({ children }) {
 
       const request = (async () => {
         try {
-          const [enquiryPayload, contactPayload] = await Promise.all([
+          const [
+            enquiryPayload,
+            contactPayload,
+            bookingPayload,
+            shipmentPayload,
+          ] = await Promise.all([
             getAdminEnquiries(),
             getAdminContacts(),
+            getAdminBookings(),
+            getAdminShipments(),
           ]);
           const databaseEnquiries =
             enquiryPayload?.data?.enquiries || [];
@@ -265,6 +267,15 @@ export function AdminProvider({ children }) {
             ...databaseEnquiries.map(mapEnquiry),
             ...contactMessages.map(mapContactMessage),
           ]);
+          setBookings((bookingPayload?.data || []).map(mapBooking));
+          setShipments(
+            Object.fromEntries(
+              (shipmentPayload?.data || []).map((shipment) => [
+                shipment.trackingId,
+                mapShipment(shipment),
+              ])
+            )
+          );
           setDashboardStats(
             summarizeEnquiryStats(databaseEnquiries, contactMessages)
           );
@@ -338,6 +349,21 @@ export function AdminProvider({ children }) {
     if (!auth) return undefined;
 
     fetchEnquiries();
+    getPublicContent()
+      .then((payload) => {
+        const settings = payload?.data?.settings;
+        if (!settings) return;
+        const normalized = normalizeAdminSettings(settings);
+        setBrand(normalized.brand);
+        setPhone(normalized.phone);
+        setContactEmail(normalized.contactEmail);
+        setRates(normalized.rates);
+      })
+      .catch((error) => {
+        console.error("Unable to load company settings.", error);
+        showToast("Company settings could not be loaded.");
+      });
+
     const refreshIfVisible = () => {
       if (document.visibilityState === "visible") {
         fetchEnquiries({ background: true });
@@ -353,7 +379,7 @@ export function AdminProvider({ children }) {
       window.clearInterval(interval);
       document.removeEventListener("visibilitychange", handleVisibility);
     };
-  }, [auth, fetchEnquiries]);
+  }, [auth, fetchEnquiries, showToast]);
 
   useEffect(
     () => () => {
@@ -361,68 +387,6 @@ export function AdminProvider({ children }) {
     },
     []
   );
-
-  useEffect(() => {
-    saveStoredValue(BOOKINGS_STORAGE_KEY, bookings);
-  }, [bookings]);
-
-  useEffect(() => {
-    saveStoredValue(SHIPMENTS_STORAGE_KEY, shipments);
-  }, [shipments]);
-
-  useEffect(() => {
-    const handleStorage = (event) => {
-      if (event.storageArea !== window.localStorage) return;
-
-      try {
-        if (event.key === BOOKINGS_STORAGE_KEY) {
-          const nextBookings = event.newValue
-            ? withoutSampleBookings(
-                parseStoredCollection(event.newValue, BOOKINGS_STORAGE_KEY)
-              )
-            : [];
-          setBookings(nextBookings);
-          nextCounters.current.bk = nextNumericId(
-            nextBookings,
-            "BK-",
-            5001
-          );
-          nextCounters.current.inv = nextNumericId(
-            nextBookings
-              .filter((booking) => booking.inv)
-              .map((booking) => ({ id: booking.inv })),
-            "INV-",
-            7001
-          );
-        }
-
-        if (event.key === SHIPMENTS_STORAGE_KEY) {
-          const nextShipments = event.newValue
-            ? parseStoredObject(event.newValue, SHIPMENTS_STORAGE_KEY)
-            : {};
-          delete nextShipments["SM-DEMO-1001"];
-          setShipments(nextShipments);
-        }
-
-        if (event.key === SETTINGS_STORAGE_KEY) {
-          const nextSettings = normalizeAdminSettings(
-            event.newValue
-              ? parseStoredObject(event.newValue, SETTINGS_STORAGE_KEY)
-              : {}
-          );
-          setBrand(nextSettings.brand);
-          setPhone(nextSettings.phone);
-          setRates(nextSettings.rates);
-        }
-      } catch (error) {
-        console.error("Unable to sync admin data from another tab.", error);
-        showToast("Some changes from another tab could not be loaded.");
-      }
-    };
-
-    window.addEventListener("storage", handleStorage);
-    return () => window.removeEventListener("storage", handleStorage);
-  }, [showToast]);
 
   const openConfirm = ({ title, body, okLabel, onConfirm }) => {
     setModal({ title, body, okLabel, onConfirm });
@@ -451,11 +415,15 @@ export function AdminProvider({ children }) {
     showToast("You have logged out.");
   };
 
-  const saveAdminSettings = (settings) => {
+  const saveAdminSettings = async (settings) => {
     const nextBrand = String(settings.brand || "").trim();
     const nextPhone = String(settings.phone || "").trim();
+    const nextContactEmail = String(settings.contactEmail || "").trim();
     if (!nextBrand) return "Enter a company name.";
     if (!nextPhone) return "Enter a phone number.";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(nextContactEmail)) {
+      return "Enter a valid contact email.";
+    }
 
     const nextRates = {};
     for (const houseType of Object.keys(HOUSE_RATES)) {
@@ -471,21 +439,25 @@ export function AdminProvider({ children }) {
       nextRates[houseType] = rate;
     }
 
-    const nextSettings = {
-      brand: nextBrand,
-      phone: nextPhone,
-      rates: nextRates,
-    };
-
-    if (!saveStoredValue(SETTINGS_STORAGE_KEY, nextSettings)) {
-      return "Settings could not be saved in this browser.";
+    try {
+      const payload = await updateAdminSettings({
+        brand: nextBrand,
+        phone: nextPhone,
+        contactEmail: nextContactEmail,
+        rates: nextRates,
+      });
+      const nextSettings = normalizeAdminSettings(payload.data);
+      setBrand(nextSettings.brand);
+      setPhone(nextSettings.phone);
+      setContactEmail(nextSettings.contactEmail);
+      setRates(nextSettings.rates);
+      showToast("Company settings saved.");
+      return "";
+    } catch (error) {
+      return error instanceof Error
+        ? error.message
+        : "Company settings could not be saved.";
     }
-
-    setBrand(nextSettings.brand);
-    setPhone(nextSettings.phone);
-    setRates(nextSettings.rates);
-    showToast("Settings saved.");
-    return "";
   };
 
   const updateQuotationLine = (enquiryId, index, field, value) => {
@@ -539,7 +511,7 @@ export function AdminProvider({ children }) {
     return "";
   };
 
-  const saveQuotation = (enquiryId) => {
+  const saveQuotation = async (enquiryId) => {
     const enquiry = enquiries.find((item) => item.id === enquiryId);
     if (!enquiry) return "Enquiry not found.";
     if (enquiry.bookingId) {
@@ -564,40 +536,26 @@ export function AdminProvider({ children }) {
       d: String(line.d).trim(),
       a: Number(line.a),
     }));
-    const quoteId = enquiry.quote
-      ? enquiry.quote.id
-      : `Q-${nextCounters.current.qt++}`;
-    const quoteSavedAt = formatNow();
-
-    setEnquiries((previous) =>
-      previous.map((item) =>
-        item.id === enquiryId
-          ? {
-              ...item,
-              status: item.status === "New" ? "Quoted" : item.status,
-              quote: {
-                id: quoteId,
-                lines: cleanLines,
-                total,
-                saved: quoteSavedAt,
-                approved: false,
-              },
-              history: [
-                ...(item.history || []),
-                {
-                  stage: 1,
-                  title: "Quotation prepared",
-                  timestamp: quoteSavedAt,
-                  description: `Quotation ${quoteId} saved.`,
-                },
-              ],
-            }
-          : item
-      )
-    );
-
-    showToast(`Quotation ${quoteId} saved. Status: Quoted.`);
-    return "";
+    try {
+      const payload = await saveAdminQuotationRequest(
+        enquiry.mongoId,
+        cleanLines
+      );
+      const updatedEnquiry = mapEnquiry(payload.data);
+      setEnquiries((previous) =>
+        previous.map((item) =>
+          item.id === enquiryId ? updatedEnquiry : item
+        )
+      );
+      showToast(
+        `Quotation ${updatedEnquiry.quote?.id || ""} saved. Status: Quoted.`
+      );
+      return "";
+    } catch (error) {
+      return error instanceof Error
+        ? error.message
+        : "Quotation could not be saved.";
+    }
   };
 
   const convertToBooking = (enquiryId, onDone) => {
@@ -619,47 +577,21 @@ export function AdminProvider({ children }) {
         enquiry.quote.total
       )}) for ${enquiry.name} and creates one booking. The quotation will be locked.`,
       okLabel: "Approve and create booking",
-      onConfirm: () => {
-        const bookingId = `BK-${nextCounters.current.bk++}`;
-        const bookingCreatedAt = formatNow();
-        setEnquiries((previous) =>
-          previous.map((item) =>
-            item.id === enquiryId
-              ? {
-                  ...item,
-                  bookingId,
-                  status: "Booked",
-                  quote: { ...item.quote, approved: true },
-                  history: [
-                    ...(item.history || []),
-                    {
-                      stage: 2,
-                      title: "Booking confirmed",
-                      timestamp: bookingCreatedAt,
-                      description: `Booking ${bookingId} is confirmed.`,
-                    },
-                  ],
-                }
-              : item
-          )
-        );
-        setBookings((previous) => [
-          ...previous,
-          {
-            id: bookingId,
-            enq: enquiry.id,
-            cid: enquiry.cid,
-            cust: enquiry.name,
-            route: enquiry.route,
-            date: enquiry.date,
-            createdAt: bookingCreatedAt,
-            tid: "",
-            qid: enquiry.quote.id,
-            amt: enquiry.quote.total,
-          },
-        ]);
-        showToast(`Booking ${bookingId} created. Generate a tracking ID next.`);
-        onDone?.();
+      onConfirm: async () => {
+        try {
+          const payload = await approveAdminEnquiry(enquiry.mongoId);
+          await fetchEnquiries({ background: true });
+          showToast(
+            `Booking ${payload.data.reference} created. Generate a tracking ID next.`
+          );
+          onDone?.();
+        } catch (error) {
+          showToast(
+            error instanceof Error
+              ? error.message
+              : "Booking could not be created."
+          );
+        }
       },
     });
     return "";
@@ -676,58 +608,19 @@ export function AdminProvider({ children }) {
       title: "Generate a tracking ID?",
       body: `This creates a tracking ID for booking ${booking.id} (${booking.cust}).`,
       okLabel: "Generate ID",
-      onConfirm: () => {
-        const chars = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
-        let trackingId;
-        do {
-          trackingId = "SM-";
-          for (let i = 0; i < 6; i += 1) {
-            trackingId += chars[Math.floor(Math.random() * chars.length)];
-          }
-        } while (
-          shipments[trackingId] ||
-          bookings.some((item) => item.tid === trackingId)
-        );
-
-        const origin = booking.route.split(" → ")[0] || "Origin";
-        const trackingCreatedAt = formatNow();
-        setBookings((previous) =>
-          previous.map((item) =>
-            item.id === bookingId ? { ...item, tid: trackingId } : item
-          )
-        );
-        setEnquiries((previous) =>
-          previous.map((enquiry) =>
-            enquiry.id === booking.enq
-              ? {
-                  ...enquiry,
-                  history: [
-                    ...(enquiry.history || []),
-                    {
-                      stage: 2,
-                      title: "Tracking ID created",
-                      timestamp: trackingCreatedAt,
-                      description: `Tracking ID ${trackingId} created.`,
-                    },
-                  ],
-                }
-              : enquiry
-          )
-        );
-        setShipments((previous) => ({
-          ...previous,
-          [trackingId]: {
-            cust: booking.cust,
-            route: booking.route,
-            st: 0,
-            loc: origin,
-            eta: "",
-            rem: "",
-            h: [[0, origin, trackingCreatedAt, "Booking confirmed"]],
-          },
-        }));
-        setAdminShipId(trackingId);
-        showToast(`Tracking ID ${trackingId} created.`);
+      onConfirm: async () => {
+        try {
+          const payload = await createAdminTracking(booking.mongoId);
+          await fetchEnquiries({ background: true });
+          setAdminShipId(payload.data.trackingId);
+          showToast(`Tracking ID ${payload.data.trackingId} created.`);
+        } catch (error) {
+          showToast(
+            error instanceof Error
+              ? error.message
+              : "Tracking ID could not be created."
+          );
+        }
       },
     });
   };
@@ -749,9 +642,6 @@ export function AdminProvider({ children }) {
     if (nextStage < shipment.st && !cleanRemark) {
       return "Add a remark explaining why the status is moving back.";
     }
-    if (eta && eta < shipment.h[0][2].slice(0, 10)) {
-      return "Expected delivery cannot be before the booking date.";
-    }
     if (
       nextStage === shipment.st &&
       cleanLocation === shipment.loc &&
@@ -761,54 +651,27 @@ export function AdminProvider({ children }) {
       return "Nothing has changed. Change the status, location, date or remark first.";
     }
 
-    const applyUpdate = () => {
-      const timestamp = formatNow();
-      setShipments((previous) => ({
-        ...previous,
-        [shipmentId]: {
-          ...previous[shipmentId],
-          st: nextStage,
-          loc: cleanLocation,
+    const applyUpdate = async () => {
+      try {
+        await updateAdminShipment(shipmentId, {
+          stage: nextStage,
+          location: cleanLocation,
           eta,
-          rem:
-            cleanRemark && cleanRemark !== "—"
-              ? cleanRemark
-              : previous[shipmentId].rem,
-          h: [
-            ...previous[shipmentId].h,
-            [nextStage, cleanLocation, timestamp, cleanRemark || "—"],
-          ],
-        },
-      }));
-
-      const booking = bookings.find((item) => item.tid === shipmentId);
-      if (booking) {
-        setEnquiries((previous) =>
-          previous.map((enquiry) =>
-            enquiry.id === booking.enq
-              ? {
-                  ...enquiry,
-                  history: [
-                    ...(enquiry.history || []),
-                    {
-                      stage: 2 + nextStage,
-                      title: SHIPMENT_STAGES[nextStage],
-                      timestamp,
-                      description: `${cleanLocation}${
-                        cleanRemark ? ` · ${cleanRemark}` : ""
-                      }`,
-                    },
-                  ],
-                }
-              : enquiry
-          )
+          remark: cleanRemark,
+        });
+        await fetchEnquiries({ background: true });
+        showToast("Update saved. Customers can see it on Track shipment.");
+      } catch (error) {
+        showToast(
+          error instanceof Error
+            ? error.message
+            : "Shipment update could not be saved."
         );
       }
-      showToast("Update saved. Customers see it on Track shipment.");
     };
 
     if (nextStage >= shipment.st && nextStage < 6) {
-      applyUpdate();
+      void applyUpdate();
       return "";
     }
 
@@ -820,7 +683,7 @@ export function AdminProvider({ children }) {
           ? `This marks ${shipmentId} as Delivered. You can still correct it later with a remark.`
           : `This moves ${shipmentId} back from ${SHIPMENT_STAGES[shipment.st]} to ${SHIPMENT_STAGES[nextStage]}. The earlier history stays on record.`,
       okLabel: "Confirm update",
-      onConfirm: applyUpdate,
+      onConfirm: () => void applyUpdate(),
     });
     return "";
   };
@@ -838,23 +701,50 @@ export function AdminProvider({ children }) {
         booking.amt || 0
       )} before tax.`,
       okLabel: "Generate invoice",
-      onConfirm: () => {
-        const invoiceId = `INV-${nextCounters.current.inv++}`;
-        setBookings((previous) =>
-          previous.map((item) =>
-            item.id === bookingId && !item.inv
-              ? { ...item, inv: invoiceId }
-              : item
-          )
-        );
-        showToast(`Sample invoice ${invoiceId} created.`);
+      onConfirm: async () => {
+        try {
+          const payload = await createAdminInvoice(booking.mongoId);
+          setBookings((previous) =>
+            previous.map((item) =>
+              item.id === bookingId ? mapBooking(payload.data) : item
+            )
+          );
+          showToast(`Invoice reference ${payload.data.invoiceId} created.`);
+        } catch (error) {
+          showToast(
+            error instanceof Error
+              ? error.message
+              : "Invoice could not be created."
+          );
+        }
       },
     });
+  };
+
+  const updateContactStatus = async (contactId, status) => {
+    try {
+      const payload = await updateAdminContact(contactId, status);
+      const updatedMessage = mapContactMessage(payload.data);
+      setEnquiries((previous) =>
+        previous.map((item) =>
+          item.mongoId === contactId ? updatedMessage : item
+        )
+      );
+      await fetchEnquiries({ background: true });
+      showToast("Contact enquiry status updated.");
+    } catch (error) {
+      showToast(
+        error instanceof Error
+          ? error.message
+          : "Contact enquiry status could not be updated."
+      );
+    }
   };
 
   const value = {
     brand,
     phone,
+    contactEmail,
     rates,
     enquiries,
     enquiryLoading,
@@ -886,6 +776,7 @@ export function AdminProvider({ children }) {
     generateTrackingId,
     updateShipmentStatus,
     generateInvoice,
+    updateContactStatus,
     adminUser,
   };
 

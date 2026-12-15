@@ -122,6 +122,7 @@ shipments, invoices, and logout revocation, then removes the temporary database.
 - `GET /api/content/services`
 - `GET /api/content/services/:slug`
 - `GET /api/content/faqs`
+- `GET /api/content/enquiries/:reference`
 - `GET /api/content/track/:trackingId`
 - `POST /api/content/enquiries`
 - `POST /api/content/contact`
@@ -141,6 +142,7 @@ shipments, invoices, and logout revocation, then removes the temporary database.
 - `PUT /api/admin/enquiries/:id/quotation`
 - `POST /api/admin/enquiries/:id/approve`
 - `GET /api/admin/bookings`
+- `GET /api/admin/shipments`
 - `POST /api/admin/bookings/:id/tracking`
 - `POST /api/admin/bookings/:id/invoice`
 - `PATCH /api/admin/shipments/:trackingId`

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import UiIcon from "@shared/components/UiIcon";
 import { useAdminApp } from "../context/useAdminApp";
@@ -14,6 +14,7 @@ import "../styles/admin.css";
 function EnquiriesTable({
   rows,
   onOpen,
+  onStatusChange,
   loading = false,
   error = "",
   onRetry,
@@ -63,7 +64,23 @@ function EnquiriesTable({
               <td data-label="Request">{x.requestType || "—"}</td>
               <td data-label="Submitted">{x.submittedAt || "—"}</td>
               <td data-label="Status">
-                <span className={`tag st-${x.status}`}>{x.status}</span>
+                {x.source === "Contact" ? (
+                  <select
+                    aria-label={`Status for ${x.id}`}
+                    value={x.status}
+                    onChange={(event) =>
+                      onStatusChange(x.mongoId, event.target.value)
+                    }
+                  >
+                    {["New", "Reviewed", "Closed"].map((status) => (
+                      <option key={status} value={status}>
+                        {status}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <span className={`tag st-${x.status}`}>{x.status}</span>
+                )}
               </td>
               <td data-label="">
                 <button
@@ -279,6 +296,7 @@ const Admn = ({ section = "dashboard" }) => {
     adminUser,
     brand,
     phone,
+    contactEmail,
     rates,
     saveAdminSettings,
     enquiries,
@@ -302,6 +320,7 @@ const Admn = ({ section = "dashboard" }) => {
     generateTrackingId,
     updateShipmentStatus,
     generateInvoice,
+    updateContactStatus,
   } = useAdminApp();
 
   const [statusFilter, setStatusFilter] = useState("All");
@@ -313,9 +332,19 @@ const Admn = ({ section = "dashboard" }) => {
   const [settingsDraft, setSettingsDraft] = useState(() => ({
     brand,
     phone,
+    contactEmail,
     rates: { ...rates },
   }));
   const [settingsError, setSettingsError] = useState("");
+
+  useEffect(() => {
+    setSettingsDraft({
+      brand,
+      phone,
+      contactEmail,
+      rates: { ...rates },
+    });
+  }, [brand, contactEmail, phone, rates]);
 
   const activeShipmentId = shipments[adminShipId]
     ? adminShipId
@@ -341,9 +370,11 @@ const Admn = ({ section = "dashboard" }) => {
       const existing = customers.get(customerId);
       if (existing) {
         existing.enquiryCount += 1;
+        if (!existing.cid && enquiry.cid) existing.cid = enquiry.cid;
       } else {
         customers.set(customerId, {
           id: customerId,
+          cid: enquiry.cid,
           name: enquiry.name,
           phone: enquiry.phone,
           email: enquiry.email,
@@ -464,6 +495,7 @@ const Admn = ({ section = "dashboard" }) => {
             <EnquiriesTable
               rows={filteredEnquiries}
               onOpen={handleOpenEnquiry}
+              onStatusChange={updateContactStatus}
               loading={enquiryLoading}
               error={enquiryError}
               onRetry={() => refreshEnquiries()}
@@ -503,7 +535,7 @@ const Admn = ({ section = "dashboard" }) => {
                         </td>
                         <td data-label="Bookings">
                           {
-                            bookingsByCustomer.get(customer.id) || 0
+                            bookingsByCustomer.get(customer.cid) || 0
                           }
                         </td>
                       </tr>
@@ -771,8 +803,7 @@ const Admn = ({ section = "dashboard" }) => {
                   type="button"
                   className="b"
                   onClick={() => {
-                    const err = saveQuotation(selectedEnquiry.id);
-                    setQuoteErr(err);
+                    saveQuotation(selectedEnquiry.id).then(setQuoteErr);
                   }}
                 >
                   Save quotation
@@ -1155,6 +1186,19 @@ const Admn = ({ section = "dashboard" }) => {
                 />
               </div>
             </div>
+            <label htmlFor="cfg-email">Contact email</label>
+            <input
+              id="cfg-email"
+              type="email"
+              value={settingsDraft.contactEmail}
+              onChange={(e) => {
+                setSettingsError("");
+                setSettingsDraft((prev) => ({
+                  ...prev,
+                  contactEmail: e.target.value,
+                }));
+              }}
+            />
 
             <h3 style={{ marginTop: "16px" }}>
               Staff planning rates by house type (₹)
@@ -1193,7 +1237,9 @@ const Admn = ({ section = "dashboard" }) => {
             <button
               type="button"
               className="b o"
-              onClick={() => setSettingsError(saveAdminSettings(settingsDraft))}
+              onClick={async () =>
+                setSettingsError(await saveAdminSettings(settingsDraft))
+              }
             >
               Save settings
             </button>
@@ -1298,6 +1344,7 @@ const Admn = ({ section = "dashboard" }) => {
                 <EnquiriesTable
                   rows={enquiries.slice(0, 4)}
                   onOpen={handleOpenEnquiry}
+                  onStatusChange={updateContactStatus}
                   loading={enquiryLoading}
                   error={enquiryError}
                   onRetry={() => refreshEnquiries()}
@@ -1361,9 +1408,8 @@ const Admn = ({ section = "dashboard" }) => {
                 </div>
               </div>
               <div className="admin-note">
-                Enquiries are loaded from the production database and refreshed
-                automatically. Bookings and shipments remain available in this
-                browser.
+                Enquiries, bookings, and shipments are stored in the application
+                database and refreshed automatically.
               </div>
             </div>
 

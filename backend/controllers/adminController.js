@@ -255,6 +255,7 @@ export const listEnquiries = asyncHandler(async (request, response) => {
   const [enquiries, total] = await Promise.all([
     Enquiry.find(query)
       .populate("user", "name email phone")
+      .populate("booking", "reference")
       .sort({ createdAt: -1 })
       .skip((page - 1) * limit)
       .limit(limit)
@@ -280,7 +281,7 @@ export const getEnquiry = asyncHandler(async (request, response) => {
   const enquiry = await Enquiry.findById(request.params.id).populate(
     "user",
     "name email phone"
-  );
+  ).populate("booking", "reference");
   if (!enquiry) {
     throw new ApiError(404, "Enquiry not found.");
   }
@@ -368,10 +369,18 @@ export const approveBooking = asyncHandler(async (request, response) => {
 
 export const listBookings = asyncHandler(async (_request, response) => {
   const bookings = await Booking.find()
-    .populate("enquiry")
+    .populate("enquiry", "reference")
     .populate("user", "name email phone")
-    .sort({ createdAt: -1 });
+    .sort({ createdAt: -1 })
+    .lean();
   response.json({ success: true, data: bookings });
+});
+
+export const listShipments = asyncHandler(async (_request, response) => {
+  const shipments = await Shipment.find()
+    .sort({ createdAt: -1 })
+    .lean();
+  response.json({ success: true, data: shipments });
 });
 
 export const createTracking = asyncHandler(async (request, response) => {
@@ -420,6 +429,20 @@ export const updateShipment = asyncHandler(async (request, response) => {
   }
 
   const nextStage = request.body.stage;
+  if (request.body.eta) {
+    const booking = await Booking.findById(shipment.booking).select(
+      "movingDate"
+    );
+    if (
+      booking &&
+      new Date(request.body.eta) < new Date(booking.movingDate)
+    ) {
+      throw new ApiError(
+        400,
+        "Expected delivery cannot be before the moving date."
+      );
+    }
+  }
   if (nextStage < shipment.stage && !request.body.remark) {
     throw new ApiError(400, "A remark is required when moving a stage backward.");
   }

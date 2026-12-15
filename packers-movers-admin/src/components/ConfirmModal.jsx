@@ -40,10 +40,7 @@ const ConfirmModal = () => {
       >
         <h3>{modal.title}</h3>
         <p>{modal.body}</p>
-        <p className="mu">
-          Changes in this demo workspace stay in this browser. Enquiries are
-          loaded from the production database.
-        </p>
+        <p className="mu">Changes are saved to the application database.</p>
         <button
           type="button"
           className="b o"

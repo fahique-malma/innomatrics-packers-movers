@@ -8,6 +8,7 @@ import {
   listServices,
   submitContact,
   submitEnquiry,
+  trackEnquiry,
   trackShipment,
 } from "../controllers/contentController.js";
 import { optionalAuthenticate } from "../middleware/authMiddleware.js";
@@ -26,6 +27,12 @@ router.get(
   getService
 );
 router.get("/faqs", listFaqs);
+router.get(
+  "/enquiries/:reference",
+  param("reference").matches(/^ENQ-[A-Za-z0-9_-]{16,80}$/),
+  validateRequest,
+  trackEnquiry
+);
 router.get(
   "/track/:trackingId",
   param("trackingId").matches(/^SM-[A-Z0-9]{6}$/),

@@ -139,7 +139,7 @@ function AppRoutes() {
         ref={pageMotionRef}
         key={pathname}
       >
-        <Suspense fallback={null}>
+        <Suspense fallback={<p className="mu" role="status">Loading page...</p>}>
           <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/about" element={<About />} />

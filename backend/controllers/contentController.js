@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import Booking from "../models/Booking.js";
 import ContactMessage from "../models/ContactMessage.js";
 import Enquiry from "../models/Enquiry.js";
@@ -62,11 +63,7 @@ export const listFaqs = asyncHandler(async (_request, response) => {
 export const submitEnquiry = asyncHandler(async (request, response) => {
   const body = request.body;
   const idempotencyKey = request.get("idempotency-key");
-  const reference = idempotencyKey
-    ? `ENQ-${idempotencyKey}`
-    : `ENQ-${Date.now()}-${Math.floor(Math.random() * 1000)
-        .toString()
-        .padStart(3, "0")}`;
+  const reference = `ENQ-${idempotencyKey || randomUUID()}`;
 
   const existing = await Enquiry.findOne({ reference });
   if (existing) {
@@ -130,6 +127,38 @@ export const submitEnquiry = asyncHandler(async (request, response) => {
   });
 });
 
+export const trackEnquiry = asyncHandler(async (request, response) => {
+  const enquiry = await Enquiry.findOne({
+    reference: request.params.reference,
+  })
+    .select(
+      "reference status createdAt history quotation.id quotation.savedAt quotation.acceptedAt quotation.approvedAt booking"
+    )
+    .lean();
+  if (!enquiry) {
+    throw new ApiError(404, "Enquiry not found.");
+  }
+
+  response.json({
+    success: true,
+    data: {
+      reference: enquiry.reference,
+      status: enquiry.status,
+      createdAt: enquiry.createdAt,
+      history: enquiry.history,
+      quotation: enquiry.quotation
+        ? {
+            id: enquiry.quotation.id,
+            savedAt: enquiry.quotation.savedAt,
+            acceptedAt: enquiry.quotation.acceptedAt,
+            approvedAt: enquiry.quotation.approvedAt,
+          }
+        : null,
+      booked: Boolean(enquiry.booking),
+    },
+  });
+});
+
 export const trackShipment = asyncHandler(async (request, response) => {
   const shipment = await Shipment.findOne({
     trackingId: request.params.trackingId.toUpperCase(),
@@ -142,7 +171,6 @@ export const trackShipment = asyncHandler(async (request, response) => {
     success: true,
     data: {
       trackingId: shipment.trackingId,
-      customerName: shipment.customerName,
       route: shipment.route,
       stage: shipment.stage,
       location: shipment.location,

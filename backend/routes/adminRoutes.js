@@ -11,6 +11,7 @@ import {
   listAdmins,
   listBookings,
   listEnquiries,
+  listShipments,
   listUsers,
   saveQuotation,
   updateAdminStatus,
@@ -121,6 +122,7 @@ router.post(
 );
 
 router.get("/bookings", listBookings);
+router.get("/shipments", listShipments);
 router.post(
   "/bookings/:id/tracking",
   param("id").isMongoId(),

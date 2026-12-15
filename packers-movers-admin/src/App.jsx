@@ -121,7 +121,7 @@ const AdminRoutes = () => {
         ref={pageMotionRef}
         key={pathname}
       >
-        <Suspense fallback={null}>
+        <Suspense fallback={<p className="mu" role="status">Loading page...</p>}>
           <Routes>
           <Route path="/login" element={<AdminLogin />} />
           <Route

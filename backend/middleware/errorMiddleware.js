@@ -12,13 +12,9 @@ export function validateRequest(request, _response, next) {
     new ApiError(
       422,
       "Request validation failed.",
-      errors.array().map(({ path, msg, value }) => ({
+      errors.array().map(({ path, msg }) => ({
         field: path,
         message: msg,
-        value:
-          typeof value === "string" && value.length > 120
-            ? `${value.slice(0, 120)}...`
-            : value,
       }))
     )
   );
@@ -43,7 +39,7 @@ export function errorHandler(error, _request, response, _next) {
   } else if (error.code === 11000) {
     statusCode = 409;
     message = "A record with that unique value already exists.";
-    details = error.keyValue;
+    details = undefined;
   } else if (error.name === "CastError") {
     statusCode = 400;
     message = "Invalid identifier.";
@@ -57,6 +53,10 @@ export function errorHandler(error, _request, response, _next) {
 
   if (statusCode === 500 && process.env.NODE_ENV !== "test") {
     console.error(error);
+  }
+  if (statusCode === 500) {
+    message = "Unexpected server error.";
+    details = undefined;
   }
 
   response.status(statusCode).json({
