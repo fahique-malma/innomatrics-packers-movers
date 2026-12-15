@@ -14,7 +14,17 @@ services:
         sync: false
       - key: JWT_SECRET
         sync: false
+      - key: REFRESH_TOKEN_SECRET
+        sync: false
+      - key: JWT_EXPIRES_IN
+        value: 15m
+      - key: REFRESH_TOKEN_EXPIRES_IN
+        value: 7d
       - key: CLIENT_URL
-        sync: false
+        value: https://packers-movers-website-lovat.vercel.app
       - key: ADMIN_URL
-        sync: false
+        value: https://packers-movers-admin.vercel.app
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: COOKIE_SAME_SITE
+        value: none

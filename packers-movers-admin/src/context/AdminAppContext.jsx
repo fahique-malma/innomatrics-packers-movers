@@ -6,15 +6,9 @@ import React, {
 } from "react";
 import { AdminAppContext } from "./useAdminApp";
 import {
-  ADMIN_ACCOUNT,
   BRAND,
-  DEMO_OTP,
   HOUSE_RATES,
   PHONE,
-  SAMPLE_BOOKINGS,
-  SAMPLE_CUSTOMERS,
-  SAMPLE_ENQUIRIES,
-  SAMPLE_SHIPMENTS,
   SHIPMENT_STAGES,
   formatINR,
   formatNow,
@@ -27,9 +21,16 @@ import {
   parseStoredObject,
   saveStoredValue,
 } from "@shared/services/storage";
+import {
+  ApiRequestError,
+  getAdminContacts,
+  getAdminDashboard,
+  getAdminEnquiries,
+  loginAdmin,
+  logoutAdminSession,
+  refreshAdminSession,
+} from "@shared/services/api";
 
-const CUSTOMERS_STORAGE_KEY = "swiftmove.customers";
-const ENQUIRIES_STORAGE_KEY = "swiftmove.enquiries";
 const BOOKINGS_STORAGE_KEY = "swiftmove.bookings";
 const SHIPMENTS_STORAGE_KEY = "swiftmove.shipments";
 const SETTINGS_STORAGE_KEY = "swiftmove.settings";
@@ -70,37 +71,121 @@ function loadAdminSettings() {
   return normalizeAdminSettings(loadStoredObject(SETTINGS_STORAGE_KEY, {}));
 }
 
-function withoutSampleEnquiries(enquiries) {
-  const sampleIds = new Set(SAMPLE_ENQUIRIES.map((enquiry) => enquiry.id));
-  return enquiries.filter((enquiry) => !sampleIds.has(enquiry.id));
-}
-
-function loadStoredEnquiries() {
-  return [
-    ...SAMPLE_ENQUIRIES,
-    ...withoutSampleEnquiries(
-      loadStoredCollection(ENQUIRIES_STORAGE_KEY, [])
-    ),
-  ];
-}
-
 function withoutSampleBookings(bookings) {
-  const sampleIds = new Set(SAMPLE_BOOKINGS.map((booking) => booking.id));
+  const sampleIds = new Set(["BK-5001"]);
   return bookings.filter((booking) => !sampleIds.has(booking.id));
 }
 
+function formatDate(value) {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function mapEnquiry(enquiry) {
+  const quotation = enquiry.quotation;
+  const quoteLines = (quotation?.lines || []).map((line) => ({
+    d: line.description,
+    a: line.amount,
+  }));
+
+  return {
+    id: enquiry.reference || enquiry._id,
+    mongoId: enquiry._id,
+    cid: enquiry.user?._id || enquiry.user || "",
+    name: enquiry.name,
+    phone: enquiry.phone,
+    email: enquiry.email || "",
+    from: enquiry.pickup?.city || "",
+    fpin: enquiry.pickup?.pin || "",
+    to: enquiry.destination?.city || "",
+    tpin: enquiry.destination?.pin || "",
+    route: enquiry.route,
+    date: formatDate(enquiry.movingDate),
+    submittedAt: formatDate(enquiry.createdAt),
+    createdAt: enquiry.createdAt,
+    type: enquiry.houseType,
+    pack: enquiry.packing,
+    floor: String(enquiry.floor),
+    lift: enquiry.lift ? "Yes" : "No",
+    ex: {
+      ins: Boolean(enquiry.extras?.insurance),
+      unp: Boolean(enquiry.extras?.unpacking),
+    },
+    notes: enquiry.notes || "",
+    files: enquiry.files || [],
+    inv: Object.fromEntries(
+      enquiry.inventory instanceof Map
+        ? Array.from(enquiry.inventory.entries())
+        : Object.entries(enquiry.inventory || {})
+    ),
+    status: enquiry.status,
+    requestType: "Quote request",
+    source: "Quote",
+    lines: quoteLines,
+    quote: quotation
+      ? {
+          id: quotation.id,
+          lines: quoteLines,
+          total: quotation.total,
+          saved: formatDate(quotation.savedAt),
+          approved: Boolean(quotation.approvedAt),
+          accepted: Boolean(quotation.acceptedAt),
+        }
+      : null,
+    history: enquiry.history || [],
+  };
+}
+
+function mapContactMessage(message) {
+  const contact = String(message.contact || "").trim();
+  const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(contact);
+
+  return {
+    id: `CONTACT-${message._id}`,
+    mongoId: message._id,
+    cid: "",
+    name: message.name,
+    phone: isEmail ? "" : contact,
+    email: isEmail ? contact : "",
+    from: "",
+    fpin: "",
+    to: "",
+    tpin: "",
+    route: "Contact enquiry",
+    date: "—",
+    submittedAt: formatDate(message.createdAt),
+    createdAt: message.createdAt,
+    type: "Contact",
+    pack: "",
+    floor: "",
+    lift: "",
+    ex: {},
+    notes: message.message,
+    files: [],
+    inv: {},
+    status: message.status,
+    requestType: "Contact enquiry",
+    lines: [],
+    quote: null,
+    history: [],
+    source: "Contact",
+  };
+}
+
 function loadStoredBookings() {
-  return [
-    ...SAMPLE_BOOKINGS,
-    ...withoutSampleBookings(loadStoredCollection(BOOKINGS_STORAGE_KEY, [])),
-  ];
+  return withoutSampleBookings(loadStoredCollection(BOOKINGS_STORAGE_KEY, []));
 }
 
 function loadStoredShipments() {
-  return {
-    ...SAMPLE_SHIPMENTS,
-    ...loadStoredObject(SHIPMENTS_STORAGE_KEY, {}),
-  };
+  const shipments = loadStoredObject(SHIPMENTS_STORAGE_KEY, {});
+  delete shipments["SM-DEMO-1001"];
+  return shipments;
 }
 
 function nextNumericId(items, prefix, initialValue) {
@@ -116,23 +201,22 @@ export function AdminProvider({ children }) {
   const [brand, setBrand] = useState(initialSettings.brand);
   const [phone, setPhone] = useState(initialSettings.phone);
   const [rates, setRates] = useState(initialSettings.rates);
-  const [customers, setCustomers] = useState(() =>
-    loadStoredCollection(CUSTOMERS_STORAGE_KEY, SAMPLE_CUSTOMERS)
-  );
-  const [enquiries, setEnquiries] = useState(loadStoredEnquiries);
+  const [enquiries, setEnquiries] = useState([]);
   const [bookings, setBookings] = useState(loadStoredBookings);
   const [shipments, setShipments] = useState(loadStoredShipments);
   const [auth, setAuth] = useState(false);
+  const [authChecking, setAuthChecking] = useState(true);
   const [role, setRole] = useState(null);
-  const [selectedEnquiryId, setSelectedEnquiryId] =
-    useState("ENQ-2101");
+  const [adminUser, setAdminUser] = useState(null);
+  const [enquiryLoading, setEnquiryLoading] = useState(true);
+  const [enquiryError, setEnquiryError] = useState("");
+  const [dashboardStats, setDashboardStats] = useState(null);
+  const [selectedEnquiryId, setSelectedEnquiryId] = useState("");
   const [adminShipId, setAdminShipId] = useState("");
   const [toast, setToast] = useState("");
   const [modal, setModal] = useState(null);
 
   const nextCounters = useRef({
-    cust: nextNumericId(customers, "C", 5),
-    enq: nextNumericId(enquiries, "ENQ-", 2105),
     bk: nextNumericId(bookings, "BK-", 5001),
     qt: nextNumericId(
       enquiries
@@ -157,20 +241,109 @@ export function AdminProvider({ children }) {
     toastTimer.current = setTimeout(() => setToast(""), 2800);
   }, []);
 
+  const fetchEnquiries = useCallback(
+    async ({ background = false } = {}) => {
+      if (!background) {
+        setEnquiryLoading(true);
+      }
+      try {
+        const [enquiryPayload, contactPayload, dashboardPayload] =
+          await Promise.all([
+            getAdminEnquiries(),
+            getAdminContacts(),
+            getAdminDashboard(),
+          ]);
+        const databaseEnquiries =
+          enquiryPayload?.data?.enquiries || [];
+        const contactMessages = contactPayload?.data || [];
+        setEnquiries([
+          ...databaseEnquiries.map(mapEnquiry),
+          ...contactMessages.map(mapContactMessage),
+        ]);
+        setDashboardStats(dashboardPayload?.data?.enquiries || null);
+        setEnquiryError("");
+      } catch (error) {
+        setEnquiryError(
+          error instanceof Error
+            ? error.message
+            : "Enquiries could not be loaded."
+        );
+        setDashboardStats(null);
+        if (
+          error instanceof ApiRequestError &&
+          error.status === 401
+        ) {
+          setAuth(false);
+          setRole(null);
+          setAdminUser(null);
+        }
+      } finally {
+        if (!background) {
+          setEnquiryLoading(false);
+        }
+      }
+    },
+    []
+  );
+
+  useEffect(() => {
+    let active = true;
+
+    refreshAdminSession()
+      .then((session) => {
+        if (!active) return;
+        if (session?.user?.role !== "admin") {
+          setAuth(false);
+          setRole(null);
+          setAdminUser(null);
+          return;
+        }
+        setAuth(true);
+        setRole("admin");
+        setAdminUser(session.user);
+      })
+      .catch(() => {
+        if (!active) return;
+        setAuth(false);
+        setRole(null);
+        setAdminUser(null);
+      })
+      .finally(() => {
+        if (active) setAuthChecking(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!auth) return undefined;
+
+    fetchEnquiries();
+    const interval = window.setInterval(
+      () => fetchEnquiries({ background: true }),
+      20000
+    );
+    const handleVisibility = () => {
+      if (!document.hidden) {
+        fetchEnquiries({ background: true });
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, [auth, fetchEnquiries]);
+
   useEffect(
     () => () => {
       if (toastTimer.current) clearTimeout(toastTimer.current);
     },
     []
   );
-
-  useEffect(() => {
-    saveStoredValue(CUSTOMERS_STORAGE_KEY, customers);
-  }, [customers]);
-
-  useEffect(() => {
-    saveStoredValue(ENQUIRIES_STORAGE_KEY, enquiries);
-  }, [enquiries]);
 
   useEffect(() => {
     saveStoredValue(BOOKINGS_STORAGE_KEY, bookings);
@@ -185,35 +358,13 @@ export function AdminProvider({ children }) {
       if (event.storageArea !== window.localStorage) return;
 
       try {
-        if (event.key === CUSTOMERS_STORAGE_KEY) {
-          const nextCustomers = event.newValue
-            ? parseStoredCollection(event.newValue, CUSTOMERS_STORAGE_KEY)
-            : SAMPLE_CUSTOMERS;
-          setCustomers(nextCustomers);
-          nextCounters.current.cust = nextNumericId(nextCustomers, "C", 5);
-        }
-
-        if (event.key === ENQUIRIES_STORAGE_KEY) {
-          const nextEnquiries = event.newValue
-            ? withoutSampleEnquiries(
-                parseStoredCollection(event.newValue, ENQUIRIES_STORAGE_KEY)
-              )
-            : [];
-          setEnquiries([...SAMPLE_ENQUIRIES, ...nextEnquiries]);
-          nextCounters.current.enq = nextNumericId(
-            nextEnquiries,
-            "ENQ-",
-            2105
-          );
-        }
-
         if (event.key === BOOKINGS_STORAGE_KEY) {
           const nextBookings = event.newValue
             ? withoutSampleBookings(
                 parseStoredCollection(event.newValue, BOOKINGS_STORAGE_KEY)
               )
             : [];
-          setBookings([...SAMPLE_BOOKINGS, ...nextBookings]);
+          setBookings(nextBookings);
           nextCounters.current.bk = nextNumericId(
             nextBookings,
             "BK-",
@@ -229,12 +380,11 @@ export function AdminProvider({ children }) {
         }
 
         if (event.key === SHIPMENTS_STORAGE_KEY) {
-          setShipments({
-            ...SAMPLE_SHIPMENTS,
-            ...(event.newValue
-              ? parseStoredObject(event.newValue, SHIPMENTS_STORAGE_KEY)
-              : {}),
-          });
+          const nextShipments = event.newValue
+            ? parseStoredObject(event.newValue, SHIPMENTS_STORAGE_KEY)
+            : {};
+          delete nextShipments["SM-DEMO-1001"];
+          setShipments(nextShipments);
         }
 
         if (event.key === SETTINGS_STORAGE_KEY) {
@@ -263,15 +413,24 @@ export function AdminProvider({ children }) {
 
   const closeConfirm = () => setModal(null);
 
-  const completeAdminLogin = () => {
+  const completeAdminLogin = async ({ identifier, password }) => {
+    const session = await loginAdmin({ identifier, password });
+    if (session?.user?.role !== "admin") {
+      throw new Error("This account does not have administrator access.");
+    }
     setRole("admin");
     setAuth(true);
+    setAdminUser(session.user);
+    setAuthChecking(false);
     showToast("Logged in as Admin.");
+    return session.user;
   };
 
-  const logoutAdmin = () => {
+  const logoutAdmin = async () => {
+    await logoutAdminSession();
     setAuth(false);
     setRole(null);
+    setAdminUser(null);
     showToast("You have logged out.");
   };
 
@@ -680,11 +839,15 @@ export function AdminProvider({ children }) {
     brand,
     phone,
     rates,
-    customers,
     enquiries,
+    enquiryLoading,
+    enquiryError,
+    dashboardStats,
+    refreshEnquiries: fetchEnquiries,
     bookings,
     shipments,
     auth,
+    authChecking,
     role,
     selectedEnquiryId,
     setSelectedEnquiryId,
@@ -706,8 +869,7 @@ export function AdminProvider({ children }) {
     generateTrackingId,
     updateShipmentStatus,
     generateInvoice,
-    demoOtp: DEMO_OTP,
-    adminAccount: ADMIN_ACCOUNT,
+    adminUser,
   };
 
   return (

@@ -8,6 +8,7 @@ import {
   getShipment,
   listBookings,
   listEnquiries,
+  listShipments,
   updateProfile,
 } from "../controllers/userController.js";
 import { authenticate } from "../middleware/authMiddleware.js";
@@ -45,6 +46,7 @@ router.patch(
   acceptQuotation
 );
 router.get("/bookings", listBookings);
+router.get("/shipments", listShipments);
 router.get(
   "/shipments/:trackingId",
   param("trackingId").matches(/^SM-[A-Z0-9]{6}$/),

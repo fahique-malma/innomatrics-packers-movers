@@ -7,24 +7,27 @@ import React, {
 import { UserAppContext } from "./useUserApp";
 import {
   BRAND,
-  DEMO_OTP,
   HOUSE_RATES,
   PHONE,
-  SAMPLE_BOOKINGS,
-  SAMPLE_CUSTOMERS,
-  SAMPLE_ENQUIRIES,
-  SAMPLE_SHIPMENTS,
-  formatNow,
-  normalizePhone10,
   validateQuoteStep,
 } from "@shared/data/mockData";
 import {
-  loadStoredCollection,
   loadStoredObject,
-  parseStoredCollection,
   parseStoredObject,
-  saveStoredValue,
 } from "@shared/services/storage";
+import {
+  acceptUserQuotation,
+  createIdempotencyKey,
+  getUserBookings,
+  getUserEnquiries,
+  getUserShipments,
+  getApiErrorMessage,
+  loginUser,
+  logoutUserSession,
+  refreshUserSession,
+  registerUser,
+  submitEnquiryRequest,
+} from "@shared/services/api";
 
 const INITIAL_QUOTE = {
   step: 1,
@@ -47,12 +50,9 @@ const INITIAL_QUOTE = {
   sent: "",
   err: "",
   fe: {},
+  submitting: false,
 };
 
-const CUSTOMERS_STORAGE_KEY = "swiftmove.customers";
-const ENQUIRIES_STORAGE_KEY = "swiftmove.enquiries";
-const BOOKINGS_STORAGE_KEY = "swiftmove.bookings";
-const SHIPMENTS_STORAGE_KEY = "swiftmove.shipments";
 const SETTINGS_STORAGE_KEY = "swiftmove.settings";
 
 function normalizeSettings(settings) {
@@ -91,45 +91,103 @@ function loadSettings() {
   return normalizeSettings(loadStoredObject(SETTINGS_STORAGE_KEY, {}));
 }
 
-function withoutSampleEnquiries(enquiries) {
-  const sampleIds = new Set(SAMPLE_ENQUIRIES.map((enquiry) => enquiry.id));
-  return enquiries.filter((enquiry) => !sampleIds.has(enquiry.id));
+
+function formatRecordDate(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
 }
 
-function loadStoredEnquiries() {
-  return [
-    ...SAMPLE_ENQUIRIES,
-    ...withoutSampleEnquiries(
-      loadStoredCollection(ENQUIRIES_STORAGE_KEY, [])
-    ),
-  ];
-}
-
-function withoutSampleBookings(bookings) {
-  const sampleIds = new Set(SAMPLE_BOOKINGS.map((booking) => booking.id));
-  return bookings.filter((booking) => !sampleIds.has(booking.id));
-}
-
-function loadStoredBookings() {
-  return [
-    ...SAMPLE_BOOKINGS,
-    ...withoutSampleBookings(loadStoredCollection(BOOKINGS_STORAGE_KEY, [])),
-  ];
-}
-
-function loadStoredShipments() {
+function mapUserEnquiry(enquiry, userId) {
+  const quotation = enquiry.quotation;
+  const quoteLines = (quotation?.lines || []).map((line) => ({
+    d: line.description,
+    a: line.amount,
+  }));
   return {
-    ...SAMPLE_SHIPMENTS,
-    ...loadStoredObject(SHIPMENTS_STORAGE_KEY, {}),
+    id: enquiry.reference || enquiry._id,
+    mongoId: enquiry._id,
+    cid: userId,
+    name: enquiry.name,
+    phone: enquiry.phone,
+    email: enquiry.email || "",
+    from: enquiry.pickup?.city || "",
+    fpin: enquiry.pickup?.pin || "",
+    to: enquiry.destination?.city || "",
+    tpin: enquiry.destination?.pin || "",
+    route: enquiry.route,
+    date: formatRecordDate(enquiry.movingDate),
+    createdAt: enquiry.createdAt,
+    type: enquiry.houseType,
+    pack: enquiry.packing,
+    floor: String(enquiry.floor),
+    lift: enquiry.lift ? "Yes" : "No",
+    ex: {
+      ins: Boolean(enquiry.extras?.insurance),
+      unp: Boolean(enquiry.extras?.unpacking),
+    },
+    notes: enquiry.notes || "",
+    files: enquiry.files || [],
+    inv: Object.fromEntries(
+      enquiry.inventory instanceof Map
+        ? Array.from(enquiry.inventory.entries())
+        : Object.entries(enquiry.inventory || {})
+    ),
+    status: enquiry.status,
+    quote: quotation
+      ? {
+          id: quotation.id,
+          lines: quoteLines,
+          total: quotation.total,
+          saved: formatRecordDate(quotation.savedAt),
+          approved: Boolean(quotation.approvedAt),
+          accepted: quotation.acceptedAt
+            ? formatRecordDate(quotation.acceptedAt)
+            : "",
+        }
+      : null,
+    history: enquiry.history || [],
   };
 }
 
-function nextNumericId(items, prefix, initialValue) {
-  const highestId = items.reduce((highest, item) => {
-    const value = Number(String(item.id || "").slice(prefix.length));
-    return Number.isFinite(value) ? Math.max(highest, value) : highest;
-  }, initialValue - 1);
-  return Math.max(initialValue, highestId + 1);
+function mapUserBooking(booking, userId) {
+  return {
+    id: booking.reference,
+    mongoId: booking._id,
+    enq: booking.enquiry?.reference || "",
+    cid: userId,
+    cust: booking.customerName,
+    route: booking.route,
+    date: formatRecordDate(booking.movingDate),
+    createdAt: booking.createdAt,
+    tid: booking.trackingId || "",
+    qid: booking.quotationId,
+    amt: booking.amount,
+    inv: booking.invoiceId || "",
+  };
+}
+
+function mapUserShipment(shipment) {
+  return {
+    trackingId: shipment.trackingId,
+    cust: shipment.customerName,
+    route: shipment.route,
+    st: shipment.stage,
+    loc: shipment.location,
+    eta: formatRecordDate(shipment.eta),
+    rem: shipment.remark || "",
+    h: (shipment.history || []).map((entry) => [
+      entry.stage,
+      entry.location,
+      formatRecordDate(entry.timestamp),
+      entry.remark || "",
+    ]),
+  };
 }
 
 export function UserProvider({ children }) {
@@ -137,26 +195,22 @@ export function UserProvider({ children }) {
   const [brand, setBrand] = useState(initialSettings.brand);
   const [phone, setPhone] = useState(initialSettings.phone);
   const [rates, setRates] = useState(initialSettings.rates);
-  const [customers, setCustomers] = useState(() =>
-    loadStoredCollection(CUSTOMERS_STORAGE_KEY, SAMPLE_CUSTOMERS)
-  );
-  const [enquiries, setEnquiries] = useState(loadStoredEnquiries);
-  const [bookings, setBookings] = useState(loadStoredBookings);
-  const [shipments, setShipments] = useState(loadStoredShipments);
+  const [user, setUser] = useState(null);
+  const [enquiries, setEnquiries] = useState([]);
+  const [bookings, setBookings] = useState([]);
+  const [shipments, setShipments] = useState({});
   const [auth, setAuth] = useState(false);
-  const [role, setRole] = useState(null);
-  const [currentCustomerId, setCurrentCustomerId] = useState("C4");
+  const [authChecking, setAuthChecking] = useState(true);
   const [activeTrackId, setActiveTrackId] = useState("");
   const [quote, setQuote] = useState(INITIAL_QUOTE);
   const [toast, setToast] = useState("");
   const [modal, setModal] = useState(null);
   const [authModal, setAuthModal] = useState(null);
 
-  const nextCounters = useRef({
-    cust: nextNumericId(customers, "C", 5),
-    enq: nextNumericId(enquiries, "ENQ-", 2105),
-  });
+  const currentCustomerId = user?.id || "";
   const toastTimer = useRef(null);
+  const submittingRef = useRef(false);
+  const submissionKeyRef = useRef("");
 
   const showToast = useCallback((message) => {
     setToast(message);
@@ -172,66 +226,10 @@ export function UserProvider({ children }) {
   );
 
   useEffect(() => {
-    saveStoredValue(CUSTOMERS_STORAGE_KEY, customers);
-  }, [customers]);
-
-  useEffect(() => {
-    saveStoredValue(ENQUIRIES_STORAGE_KEY, enquiries);
-  }, [enquiries]);
-
-  useEffect(() => {
-    saveStoredValue(BOOKINGS_STORAGE_KEY, bookings);
-  }, [bookings]);
-
-  useEffect(() => {
-    saveStoredValue(SHIPMENTS_STORAGE_KEY, shipments);
-  }, [shipments]);
-
-  useEffect(() => {
     const handleStorage = (event) => {
       if (event.storageArea !== window.localStorage) return;
 
       try {
-        if (event.key === CUSTOMERS_STORAGE_KEY) {
-          const nextCustomers = event.newValue
-            ? parseStoredCollection(event.newValue, CUSTOMERS_STORAGE_KEY)
-            : SAMPLE_CUSTOMERS;
-          setCustomers(nextCustomers);
-          nextCounters.current.cust = nextNumericId(nextCustomers, "C", 5);
-        }
-
-        if (event.key === ENQUIRIES_STORAGE_KEY) {
-          const nextEnquiries = event.newValue
-            ? withoutSampleEnquiries(
-                parseStoredCollection(event.newValue, ENQUIRIES_STORAGE_KEY)
-              )
-            : [];
-          setEnquiries([...SAMPLE_ENQUIRIES, ...nextEnquiries]);
-          nextCounters.current.enq = nextNumericId(
-            nextEnquiries,
-            "ENQ-",
-            2105
-          );
-        }
-
-        if (event.key === BOOKINGS_STORAGE_KEY) {
-          const nextBookings = event.newValue
-            ? withoutSampleBookings(
-                parseStoredCollection(event.newValue, BOOKINGS_STORAGE_KEY)
-              )
-            : [];
-          setBookings([...SAMPLE_BOOKINGS, ...nextBookings]);
-        }
-
-        if (event.key === SHIPMENTS_STORAGE_KEY) {
-          setShipments({
-            ...SAMPLE_SHIPMENTS,
-            ...(event.newValue
-              ? parseStoredObject(event.newValue, SHIPMENTS_STORAGE_KEY)
-              : {}),
-          });
-        }
-
         if (event.key === SETTINGS_STORAGE_KEY) {
           const nextSettings = normalizeSettings(
             event.newValue
@@ -251,6 +249,60 @@ export function UserProvider({ children }) {
     window.addEventListener("storage", handleStorage);
     return () => window.removeEventListener("storage", handleStorage);
   }, [showToast]);
+
+  const fetchUserRecords = useCallback(async (userId) => {
+    const [enquiryPayload, bookingPayload, shipmentPayload] = await Promise.all([
+      getUserEnquiries(),
+      getUserBookings(),
+      getUserShipments(),
+    ]);
+    setEnquiries(
+      (enquiryPayload?.data || []).map((item) =>
+        mapUserEnquiry(item, userId)
+      )
+    );
+    setBookings(
+      (bookingPayload?.data || []).map((item) =>
+        mapUserBooking(item, userId)
+      )
+    );
+    setShipments(
+      Object.fromEntries(
+        (shipmentPayload?.data || []).map((item) => {
+          const shipment = mapUserShipment(item);
+          return [shipment.trackingId, shipment];
+        })
+      )
+    );
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    refreshUserSession()
+      .then(async (session) => {
+        if (!active || session?.user?.role !== "user") return;
+        setUser(session.user);
+        setAuth(true);
+        try {
+          await fetchUserRecords(session.user.id);
+        } catch (error) {
+          if (active) showToast(getApiErrorMessage(error));
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setUser(null);
+          setAuth(false);
+        }
+      })
+      .finally(() => {
+        if (active) setAuthChecking(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [fetchUserRecords, showToast]);
 
   const openConfirm = ({ title, body, okLabel, onConfirm }) => {
     setModal({ title, body, okLabel, onConfirm });
@@ -364,9 +416,9 @@ export function UserProvider({ children }) {
   };
 
   const resetQuote = () => {
-    const currentCustomer = auth
-      ? customers.find((customer) => customer.id === currentCustomerId)
-      : null;
+    submittingRef.current = false;
+    submissionKeyRef.current = "";
+    const currentCustomer = auth ? user : null;
     setQuote({
       ...INITIAL_QUOTE,
       name: currentCustomer ? currentCustomer.name : "",
@@ -383,9 +435,7 @@ export function UserProvider({ children }) {
     phone,
     email,
   }) => {
-    const currentCustomer = auth
-      ? customers.find((customer) => customer.id === currentCustomerId)
-      : null;
+    const currentCustomer = auth ? user : null;
 
     setQuote((previous) => {
       const base = previous.sent
@@ -412,7 +462,8 @@ export function UserProvider({ children }) {
     });
   };
 
-  const submitEnquiry = () => {
+  const submitEnquiry = async () => {
+    if (submittingRef.current) return false;
     for (let step = 1; step <= 4; step += 1) {
       const errors = validateQuoteStep(quote, step);
       if (Object.keys(errors).length) {
@@ -426,146 +477,140 @@ export function UserProvider({ children }) {
       }
     }
 
-    const activeCustomer = auth
-      ? customers.find((customer) => customer.id === currentCustomerId)
-      : null;
-    const effectivePhone = activeCustomer
-      ? activeCustomer.phone
-      : quote.phone.trim();
-    const effectiveEmail =
-      quote.email.trim() ||
-      (activeCustomer ? activeCustomer.email || "" : "");
-    const cleanPhone = normalizePhone10(effectivePhone);
-    let customer = customers.find(
-      (item) => normalizePhone10(item.phone) === cleanPhone
-    );
-    let customerId;
-
-    if (!customer) {
-      customerId = `C${nextCounters.current.cust++}`;
-      const newCustomer = {
-        id: customerId,
-        name: quote.name.trim(),
-        phone: cleanPhone,
-        email: effectiveEmail,
-      };
-      setCustomers((previous) => [...previous, newCustomer]);
-    } else {
-      customerId = customer.id;
-      if (!customer.email && effectiveEmail) {
-        setCustomers((previous) =>
-          previous.map((item) =>
-            item.id === customerId
-              ? { ...item, email: effectiveEmail }
-              : item
-          )
-        );
-      }
-    }
-
-    const enquiryId = `ENQ-${nextCounters.current.enq++}`;
-    const route = `${quote.from.trim()} → ${quote.to.trim()}`;
-    const createdAt = formatNow();
-    const baseTransport =
-      Math.round(((Number(rates[quote.type]) || 12000) * 0.7) / 100) *
-      100;
-
-    const newEnquiry = {
-      id: enquiryId,
-      cid: customerId,
-      name: quote.name.trim(),
-      phone: effectivePhone,
-      email: effectiveEmail,
-      from: quote.from.trim(),
-      fpin: quote.fpin,
-      to: quote.to.trim(),
-      tpin: quote.tpin,
-      route,
-      createdAt,
-      history: [
-        {
-          stage: 0,
-          title: "Enquiry received",
-          timestamp: createdAt,
-          description: "Your moving request was submitted.",
-        },
-      ],
-      type: quote.type,
-      date: quote.date,
-      pack: quote.pack,
-      floor: String(quote.floor),
-      lift: quote.lift,
-      ex: { ...quote.ex },
-      notes: quote.notes.trim(),
-      files: [...quote.files],
-      inv: Object.fromEntries(
-        Object.entries(quote.inv).filter(([, quantity]) => quantity > 0)
-      ),
-      status: "New",
-      lines: [
-        { d: `Transport (${route})`, a: baseTransport },
-        { d: "Packing material and labour", a: 4500 },
-        { d: "Loading and unloading", a: 2500 },
-        { d: "Transit insurance", a: 1500 },
-      ],
-    };
-
-    setEnquiries((previous) => [newEnquiry, ...previous]);
-    setCurrentCustomerId(customerId);
+    submittingRef.current = true;
+    submissionKeyRef.current ||= createIdempotencyKey();
     setQuote((previous) => ({
       ...previous,
-      sent: enquiryId,
+      submitting: true,
       err: "",
       fe: {},
     }));
-    return true;
+
+    try {
+      const payload = await submitEnquiryRequest(
+        {
+          name: quote.name.trim(),
+          phone: quote.phone.trim(),
+          email: quote.email.trim(),
+          from: quote.from.trim(),
+          fpin: quote.fpin,
+          to: quote.to.trim(),
+          tpin: quote.tpin,
+          date: quote.date,
+          type: quote.type,
+          pack: quote.pack,
+          floor: quote.floor,
+          lift: quote.lift,
+          inv: Object.fromEntries(
+            Object.entries(quote.inv).filter(([, quantity]) => quantity > 0)
+          ),
+          ex: { ...quote.ex },
+          notes: quote.notes.trim(),
+          files: [...quote.files],
+        },
+        submissionKeyRef.current
+      );
+      const reference =
+        payload?.data?.reference || payload?.data?.id || "";
+      const submittedAt = new Date().toISOString();
+      setEnquiries((previous) => [
+        {
+          id: reference,
+          mongoId: payload?.data?.id,
+          cid: currentCustomerId,
+          name: quote.name.trim(),
+          phone: quote.phone.trim(),
+          email: quote.email.trim(),
+          from: quote.from.trim(),
+          fpin: quote.fpin,
+          to: quote.to.trim(),
+          tpin: quote.tpin,
+          route: `${quote.from.trim()} → ${quote.to.trim()}`,
+          date: quote.date,
+          createdAt: submittedAt,
+          type: quote.type,
+          pack: quote.pack,
+          floor: String(quote.floor),
+          lift: quote.lift,
+          ex: { ...quote.ex },
+          notes: quote.notes.trim(),
+          files: [...quote.files],
+          inv: Object.fromEntries(
+            Object.entries(quote.inv).filter(([, quantity]) => quantity > 0)
+          ),
+          status: payload?.data?.status || "New",
+        },
+        ...previous,
+      ]);
+
+      setQuote((previous) => ({
+        ...previous,
+        sent: reference,
+        submitting: false,
+        err: "",
+        fe: {},
+      }));
+      return true;
+    } catch (error) {
+      setQuote((previous) => ({
+        ...previous,
+        submitting: false,
+        err: getApiErrorMessage(error),
+      }));
+      return false;
+    } finally {
+      submittingRef.current = false;
+    }
   };
 
-  const completeDemoLogin = ({ cid, pendingSignup }) => {
-    let targetId = cid;
-    let targetCustomer = customers.find(
-      (customer) => customer.id === cid
-    );
-
-    if (pendingSignup) {
-      targetId = `C${nextCounters.current.cust++}`;
-      targetCustomer = {
-        id: targetId,
-        name: pendingSignup.name,
-        phone: pendingSignup.phone,
-        email: pendingSignup.email,
-      };
-      setCustomers((previous) => [...previous, targetCustomer]);
+  const completeUserLogin = async (session) => {
+    if (session?.user?.role !== "user") {
+      throw new Error("This account does not have customer access.");
     }
-
-    setCurrentCustomerId(targetId);
-    setRole("user");
+    const signedInUser = session.user;
+    setUser(signedInUser);
     setAuth(true);
-
-    if (targetCustomer) {
-      setQuote((previous) => {
-        if (previous.sent) return previous;
-        const nextFieldErrors = { ...previous.fe };
-        delete nextFieldErrors.name;
-        delete nextFieldErrors.phone;
-        delete nextFieldErrors.email;
-        return {
-          ...previous,
-          name: targetCustomer.name,
-          phone: targetCustomer.phone,
-          email: targetCustomer.email || "",
-          fe: nextFieldErrors,
-          err: Object.keys(nextFieldErrors).length ? previous.err : "",
-        };
-      });
+    setAuthChecking(false);
+    setQuote((previous) => {
+      if (previous.sent) return previous;
+      const nextFieldErrors = { ...previous.fe };
+      delete nextFieldErrors.name;
+      delete nextFieldErrors.phone;
+      delete nextFieldErrors.email;
+      return {
+        ...previous,
+        name: signedInUser.name,
+        phone: signedInUser.phone,
+        email: signedInUser.email || "",
+        fe: nextFieldErrors,
+        err: Object.keys(nextFieldErrors).length ? previous.err : "",
+      };
+    });
+    try {
+      await fetchUserRecords(signedInUser.id);
+    } catch (error) {
+      showToast(getApiErrorMessage(error));
     }
-
     showToast("You are logged in.");
   };
 
-  const logoutCustomer = () => {
+  const loginCustomer = async (credentials) => {
+    const session = await loginUser(credentials);
+    await completeUserLogin(session);
+  };
+
+  const registerCustomer = async (details) => {
+    const session = await registerUser(details);
+    await completeUserLogin(session);
+  };
+
+  const logoutCustomer = async () => {
+    await logoutUserSession();
+    setUser(null);
+    setEnquiries([]);
+    setBookings([]);
+    setShipments({});
     setAuth(false);
-    setRole(null);
     showToast("You have logged out.");
   };
 
@@ -586,30 +631,21 @@ export function UserProvider({ children }) {
       title: "Accept this quotation?",
       body: `You are telling our team you want to book with quotation ${enquiry.quote.id}. Our team will then confirm your booking.`,
       okLabel: "Accept quotation",
-      onConfirm: () => {
-        const acceptedAt = formatNow();
-        setEnquiries((previous) =>
-          previous.map((item) =>
-            item.id === enquiryId && item.quote && !item.quote.accepted
-              ? {
-                  ...item,
-                  quote: { ...item.quote, accepted: acceptedAt },
-                  history: [
-                    ...(item.history || []),
-                    {
-                      stage: 1,
-                      title: "Quotation accepted",
-                      timestamp: acceptedAt,
-                      description: `Quotation ${item.quote.id} accepted by customer.`,
-                    },
-                  ],
-                }
-              : item
-          )
-        );
-        showToast(
-          "Quotation accepted. Waiting for our team to confirm the booking."
-        );
+      onConfirm: async () => {
+        try {
+          const payload = await acceptUserQuotation(enquiry.mongoId);
+          const updatedEnquiry = mapUserEnquiry(payload.data, user.id);
+          setEnquiries((previous) =>
+            previous.map((item) =>
+              item.id === enquiryId ? updatedEnquiry : item
+            )
+          );
+          showToast(
+            "Quotation accepted. Waiting for our team to confirm the booking."
+          );
+        } catch (error) {
+          showToast(getApiErrorMessage(error));
+        }
       },
     });
   };
@@ -618,12 +654,12 @@ export function UserProvider({ children }) {
     brand,
     phone,
     rates,
-    customers,
+    user,
     enquiries,
     bookings,
     shipments,
     auth,
-    role,
+    authChecking,
     currentCustomerId,
     activeTrackId,
     setActiveTrackId,
@@ -647,10 +683,10 @@ export function UserProvider({ children }) {
     resetQuote,
     applyQuickEstimate,
     submitEnquiry,
-    completeDemoLogin,
+    loginCustomer,
+    registerCustomer,
     logoutCustomer,
     acceptQuotation,
-    demoOtp: DEMO_OTP,
   };
 
   return (

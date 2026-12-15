@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { body, param } from "express-validator";
+import { body, header, param } from "express-validator";
 import {
   getPublicContent,
   getService,
@@ -36,6 +36,10 @@ router.get(
 router.post(
   "/enquiries",
   optionalAuthenticate,
+  header("idempotency-key")
+    .optional()
+    .isLength({ min: 16, max: 80 })
+    .matches(/^[A-Za-z0-9_-]+$/),
   body("name").trim().isLength({ min: 2, max: 80 }),
   body("phone").custom((value) => /^[6-9]\d{9}$/.test(normalizePhone(value))),
   body("email").optional({ values: "falsy" }).isEmail().normalizeEmail(),
@@ -58,6 +62,10 @@ router.post(
 
 router.post(
   "/contact",
+  header("idempotency-key")
+    .optional()
+    .isLength({ min: 16, max: 80 })
+    .matches(/^[A-Za-z0-9_-]+$/),
   body("name").trim().isLength({ min: 2, max: 80 }),
   body("contact").trim().isLength({ min: 5, max: 120 }),
   body("message").trim().isLength({ min: 5, max: 2000 }),

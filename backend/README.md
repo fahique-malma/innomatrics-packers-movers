@@ -21,9 +21,14 @@ Copy `.env.example` to `.env`, then set real values:
 PORT=5000
 MONGODB_URI=mongodb://127.0.0.1:27017/packers-movers
 JWT_SECRET=replace_with_a_long_random_secret
+REFRESH_TOKEN_SECRET=replace_with_a_different_long_random_secret
+JWT_EXPIRES_IN=15m
+REFRESH_TOKEN_EXPIRES_IN=7d
 NODE_ENV=development
 CLIENT_URL=http://localhost:5173
 ADMIN_URL=http://localhost:5174
+COOKIE_SECURE=false
+COOKIE_SAME_SITE=lax
 ADMIN_NAME=Admin
 ADMIN_EMAIL=admin@example.com
 ADMIN_PHONE=9999900000
@@ -59,6 +64,20 @@ npm start
 
 The API is available at `http://localhost:5000/api`.
 
+## Production environment
+
+Set `VITE_API_URL` in both Vercel projects to the same deployed backend API
+base URL, including `/api`. The frontend examples intentionally leave this
+value blank so a guessed backend host cannot silently become the production
+target.
+
+On the backend host, set `CLIENT_URL` and `ADMIN_URL` to the exact HTTPS origins
+of the two deployed frontends. For cross-site refresh cookies, use
+`COOKIE_SECURE=true` and `COOKIE_SAME_SITE=none`; set independent, strong
+`JWT_SECRET` and `REFRESH_TOKEN_SECRET` values. Point `MONGODB_URI` at the
+existing production database and include its database name in the URI path.
+Do not copy local or example credentials into production settings.
+
 ## Test
 
 ```powershell
@@ -77,7 +96,12 @@ shipments, invoices, and logout revocation, then removes the temporary database.
 - `POST /api/auth/login`
 - `POST /api/auth/admin/login`
 - `GET /api/auth/me`
+- `POST /api/auth/refresh`
 - `POST /api/auth/logout`
+- `POST /api/auth/admin/refresh`
+- `POST /api/auth/admin/logout`
+- `POST /api/auth/user/refresh`
+- `POST /api/auth/user/logout`
 
 ### Authenticated user
 
@@ -88,6 +112,7 @@ shipments, invoices, and logout revocation, then removes the temporary database.
 - `GET /api/user/enquiries/:id`
 - `PATCH /api/user/enquiries/:id/accept`
 - `GET /api/user/bookings`
+- `GET /api/user/shipments`
 - `GET /api/user/shipments/:trackingId`
 
 ### Public website content
@@ -150,8 +175,9 @@ parameters.
 ## Security
 
 - bcrypt password hashing
-- signed JWTs with issuer, subject, expiry, and unique JWT ID
-- logout revocation through a token blacklist
+- short-lived access JWTs and rotated refresh JWTs
+- refresh tokens stored as HttpOnly, Secure cookies in production
+- logout revocation through access-token and refresh-session revocation
 - separate user and administrator login
 - administrator role middleware
 - request validation and Mongoose validation
@@ -163,7 +189,9 @@ parameters.
 
 ## Deployment notes
 
-Set `NODE_ENV=production`, configure a production MongoDB URI, and use a
-cryptographically random `JWT_SECRET`. Configure CORS origins to the deployed
-frontend URLs. Run `npm run seed:admin` once with secure environment values,
-then remove or protect the seed credentials in deployment.
+Set `NODE_ENV=production`, configure a production MongoDB URI, and use
+cryptographically random `JWT_SECRET` and `REFRESH_TOKEN_SECRET` values.
+Configure CORS origins to the exact deployed frontend URLs. Set
+`COOKIE_SECURE=true` and `COOKIE_SAME_SITE=none` for cross-site Vercel-to-Render
+cookies. Run `npm run seed:admin` once with secure environment values, then
+remove or protect the seed credentials in deployment.

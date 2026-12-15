@@ -41,9 +41,8 @@ const ConfirmModal = () => {
         <h3>{modal.title}</h3>
         <p>{modal.body}</p>
         <p className="mu">
-          Prototype: changes stay in this browser and are not sent to anyone.
-          Enquiries and customer records are saved locally; other demo records
-          may reset when this tab is refreshed.
+          Changes in this demo workspace stay in this browser. Enquiries are
+          loaded from the production database.
         </p>
         <button
           type="button"

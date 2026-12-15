@@ -1,4 +1,5 @@
 import Booking from "../models/Booking.js";
+import ContactMessage from "../models/ContactMessage.js";
 import Enquiry from "../models/Enquiry.js";
 import Shipment from "../models/Shipment.js";
 import User from "../models/User.js";
@@ -28,18 +29,30 @@ export const dashboard = asyncHandler(async (_request, response) => {
   const [
     totalUsers,
     activeUsers,
-    totalEnquiries,
-    newEnquiries,
-    quotedEnquiries,
+    totalContacts,
+    newContacts,
+    contactedContacts,
+    completedContacts,
+    totalQuoteRequests,
+    newQuoteRequests,
+    pendingQuoteRequests,
+    contactedQuoteRequests,
+    completedQuoteRequests,
     totalBookings,
     activeShipments,
     revenue,
   ] = await Promise.all([
     User.countDocuments({ role: "user" }),
     User.countDocuments({ role: "user", status: "active" }),
+    ContactMessage.countDocuments(),
+    ContactMessage.countDocuments({ status: "New" }),
+    ContactMessage.countDocuments({ status: "Reviewed" }),
+    ContactMessage.countDocuments({ status: "Closed" }),
     Enquiry.countDocuments(),
     Enquiry.countDocuments({ status: "New" }),
+    Enquiry.countDocuments({ status: { $in: ["New", "Quoted"] } }),
     Enquiry.countDocuments({ status: "Quoted" }),
+    Enquiry.countDocuments({ status: "Booked" }),
     Booking.countDocuments(),
     Shipment.countDocuments({ stage: { $lt: 6 } }),
     Booking.aggregate([
@@ -56,9 +69,12 @@ export const dashboard = asyncHandler(async (_request, response) => {
         inactive: totalUsers - activeUsers,
       },
       enquiries: {
-        total: totalEnquiries,
-        new: newEnquiries,
-        quoted: quotedEnquiries,
+        total: totalContacts + totalQuoteRequests,
+        new: newContacts + newQuoteRequests,
+        pending: newContacts + pendingQuoteRequests,
+        contacted: contactedContacts + contactedQuoteRequests,
+        completed: completedContacts + completedQuoteRequests,
+        quoteRequests: totalQuoteRequests,
       },
       bookings: {
         total: totalBookings,

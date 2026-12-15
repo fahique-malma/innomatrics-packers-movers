@@ -3,7 +3,6 @@ import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import UiIcon from "@shared/components/UiIcon";
 import { useAdminApp } from "../context/useAdminApp";
 import {
-  ADMIN_ACCOUNT,
   ADMIN_TABS,
   SHIPMENT_STAGES,
   calculateEstimate,
@@ -15,8 +14,26 @@ import "../styles/admin.css";
 function EnquiriesTable({
   rows,
   onOpen,
+  loading = false,
+  error = "",
+  onRetry,
   emptyMessage = "No enquiries have been submitted yet. New customer enquiries will appear here.",
 }) {
+  if (loading) {
+    return <p className="mu">Loading enquiries...</p>;
+  }
+  if (error) {
+    return (
+      <div>
+        <p className="er">{error}</p>
+        {onRetry && (
+          <button type="button" className="b s" onClick={onRetry}>
+            Retry
+          </button>
+        )}
+      </div>
+    );
+  }
   if (!rows.length) {
     return <p className="mu">{emptyMessage}</p>;
   }
@@ -30,7 +47,8 @@ function EnquiriesTable({
             <th>Customer</th>
             <th>Route</th>
             <th>Type</th>
-            <th>Date</th>
+            <th>Request</th>
+            <th>Submitted</th>
             <th>Status</th>
             <th />
           </tr>
@@ -42,7 +60,8 @@ function EnquiriesTable({
               <td data-label="Customer">{x.name}</td>
               <td data-label="Route">{x.route}</td>
               <td data-label="Type">{x.type}</td>
-              <td data-label="Date">{x.date}</td>
+              <td data-label="Request">{x.requestType || "—"}</td>
+              <td data-label="Submitted">{x.submittedAt || "—"}</td>
               <td data-label="Status">
                 <span className={`tag st-${x.status}`}>{x.status}</span>
               </td>
@@ -54,13 +73,15 @@ function EnquiriesTable({
                 >
                   Details
                 </button>
-                <button
-                  type="button"
-                  className="b o s"
-                  onClick={() => onOpen(x.id, "/admin/quotations")}
-                >
-                  Quote
-                </button>
+                {x.source !== "Contact" && (
+                  <button
+                    type="button"
+                    className="b o s"
+                    onClick={() => onOpen(x.id, "/admin/quotations")}
+                  >
+                    Quote
+                  </button>
+                )}
               </td>
             </tr>
           ))}
@@ -86,6 +107,10 @@ function EnquiryDetailsCard({ enquiry }) {
         <span className={`tag st-${enquiry.status}`}>{enquiry.status}</span>
       </h3>
       <div className="bd">
+        <div>
+          <span>Request type</span>
+          <b>{enquiry.requestType || "—"}</b>
+        </div>
         <div>
           <span>Customer</span>
           <b>{enquiry.name}</b>
@@ -117,6 +142,10 @@ function EnquiryDetailsCard({ enquiry }) {
           <b>{enquiry.date}</b>
         </div>
         <div>
+          <span>Submitted</span>
+          <b>{enquiry.submittedAt || "—"}</b>
+        </div>
+        <div>
           <span>House type</span>
           <b>{enquiry.type}</b>
         </div>
@@ -138,6 +167,12 @@ function EnquiryDetailsCard({ enquiry }) {
           <span>Instructions</span>
           <b>{enquiry.notes || "—"}</b>
         </div>
+        {enquiry.source === "Contact" && (
+          <div>
+            <span>Message</span>
+            <b>{enquiry.notes || "—"}</b>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -241,14 +276,19 @@ const Admn = ({ section = "dashboard" }) => {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const {
+    adminUser,
     brand,
     phone,
     rates,
     saveAdminSettings,
-    customers,
     enquiries,
+    dashboardStats,
+    enquiryLoading,
+    enquiryError,
+    refreshEnquiries,
     bookings,
     shipments,
+    showToast,
     logoutAdmin,
     selectedEnquiryId,
     setSelectedEnquiryId,
@@ -265,6 +305,7 @@ const Admn = ({ section = "dashboard" }) => {
   } = useAdminApp();
 
   const [statusFilter, setStatusFilter] = useState("All");
+  const [requestTypeFilter, setRequestTypeFilter] = useState("All");
   const [searchTerm, setSearchTerm] = useState("");
   const [showPreview, setShowPreview] = useState(false);
   const [quoteErr, setQuoteErr] = useState("");
@@ -292,20 +333,30 @@ const Admn = ({ section = "dashboard" }) => {
     (enquiry) => enquiry.status === "New"
   ).length;
   const enquiryCustomers = enquiries.reduce((result, enquiry) => {
-    if (result.some((customer) => customer.id === enquiry.cid)) return result;
-    const customer = customers.find((item) => item.id === enquiry.cid);
+    const customerId =
+      enquiry.phone || enquiry.email || enquiry.mongoId || enquiry.id;
+    const existing = result.find((customer) => customer.id === customerId);
+    if (existing) {
+      existing.enquiryCount += 1;
+      return result;
+    }
     result.push({
-      id: enquiry.cid,
-      name: customer?.name || enquiry.name,
-      phone: customer?.phone || enquiry.phone,
-      email: customer?.email || enquiry.email,
+      id: customerId,
+      name: enquiry.name,
+      phone: enquiry.phone,
+      email: enquiry.email,
+      enquiryCount: 1,
     });
     return result;
   }, []);
 
-  const handleLogout = () => {
-    logoutAdmin();
-    navigate("/login");
+  const handleLogout = async () => {
+    try {
+      await logoutAdmin();
+      navigate("/login");
+    } catch (error) {
+      showToast(error.message || "Unable to log out. Please try again.");
+    }
   };
 
   const selectedEnquiry =
@@ -333,10 +384,16 @@ const Admn = ({ section = "dashboard" }) => {
 
   const filteredEnquiries = enquiries.filter((x) => {
     const matchesStatus = statusFilter === "All" || x.status === statusFilter;
+    const matchesRequestType =
+      requestTypeFilter === "All" ||
+      x.requestType === requestTypeFilter;
     const s = searchTerm.trim().toLowerCase();
     const matchesSearch =
-      !s || `${x.name}${x.id}${x.route}`.toLowerCase().includes(s);
-    return matchesStatus && matchesSearch;
+      !s ||
+      `${x.name}${x.phone}${x.email}${x.id}${x.route}${x.notes}`
+        .toLowerCase()
+        .includes(s);
+    return matchesStatus && matchesRequestType && matchesSearch;
   });
 
   const handleOpenEnquiry = (id, to) => {
@@ -353,7 +410,14 @@ const Admn = ({ section = "dashboard" }) => {
           <>
             <h1>Admin</h1>
             <div className="fl">
-              {["All", "New", "Quoted", "Booked"].map((status) => (
+              {[
+                "All",
+                "New",
+                "Reviewed",
+                "Closed",
+                "Quoted",
+                "Booked",
+              ].map((status) => (
                 <button
                   key={status}
                   type="button"
@@ -363,8 +427,22 @@ const Admn = ({ section = "dashboard" }) => {
                   {status}
                 </button>
               ))}
+              {["All", "Quote request", "Contact enquiry"].map(
+                (requestType) => (
+                  <button
+                    key={requestType}
+                    type="button"
+                    className={`b s ${
+                      requestTypeFilter === requestType ? "" : "l"
+                    }`}
+                    onClick={() => setRequestTypeFilter(requestType)}
+                  >
+                    {requestType}
+                  </button>
+                )
+              )}
               <input
-                placeholder="Search name, ID or route"
+                placeholder="Search name, phone, email, ID or message"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
               />
@@ -372,6 +450,9 @@ const Admn = ({ section = "dashboard" }) => {
             <EnquiriesTable
               rows={filteredEnquiries}
               onOpen={handleOpenEnquiry}
+              loading={enquiryLoading}
+              error={enquiryError}
+              onRetry={() => refreshEnquiries()}
               emptyMessage={
                 enquiries.length
                   ? "No enquiries match your search or selected status filter."
@@ -404,11 +485,7 @@ const Admn = ({ section = "dashboard" }) => {
                         <td data-label="Mobile">{customer.phone}</td>
                         <td data-label="Email">{customer.email || "—"}</td>
                         <td data-label="Enquiries">
-                          {
-                            enquiries.filter(
-                              (enquiry) => enquiry.cid === customer.id
-                            ).length
-                          }
+                          {customer.enquiryCount}
                         </td>
                         <td data-label="Bookings">
                           {
@@ -1112,17 +1189,12 @@ const Admn = ({ section = "dashboard" }) => {
         );
 
       default: {
-        const newCount = enquiries.filter((x) => x.status === "New").length;
-        const quotedCount = enquiries.filter(
-          (x) => x.status === "Quoted"
-        ).length;
-        const activeCount = Object.values(shipments).filter(
-          (s) => s.st < 6
-        ).length;
-        const totalRevenue = bookings.reduce(
-          (sum, booking) => sum + (Number(booking.amt) || 0),
-          0
-        );
+        const statValue = (key) =>
+          enquiryLoading
+            ? "..."
+            : enquiryError
+              ? "!"
+              : dashboardStats?.[key] ?? "—";
 
         return (
           <>
@@ -1131,7 +1203,7 @@ const Admn = ({ section = "dashboard" }) => {
             <div className="admin-welcome">
               <div>
                 <span className="admin-eyebrow">OVERVIEW</span>
-                <h2>Good day, {ADMIN_ACCOUNT.name}</h2>
+                <h2>Good day, {adminUser?.name || "Administrator"}</h2>
                 <p>Here’s what’s happening across your moving operations.</p>
               </div>
               <Link className="admin-primary-action" to="/admin/enquiries">
@@ -1143,31 +1215,45 @@ const Admn = ({ section = "dashboard" }) => {
               {[
                 {
                   icon: "inbox",
+                  label: "Total enquiries",
+                  value: statValue("total"),
+                  sub: "All contact enquiries",
+                  to: "/admin/enquiries",
+                },
+                {
+                  icon: "inbox",
                   label: "New enquiries",
-                  value: newCount,
-                  sub: "Need a quotation",
+                  value: statValue("new"),
+                  sub: "Not yet reviewed",
+                  to: "/admin/enquiries",
+                },
+                {
+                  icon: "clock",
+                  label: "Pending enquiries",
+                  value: statValue("pending"),
+                  sub: "Open customer requests",
+                  to: "/admin/enquiries",
+                },
+                {
+                  icon: "message",
+                  label: "Contacted enquiries",
+                  value: statValue("contacted"),
+                  sub: "Reviewed by admin",
+                  to: "/admin/enquiries",
+                },
+                {
+                  icon: "check",
+                  label: "Completed enquiries",
+                  value: statValue("completed"),
+                  sub: "Closed customer requests",
                   to: "/admin/enquiries",
                 },
                 {
                   icon: "file",
-                  label: "Quoted",
-                  value: quotedCount,
-                  sub: "Awaiting customer",
-                  to: "/admin/quotations",
-                },
-                {
-                  icon: "package",
-                  label: "Bookings",
-                  value: bookings.length,
-                  sub: `${formatINR(totalRevenue)} booked value`,
-                  to: "/admin/bookings",
-                },
-                {
-                  icon: "truck",
-                  label: "Active shipments",
-                  value: activeCount,
-                  sub: "Currently in progress",
-                  to: "/admin/shipments",
+                  label: "Total quote requests",
+                  value: statValue("quoteRequests"),
+                  sub: "MongoDB quote submissions",
+                  to: "/admin/enquiries",
                 },
               ].map(({ icon, label, value, sub, to }) => (
                 <Link className="admin-stat-card" key={label} to={to}>
@@ -1200,6 +1286,9 @@ const Admn = ({ section = "dashboard" }) => {
                 <EnquiriesTable
                   rows={enquiries.slice(0, 4)}
                   onOpen={handleOpenEnquiry}
+                  loading={enquiryLoading}
+                  error={enquiryError}
+                  onRetry={() => refreshEnquiries()}
                 />
               </div>
 
@@ -1260,9 +1349,9 @@ const Admn = ({ section = "dashboard" }) => {
                 </div>
               </div>
               <div className="admin-note">
-                Enquiries and customer records are saved in this browser and
-                shared across tabs on this site. Bookings and shipments are
-                saved here as well.
+                Enquiries are loaded from the production database and refreshed
+                automatically. Bookings and shipments remain available in this
+                browser.
               </div>
             </div>
 
@@ -1304,7 +1393,7 @@ const Admn = ({ section = "dashboard" }) => {
         <div className="admin-sidebar-footer">
           <span className="admin-avatar">A</span>
           <span className="admin-user-copy">
-            <strong>{ADMIN_ACCOUNT.name}</strong>
+            <strong>{adminUser?.name || "Administrator"}</strong>
             <small>Administrator</small>
           </span>
         </div>

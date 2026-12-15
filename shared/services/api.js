@@ -1,0 +1,270 @@
+const configuredApiUrl = import.meta.env.VITE_API_URL?.trim();
+
+if (!configuredApiUrl && import.meta.env.PROD) {
+  throw new Error(
+    "VITE_API_URL is required in the production frontend environment."
+  );
+}
+
+export const API_URL = (
+  configuredApiUrl || "http://localhost:5000/api"
+).replace(/\/+$/, "");
+
+let accessToken = null;
+let refreshPromise = null;
+
+export class ApiRequestError extends Error {
+  constructor(message, status, details) {
+    super(message);
+    this.name = "ApiRequestError";
+    this.status = status;
+    this.details = details;
+  }
+}
+
+function parseResponse(response, payload) {
+  if (response.ok) {
+    return payload;
+  }
+
+  const error = payload?.error || {};
+  throw new ApiRequestError(
+    error.message || "The request could not be completed.",
+    response.status,
+    error.details
+  );
+}
+
+async function rawRequest(path, options = {}) {
+  const headers = new Headers(options.headers || {});
+  const isJsonBody = options.body && typeof options.body === "object";
+  if (isJsonBody) {
+    headers.set("Content-Type", "application/json");
+  }
+
+  if (options.auth !== false && accessToken) {
+    headers.set("Authorization", `Bearer ${accessToken}`);
+  }
+
+  let response;
+  try {
+    response = await fetch(`${API_URL}${path}`, {
+      method: options.method || "GET",
+      headers,
+      credentials: "include",
+      body: isJsonBody ? JSON.stringify(options.body) : options.body,
+      signal: options.signal,
+    });
+  } catch (error) {
+    throw new ApiRequestError(
+      "Unable to reach the server. Check your connection and try again.",
+      0,
+      error
+    );
+  }
+
+  let payload = null;
+  try {
+    payload = await response.json();
+  } catch {
+    payload = null;
+  }
+
+  return parseResponse(response, payload);
+}
+
+async function refreshSession(path) {
+  if (refreshPromise) {
+    return refreshPromise;
+  }
+
+  refreshPromise = rawRequest(path, {
+    method: "POST",
+    auth: false,
+  })
+    .then((payload) => {
+      const token = payload?.data?.accessToken || payload?.data?.token;
+      if (!token) {
+        throw new ApiRequestError(
+          "The authentication response did not include an access token.",
+          401
+        );
+      }
+      accessToken = token;
+      return payload.data;
+    })
+    .finally(() => {
+      refreshPromise = null;
+    });
+
+  return refreshPromise;
+}
+
+export function refreshAdminSession() {
+  return refreshSession("/auth/admin/refresh");
+}
+
+export function refreshUserSession() {
+  return refreshSession("/auth/user/refresh");
+}
+
+async function request(path, options = {}) {
+  try {
+    return await rawRequest(path, options);
+  } catch (error) {
+    if (
+      error instanceof ApiRequestError &&
+      error.status === 401 &&
+      options.auth !== false &&
+      options.skipRefresh !== true
+    ) {
+      try {
+        const refreshPath =
+          path.startsWith("/admin") || path.startsWith("/auth/admin")
+            ? "/auth/admin/refresh"
+            : "/auth/user/refresh";
+        await refreshSession(refreshPath);
+      } catch {
+        accessToken = null;
+        throw error;
+      }
+      return rawRequest(path, options);
+    }
+    throw error;
+  }
+}
+
+export function setAccessToken(token) {
+  accessToken = token;
+}
+
+export function clearAccessToken() {
+  accessToken = null;
+}
+
+async function authenticate(path, body) {
+  const payload = await request(path, {
+    method: "POST",
+    auth: false,
+    body,
+  });
+  accessToken = payload?.data?.accessToken || payload?.data?.token || null;
+  return payload.data;
+}
+
+export function loginUser({ identifier, password }) {
+  return authenticate("/auth/login", { identifier, password });
+}
+
+export function registerUser({ name, email, phone, password }) {
+  return authenticate("/auth/register", {
+    name,
+    email,
+    phone,
+    password,
+  });
+}
+
+export function createIdempotencyKey() {
+  if (globalThis.crypto?.randomUUID) {
+    return globalThis.crypto.randomUUID();
+  }
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
+export async function loginAdmin({ identifier, password }) {
+  return authenticate("/auth/admin/login", { identifier, password });
+}
+
+export async function logoutAdminSession() {
+  await request("/auth/admin/logout", {
+    method: "POST",
+  });
+  accessToken = null;
+}
+
+export async function logoutUserSession() {
+  await request("/auth/user/logout", {
+    method: "POST",
+  });
+  accessToken = null;
+}
+
+export async function getUserEnquiries() {
+  return request("/user/enquiries");
+}
+
+export async function getUserBookings() {
+  return request("/user/bookings");
+}
+
+export async function getUserShipments() {
+  return request("/user/shipments");
+}
+
+export async function acceptUserQuotation(enquiryId) {
+  return request(`/user/enquiries/${enquiryId}/accept`, {
+    method: "PATCH",
+  });
+}
+
+export async function getAdminEnquiries() {
+  const firstPage = await request("/admin/enquiries?page=1&limit=100");
+  const pageCount = firstPage?.data?.pagination?.pages || 1;
+  if (pageCount <= 1) {
+    return firstPage;
+  }
+
+  const remainingPages = await Promise.all(
+    Array.from({ length: pageCount - 1 }, (_, index) =>
+      request(`/admin/enquiries?page=${index + 2}&limit=100`)
+    )
+  );
+  const enquiries = [
+    ...(firstPage?.data?.enquiries || []),
+    ...remainingPages.flatMap((page) => page?.data?.enquiries || []),
+  ];
+
+  return {
+    ...firstPage,
+    data: {
+      ...firstPage.data,
+      enquiries,
+      pagination: {
+        ...firstPage.data.pagination,
+        total: enquiries.length,
+      },
+    },
+  };
+}
+
+export async function getAdminDashboard() {
+  return request("/admin/dashboard");
+}
+
+export async function getAdminContacts() {
+  return request("/admin/content/contacts");
+}
+
+export async function submitEnquiryRequest(body, idempotencyKey) {
+  return request("/content/enquiries", {
+    method: "POST",
+    headers: { "Idempotency-Key": idempotencyKey },
+    body,
+  });
+}
+
+export async function submitContactRequest(body, idempotencyKey) {
+  return request("/content/contact", {
+    method: "POST",
+    auth: false,
+    headers: { "Idempotency-Key": idempotencyKey },
+    body,
+  });
+}
+
+export function getApiErrorMessage(error) {
+  return error instanceof Error
+    ? error.message
+    : "The request could not be completed.";
+}

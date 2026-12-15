@@ -10,6 +10,8 @@ import User from "../models/User.js";
 
 process.env.NODE_ENV = "test";
 process.env.JWT_SECRET = "test_secret_at_least_32_characters_long";
+process.env.REFRESH_TOKEN_SECRET =
+  "test_refresh_secret_at_least_32_characters";
 
 let app;
 let mongo;
@@ -114,6 +116,7 @@ test("registers, logs in, revokes logout, and rejects unauthorized access", asyn
 
 test("separates administrator login and protects admin routes", async () => {
   await createAdmin();
+  const adminAgent = request.agent(app);
   const userRegistration = await request(app)
     .post("/api/auth/register")
     .send({
@@ -131,24 +134,131 @@ test("separates administrator login and protects admin routes", async () => {
     });
   assert.equal(userAdminLogin.status, 401);
 
-  const adminLogin = await request(app)
+  const adminLogin = await adminAgent
     .post("/api/auth/admin/login")
     .send({
       identifier: "admin@example.com",
       password: "admin_password_123",
     });
   assert.equal(adminLogin.status, 200);
+  assert.ok(
+    adminLogin.headers["set-cookie"].some((cookie) =>
+      cookie.includes("HttpOnly")
+    )
+  );
+
+  const refreshed = await adminAgent.post("/api/auth/refresh");
+  assert.equal(refreshed.status, 200);
+  assert.ok(refreshed.body.data.accessToken);
 
   const forbidden = await request(app)
     .get("/api/admin/dashboard")
     .set("Authorization", `Bearer ${userRegistration.body.data.token}`);
   assert.equal(forbidden.status, 403);
 
-  const dashboard = await request(app)
+  const contact = await request(app).post("/api/content/contact").send({
+    name: "Contact Customer",
+    contact: "9876501111",
+    message: "Please contact me about a move.",
+  });
+  assert.equal(contact.status, 201);
+
+  const quote = await request(app)
+    .post("/api/content/enquiries")
+    .set("Idempotency-Key", "quote-request-test-1234")
+    .send({
+      name: "Quote Customer",
+      phone: "9876502222",
+      email: "quote@example.com",
+      from: "Bengaluru",
+      fpin: "560001",
+      to: "Mumbai",
+      tpin: "400001",
+      date: "2027-01-15",
+      type: "2 BHK",
+      pack: "Full packing",
+      floor: 1,
+      lift: "Yes",
+      inv: { boxes: 5 },
+    });
+  assert.equal(quote.status, 201);
+
+  const dashboard = await adminAgent
     .get("/api/admin/dashboard")
-    .set("Authorization", `Bearer ${adminLogin.body.data.token}`);
+    .set("Authorization", `Bearer ${refreshed.body.data.accessToken}`);
   assert.equal(dashboard.status, 200);
   assert.equal(dashboard.body.data.users.total, 1);
+  assert.equal(dashboard.body.data.enquiries.total, 2);
+  assert.equal(dashboard.body.data.enquiries.new, 2);
+  assert.equal(dashboard.body.data.enquiries.pending, 2);
+  assert.equal(dashboard.body.data.enquiries.contacted, 0);
+  assert.equal(dashboard.body.data.enquiries.completed, 0);
+  assert.equal(dashboard.body.data.enquiries.quoteRequests, 1);
+
+  const enquiries = await adminAgent
+    .get("/api/admin/enquiries")
+    .set("Authorization", `Bearer ${refreshed.body.data.accessToken}`);
+  assert.equal(enquiries.body.data.enquiries.length, 1);
+  assert.equal(enquiries.body.data.enquiries[0].name, "Quote Customer");
+
+  const contacted = await adminAgent
+    .patch(`/api/admin/content/contacts/${contact.body.data.id}`)
+    .set("Authorization", `Bearer ${refreshed.body.data.accessToken}`)
+    .send({ status: "Reviewed" });
+  assert.equal(contacted.status, 200);
+
+  const contactedDashboard = await adminAgent
+    .get("/api/admin/dashboard")
+    .set("Authorization", `Bearer ${refreshed.body.data.accessToken}`);
+  assert.equal(contactedDashboard.body.data.enquiries.contacted, 1);
+  assert.equal(contactedDashboard.body.data.enquiries.pending, 1);
+  assert.equal(contactedDashboard.body.data.enquiries.new, 1);
+
+  const logout = await adminAgent
+    .post("/api/auth/logout")
+    .set("Authorization", `Bearer ${refreshed.body.data.accessToken}`);
+  assert.equal(logout.status, 200);
+
+  const revokedRefresh = await adminAgent.post("/api/auth/refresh");
+  assert.equal(revokedRefresh.status, 401);
+});
+
+test("keeps administrator and customer refresh sessions separate", async () => {
+  await createAdmin();
+  const agent = request.agent(app);
+
+  const adminLogin = await agent.post("/api/auth/admin/login").send({
+    identifier: "admin@example.com",
+    password: "admin_password_123",
+  });
+  assert.equal(adminLogin.status, 200);
+  assert.ok(
+    adminLogin.headers["set-cookie"].some((cookie) =>
+      cookie.startsWith("admin_refresh_token=")
+    )
+  );
+
+  const userRegistration = await agent.post("/api/auth/register").send({
+    name: "Session User",
+    email: "session@example.com",
+    phone: "9876504321",
+    password: "password_123",
+  });
+  assert.equal(userRegistration.status, 201);
+  assert.ok(
+    userRegistration.headers["set-cookie"].some((cookie) =>
+      cookie.startsWith("user_refresh_token=")
+    )
+  );
+
+  const userRefresh = await agent.post("/api/auth/user/refresh");
+  assert.equal(userRefresh.status, 200);
+  assert.equal(userRefresh.body.data.user.role, "user");
+
+  const userLogout = await agent.post("/api/auth/user/logout");
+  assert.equal(userLogout.status, 200);
+  assert.equal((await agent.post("/api/auth/user/refresh")).status, 401);
+  assert.equal((await agent.post("/api/auth/admin/refresh")).status, 200);
 });
 
 test("manages users, settings, services, FAQs, and contact messages", async () => {
@@ -311,8 +421,10 @@ test("creates enquiries, quotations, bookings, shipments, and invoices", async (
     });
   const userToken = registration.body.data.token;
 
+  const idempotencyKey = "test-enquiry-idempotency-123";
   const enquiry = await request(app)
     .post("/api/content/enquiries")
+    .set("Idempotency-Key", idempotencyKey)
     .set("Authorization", `Bearer ${userToken}`)
     .send({
       name: "Moving User",
@@ -334,6 +446,36 @@ test("creates enquiries, quotations, bookings, shipments, and invoices", async (
     });
   assert.equal(enquiry.status, 201);
   const enquiryId = enquiry.body.data.id;
+
+  const dashboard = await request(app)
+    .get("/api/admin/dashboard")
+    .set("Authorization", `Bearer ${adminToken}`);
+  assert.equal(dashboard.status, 200);
+  assert.equal(dashboard.body.data.enquiries.quoteRequests, 1);
+
+  const duplicateEnquiry = await request(app)
+    .post("/api/content/enquiries")
+    .set("Idempotency-Key", idempotencyKey)
+    .send({
+      name: "Moving User",
+      phone: "9876512345",
+      email: "moving@example.com",
+      from: "Bengaluru",
+      fpin: "560001",
+      to: "Pune",
+      tpin: "411001",
+      date: "2027-01-15",
+      type: "2 BHK",
+      pack: "Full packing",
+      floor: 2,
+      lift: "Yes",
+      inv: { Sofa: 1 },
+      ex: { ins: true },
+      notes: "Handle with care",
+      files: [],
+    });
+  assert.equal(duplicateEnquiry.status, 201);
+  assert.equal(duplicateEnquiry.body.data.id, enquiryId);
 
   const userEnquiries = await request(app)
     .get("/api/user/enquiries")
@@ -358,11 +500,24 @@ test("creates enquiries, quotations, bookings, shipments, and invoices", async (
   assert.equal(approve.status, 201);
   const bookingId = approve.body.data._id;
 
+  const userBookings = await request(app)
+    .get("/api/user/bookings")
+    .set("Authorization", `Bearer ${userToken}`);
+  assert.equal(userBookings.status, 200);
+  assert.equal(userBookings.body.data.length, 1);
+
   const tracking = await request(app)
     .post(`/api/admin/bookings/${bookingId}/tracking`)
     .set("Authorization", `Bearer ${adminToken}`);
   assert.equal(tracking.status, 201);
   const trackingId = tracking.body.data.trackingId;
+
+  const userShipments = await request(app)
+    .get("/api/user/shipments")
+    .set("Authorization", `Bearer ${userToken}`);
+  assert.equal(userShipments.status, 200);
+  assert.equal(userShipments.body.data.length, 1);
+  assert.equal(userShipments.body.data[0].trackingId, trackingId);
 
   const shipmentUpdate = await request(app)
     .patch(`/api/admin/shipments/${trackingId}`)

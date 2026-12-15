@@ -1,26 +1,69 @@
 import { randomUUID } from "node:crypto";
 import jwt from "jsonwebtoken";
 
-export function issueToken(user) {
+function accessSecret() {
   const secret = process.env.JWT_SECRET;
   if (!secret) {
     throw new Error("JWT_SECRET is required.");
   }
+  return secret;
+}
 
+function refreshSecret() {
+  const secret =
+    process.env.REFRESH_TOKEN_SECRET ||
+    (process.env.NODE_ENV === "test" ? process.env.JWT_SECRET : "");
+  if (!secret) {
+    throw new Error("REFRESH_TOKEN_SECRET is required.");
+  }
+  return secret;
+}
+
+export function issueToken(user) {
   return jwt.sign(
-    { role: user.role },
-    secret,
+    { role: user.role, type: "access" },
+    accessSecret(),
     {
       subject: String(user._id),
       jwtid: randomUUID(),
-      expiresIn: "7d",
+      expiresIn: process.env.JWT_EXPIRES_IN || "15m",
       issuer: "innomatrics-packers-movers",
     }
   );
 }
 
+export function issueRefreshToken(user) {
+  const jti = randomUUID();
+  const expiresIn = process.env.REFRESH_TOKEN_EXPIRES_IN || "7d";
+  const token = jwt.sign(
+    { role: user.role, type: "refresh" },
+    refreshSecret(),
+    {
+      subject: String(user._id),
+      jwtid: jti,
+      expiresIn,
+      issuer: "innomatrics-packers-movers",
+    }
+  );
+  const payload = jwt.verify(token, refreshSecret(), {
+    issuer: "innomatrics-packers-movers",
+  });
+
+  return {
+    token,
+    jti,
+    expiresAt: new Date(payload.exp * 1000),
+  };
+}
+
 export function verifyToken(token) {
-  return jwt.verify(token, process.env.JWT_SECRET, {
+  return jwt.verify(token, accessSecret(), {
+    issuer: "innomatrics-packers-movers",
+  });
+}
+
+export function verifyRefreshToken(token) {
+  return jwt.verify(token, refreshSecret(), {
     issuer: "innomatrics-packers-movers",
   });
 }

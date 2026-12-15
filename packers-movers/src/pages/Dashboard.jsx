@@ -9,8 +9,7 @@ const SAMPLE_DOC_MSG = "No downloadable file is attached to this record.";
 const Dashboard = () => {
   const navigate = useNavigate();
   const {
-    customers,
-    currentCustomerId,
+    user,
     enquiries,
     bookings,
     shipments,
@@ -19,13 +18,16 @@ const Dashboard = () => {
     showToast,
   } = useUserApp();
 
-  const handleLogout = () => {
-    logoutCustomer();
-    navigate("/login");
+  const handleLogout = async () => {
+    try {
+      await logoutCustomer();
+      navigate("/login");
+    } catch (error) {
+      showToast(error.message || "Unable to log out. Please try again.");
+    }
   };
 
-  const customer =
-    customers.find((c) => c.id === currentCustomerId) || customers[0];
+  const customer = user;
   const customerEnquiries = enquiries.filter((e) => e.cid === customer.id);
   const customerBookings = bookings.filter((b) => b.cid === customer.id);
   const trackedBookings = customerBookings.filter(

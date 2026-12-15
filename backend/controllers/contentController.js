@@ -63,9 +63,26 @@ export const listFaqs = asyncHandler(async (_request, response) => {
 
 export const submitEnquiry = asyncHandler(async (request, response) => {
   const body = request.body;
-  const reference = `ENQ-${Date.now()}-${Math.floor(Math.random() * 1000)
-    .toString()
-    .padStart(3, "0")}`;
+  const idempotencyKey = request.get("idempotency-key");
+  const reference = idempotencyKey
+    ? `ENQ-${idempotencyKey}`
+    : `ENQ-${Date.now()}-${Math.floor(Math.random() * 1000)
+        .toString()
+        .padStart(3, "0")}`;
+
+  const existing = await Enquiry.findOne({ reference });
+  if (existing) {
+    response.status(201).json({
+      success: true,
+      data: {
+        id: existing._id,
+        reference: existing.reference,
+        status: existing.status,
+      },
+    });
+    return;
+  }
+
   const createdAt = new Date();
 
   const enquiry = await Enquiry.create({
@@ -139,10 +156,26 @@ export const trackShipment = asyncHandler(async (request, response) => {
 });
 
 export const submitContact = asyncHandler(async (request, response) => {
+  const submissionKey = request.get("idempotency-key");
+  if (submissionKey) {
+    const existing = await ContactMessage.findOne({ submissionKey });
+    if (existing) {
+      response.status(201).json({
+        success: true,
+        data: {
+          id: existing._id,
+          status: existing.status,
+        },
+      });
+      return;
+    }
+  }
+
   const message = await ContactMessage.create({
     name: request.body.name,
     contact: request.body.contact,
     message: request.body.message,
+    ...(submissionKey ? { submissionKey } : {}),
   });
   response.status(201).json({
     success: true,

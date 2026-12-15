@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
   BrowserRouter,
   Navigate,
@@ -20,17 +20,17 @@ import CursorEffect from "@shared/components/CursorEffect";
 import WebsitePreloader from "@shared/components/WebsitePreloader";
 import { shouldShowPreloader } from "@shared/components/preloaderSession";
 import Home from "./pages/Home";
-import About from "./pages/About";
-import Services from "./pages/Services";
-import ServiceDetail from "./pages/ServiceDetail";
-import Works from "./pages/Works";
-import Quote from "./pages/Quote";
-import TrackShipment from "./pages/TrackShipment";
-import Contact from "./pages/Contact";
-import Login from "./pages/Login";
-import Dashboard from "./pages/Dashboard";
-import LegalPage from "./pages/LegalPage";
-import NotFound from "./pages/NotFound";
+const About = lazy(() => import("./pages/About"));
+const Services = lazy(() => import("./pages/Services"));
+const ServiceDetail = lazy(() => import("./pages/ServiceDetail"));
+const Works = lazy(() => import("./pages/Works"));
+const Quote = lazy(() => import("./pages/Quote"));
+const TrackShipment = lazy(() => import("./pages/TrackShipment"));
+const Contact = lazy(() => import("./pages/Contact"));
+const Login = lazy(() => import("./pages/Login"));
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const LegalPage = lazy(() => import("./pages/LegalPage"));
+const NotFound = lazy(() => import("./pages/NotFound"));
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -139,7 +139,8 @@ function AppRoutes() {
         ref={pageMotionRef}
         key={pathname}
       >
-        <Routes>
+        <Suspense fallback={null}>
+          <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/about" element={<About />} />
           <Route path="/services" element={<Services />} />
@@ -209,7 +210,8 @@ function AppRoutes() {
             }
           />
           <Route path="*" element={<NotFound />} />
-        </Routes>
+          </Routes>
+        </Suspense>
       </main>
       <CommonQuestions />
       <Footer />

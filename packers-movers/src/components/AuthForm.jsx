@@ -2,151 +2,98 @@ import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import UiIcon from "@shared/components/UiIcon";
 import { useUserApp } from "../context/useUserApp";
+import { getApiErrorMessage } from "@shared/services/api";
 import { normalizePhone10 } from "@shared/data/mockData";
 
 const AuthForm = ({ initialMode = "in", onClose }) => {
   const navigate = useNavigate();
-  const { customers, completeDemoLogin, demoOtp } = useUserApp();
-
+  const { loginCustomer, registerCustomer } = useUserApp();
   const [mode, setMode] = useState(initialMode);
-  const [step, setStep] = useState(1);
   const [identifier, setIdentifier] = useState("");
+  const [password, setPassword] = useState("");
   const [signupForm, setSignupForm] = useState({
     name: "",
     phone: "",
     email: "",
   });
-  const [otpInput, setOtpInput] = useState("");
   const [err, setErr] = useState("");
-  const [isNewUserPrompt, setIsNewUserPrompt] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
-  const [pendingCid, setPendingCid] = useState("");
-  const [pendingSignup, setPendingSignup] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
 
-  const switchMode = (nextMode, prefill = {}) => {
+  const switchMode = (nextMode) => {
     setMode(nextMode);
-    setStep(1);
     setErr("");
-    setIsNewUserPrompt(false);
     setFieldErrors({});
-    setOtpInput("");
-    setPendingCid("");
-    setPendingSignup(null);
-    if (nextMode === "up" && (prefill.phone || prefill.email)) {
-      setSignupForm((prev) => ({
-        ...prev,
-        phone: prefill.phone || prev.phone,
-        email: prefill.email || prev.email,
-      }));
-    }
   };
 
-  const findAccount = (value) => {
-    const v = value.trim().toLowerCase();
-    if (v.includes("@")) {
-      const user = customers.find((c) => (c.email || "").toLowerCase() === v);
-      return user ? { account: user } : null;
-    }
-
-    const p = normalizePhone10(v);
-    if (p.length !== 10) return null;
-    const user = customers.find((c) => normalizePhone10(c.phone) === p);
-    return user ? { account: user } : null;
-  };
-
-  const handleLoginContinue = () => {
-    const v = identifier.trim();
-    const isEmail = v.includes("@");
-    setIsNewUserPrompt(false);
-
-    if (!v) {
-      setErr("Enter your registered mobile number or email.");
-      return;
-    }
-    if (
-      isEmail
-        ? !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)
-        : !/^(\+91|91|0)?[6-9]\d{9}$/.test(v.replace(/[\s-]/g, ""))
-    ) {
-      setErr("Enter a valid 10-digit mobile number or an email address.");
-      return;
-    }
-
-    const found = findAccount(v);
-    if (!found) {
-      setIsNewUserPrompt(true);
-      setErr(
-        `No account found for that ${
-          isEmail ? "email" : "mobile number"
-        }. If you are a new user, please sign up to create an account.`
-      );
-      return;
-    }
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    if (submitting) return;
 
     setErr("");
-    setPendingCid(found.account.id);
-    setPendingSignup(null);
-    setStep(2);
-  };
-
-  const handleGoToSignupFromPrompt = () => {
-    const v = identifier.trim();
-    const isEmail = v.includes("@");
-    switchMode("up", {
-      email: isEmail ? v : "",
-      phone: !isEmail ? normalizePhone10(v) : "",
-    });
-  };
-
-  const handleSignupContinue = () => {
-    const n = signupForm.name.trim();
-    const p = signupForm.phone.trim();
-    const e = signupForm.email.trim();
-    const ph = p
-      .replace(/[\s\-()]/g, "")
-      .replace(/^(\+91|91|0)(?=\d{10}$)/, "");
-    const fe = {};
-
-    if (!/^[\p{L}][\p{L} .'’-]{1,59}$/u.test(n)) {
-      fe.sn = "Enter your full name (letters only, at least 2 characters).";
-    }
-    if (!/^[6-9]\d{9}$/.test(ph)) {
-      fe.sp =
-        "Enter a valid 10-digit Indian mobile number starting with 6, 7, 8 or 9.";
-    } else if (customers.some((c) => normalizePhone10(c.phone) === ph)) {
-      fe.sp = "This mobile number is already registered. Please log in instead.";
-    }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e)) {
-      fe.se = "Enter a valid email like name@example.com.";
-    } else if (
-      customers.some((c) => (c.email || "").toLowerCase() === e.toLowerCase())
-    ) {
-      fe.se = "This email is already registered. Please log in instead.";
-    }
-
-    setFieldErrors(fe);
-    if (Object.keys(fe).length) {
-      setErr("Please fix the highlighted fields.");
-      return;
+    setFieldErrors({});
+    if (mode === "in") {
+      const value = identifier.trim();
+      const isEmail = value.includes("@");
+      if (
+        !value ||
+        (isEmail
+          ? !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value)
+          : normalizePhone10(value).length !== 10)
+      ) {
+        setErr("Enter a valid registered mobile number or email address.");
+        return;
+      }
+      if (password.length < 8 || password.length > 72) {
+        setErr("Enter your password (8-72 characters).");
+        return;
+      }
+    } else {
+      const name = signupForm.name.trim();
+      const phone = normalizePhone10(signupForm.phone);
+      const email = signupForm.email.trim().toLowerCase();
+      const errors = {};
+      if (!/^[\p{L}][\p{L} .'’-]{1,59}$/u.test(name)) {
+        errors.name = "Enter your full name (at least 2 characters).";
+      }
+      if (!/^[6-9]\d{9}$/.test(phone)) {
+        errors.phone = "Enter a valid 10-digit Indian mobile number.";
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+        errors.email = "Enter a valid email address.";
+      }
+      if (password.length < 8 || password.length > 72) {
+        errors.password = "Password must be 8-72 characters.";
+      }
+      setFieldErrors(errors);
+      if (Object.keys(errors).length) {
+        setErr("Please fix the highlighted fields.");
+        return;
+      }
     }
 
-    setErr("");
-    setPendingSignup({ name: n, phone: ph, email: e });
-    setPendingCid("");
-    setStep(2);
-  };
-
-  const handleVerifyOtp = () => {
-    if (otpInput.trim() !== demoOtp) {
-      setErr(
-        "That code is not correct. In this demo the code is shown on screen."
-      );
-      return;
+    setSubmitting(true);
+    try {
+      if (mode === "in") {
+        await loginCustomer({
+          identifier: identifier.trim(),
+          password,
+        });
+      } else {
+        await registerCustomer({
+          name: signupForm.name.trim(),
+          phone: normalizePhone10(signupForm.phone),
+          email: signupForm.email.trim(),
+          password,
+        });
+      }
+      onClose?.();
+      navigate("/dashboard");
+    } catch (error) {
+      setErr(getApiErrorMessage(error));
+    } finally {
+      setSubmitting(false);
     }
-    setErr("");
-    completeDemoLogin({ cid: pendingCid, pendingSignup });
-    onClose?.();
-    navigate("/dashboard");
   };
 
   return (
@@ -168,7 +115,6 @@ const AuthForm = ({ initialMode = "in", onClose }) => {
             Sign up
           </button>
         </div>
-
         {onClose && (
           <button
             type="button"
@@ -181,170 +127,117 @@ const AuthForm = ({ initialMode = "in", onClose }) => {
         )}
       </div>
 
-      {step === 2 ? (
-        <div>
-          <h3>Enter the verification code</h3>
-          <p>
-            A real system would send a code to{" "}
-            <b>{mode === "up" ? pendingSignup?.phone : identifier}</b>.{" "}
-            <b>Demo code: {demoOtp}</b>. No SMS or email is sent in this
-            prototype.
-          </p>
-          <label htmlFor="lc">Verification code</label>
-          <input
-            id="lc"
-            type="text"
-            placeholder="6 digits"
-            value={otpInput}
-            onChange={(e) => setOtpInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") handleVerifyOtp();
-            }}
-          />
-          {err && (
-            <div className="er icon-label">
-              <UiIcon name="alert" size={16} />
-              {err}
-            </div>
-          )}
-          <button type="button" className="b o" onClick={handleVerifyOtp}>
-            Verify and continue
-          </button>
-          <button
-            type="button"
-            className="b l"
-            onClick={() => {
-              setStep(1);
-              setErr("");
-            }}
-          >
-            Back
-          </button>
-        </div>
-      ) : mode === "in" ? (
-        <div>
-          <h3>Log in to your account</h3>
-          <label htmlFor="li">Mobile number or registered email</label>
-          <input
-            id="li"
-            type="text"
-            placeholder="98000 11111 or name@example.com"
-            value={identifier}
-            onChange={(e) => {
-              setIdentifier(e.target.value);
-              setIsNewUserPrompt(false);
-              setErr("");
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") handleLoginContinue();
-            }}
-          />
+      <form onSubmit={handleSubmit}>
+        {mode === "in" ? (
+          <>
+            <h3>Log in to your account</h3>
+            <label htmlFor="user-login-id">Mobile number or email</label>
+            <input
+              id="user-login-id"
+              type="text"
+              autoComplete="username"
+              placeholder="Mobile number or name@example.com"
+              value={identifier}
+              onChange={(event) => {
+                setIdentifier(event.target.value);
+                setErr("");
+              }}
+            />
+          </>
+        ) : (
+          <>
+            <h3>Create your account</h3>
+            <label htmlFor="user-signup-name">Full name</label>
+            <input
+              id="user-signup-name"
+              type="text"
+              autoComplete="name"
+              className={fieldErrors.name ? "bad" : undefined}
+              placeholder="e.g. Ravi Kumar"
+              value={signupForm.name}
+              onChange={(event) =>
+                setSignupForm((previous) => ({
+                  ...previous,
+                  name: event.target.value,
+                }))
+              }
+            />
+            {fieldErrors.name && <div className="er">{fieldErrors.name}</div>}
 
-          {err && !isNewUserPrompt && (
-            <div className="er icon-label">
-              <UiIcon name="alert" size={16} />
-              {err}
-            </div>
-          )}
+            <label htmlFor="user-signup-phone">Mobile number</label>
+            <input
+              id="user-signup-phone"
+              type="tel"
+              autoComplete="tel"
+              className={fieldErrors.phone ? "bad" : undefined}
+              placeholder="10-digit number"
+              value={signupForm.phone}
+              onChange={(event) =>
+                setSignupForm((previous) => ({
+                  ...previous,
+                  phone: event.target.value,
+                }))
+              }
+            />
+            {fieldErrors.phone && <div className="er">{fieldErrors.phone}</div>}
 
-          {isNewUserPrompt && (
-            <div className="note" style={{ marginTop: "12px" }}>
-              <b>New user?</b> {err}
-              <div style={{ marginTop: "8px" }}>
-                <button
-                  type="button"
-                  className="b o s"
-                  onClick={handleGoToSignupFromPrompt}
-                >
-                  Sign up now
-                </button>
-              </div>
-            </div>
-          )}
+            <label htmlFor="user-signup-email">Email</label>
+            <input
+              id="user-signup-email"
+              type="email"
+              autoComplete="email"
+              className={fieldErrors.email ? "bad" : undefined}
+              placeholder="you@example.com"
+              value={signupForm.email}
+              onChange={(event) =>
+                setSignupForm((previous) => ({
+                  ...previous,
+                  email: event.target.value,
+                }))
+              }
+            />
+            {fieldErrors.email && <div className="er">{fieldErrors.email}</div>}
+          </>
+        )}
 
-          <button
-            type="button"
-            className="b o"
-            style={{ marginTop: "10px" }}
-            onClick={handleLoginContinue}
-          >
-            Continue
-          </button>
-
-          <p className="mu">
-            Sample user accounts: mobile <b>98000 11111</b>, <b>98000 22222</b>,{" "}
-            <b>98000 33333</b> or <b>98000 44444</b>, or email{" "}
-            <b>rohan@example.com</b>.
-          </p>
-        </div>
-      ) : (
-        <div>
-          <h3>Create your account</h3>
-          <label htmlFor="sn">Full name</label>
-          <input
-            id="sn"
-            type="text"
-            className={fieldErrors.sn ? "bad" : undefined}
-            placeholder="e.g. Ravi Kumar"
-            value={signupForm.name}
-            onChange={(e) =>
-              setSignupForm((p) => ({ ...p, name: e.target.value }))
-            }
-          />
-          {fieldErrors.sn && <div className="er">{fieldErrors.sn}</div>}
-
-          <label htmlFor="sp">Mobile number</label>
-          <input
-            id="sp"
-            type="tel"
-            className={fieldErrors.sp ? "bad" : undefined}
-            placeholder="10-digit number"
-            value={signupForm.phone}
-            onChange={(e) =>
-              setSignupForm((p) => ({ ...p, phone: e.target.value }))
-            }
-          />
-          {fieldErrors.sp && <div className="er">{fieldErrors.sp}</div>}
-
-          <label htmlFor="se">Email</label>
-          <input
-            id="se"
-            type="email"
-            className={fieldErrors.se ? "bad" : undefined}
-            placeholder="you@example.com"
-            value={signupForm.email}
-            onChange={(e) =>
-              setSignupForm((p) => ({ ...p, email: e.target.value }))
-            }
-          />
-          {fieldErrors.se && <div className="er">{fieldErrors.se}</div>}
-
-          {err && (
-            <div className="er icon-label">
-              <UiIcon name="alert" size={16} />
-              {err}
-            </div>
-          )}
-
-          <button
-            type="button"
-            className="b o"
-            style={{ marginTop: "10px" }}
-            onClick={handleSignupContinue}
-          >
-            Sign up
-          </button>
-          <p className="mu">
-            Demo sign-up: customer details are stored locally in this browser,
-            not sent to a server, and are not securely protected.
-          </p>
-        </div>
-      )}
+        <label htmlFor="user-password">Password</label>
+        <input
+          id="user-password"
+          type="password"
+          autoComplete={mode === "in" ? "current-password" : "new-password"}
+          className={fieldErrors.password ? "bad" : undefined}
+          value={password}
+          onChange={(event) => {
+            setPassword(event.target.value);
+            setErr("");
+          }}
+        />
+        {fieldErrors.password && (
+          <div className="er">{fieldErrors.password}</div>
+        )}
+        {err && (
+          <div className="er icon-label" role="alert">
+            <UiIcon name="alert" size={16} />
+            {err}
+          </div>
+        )}
+        <button
+          type="submit"
+          className="b o"
+          style={{ marginTop: "10px" }}
+          disabled={submitting}
+        >
+          {submitting
+            ? "Please wait..."
+            : mode === "in"
+              ? "Log in"
+              : "Create account"}
+        </button>
+      </form>
 
       <p className="mu" style={{ marginBottom: 0 }}>
-        Your enquiries, charges and profile are shown only after you log in.
-        This is a demo login: there is no password, no real verification and no
-        secure storage.
+        Your password is used only for secure authentication and is never saved
+        in this browser.
       </p>
     </div>
   );

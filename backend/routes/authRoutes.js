@@ -4,10 +4,18 @@ import {
   adminLogin,
   login,
   logout,
+  logoutAdmin,
+  logoutUser,
   me,
+  refresh,
+  refreshAdmin,
+  refreshUser,
   register,
 } from "../controllers/authController.js";
-import { authenticate } from "../middleware/authMiddleware.js";
+import {
+  authenticate,
+  optionalAuthenticate,
+} from "../middleware/authMiddleware.js";
 import { validateRequest } from "../middleware/errorMiddleware.js";
 import { normalizePhone } from "../utils/normalizers.js";
 
@@ -58,6 +66,11 @@ router.post(
 );
 
 router.get("/me", authenticate, me);
-router.post("/logout", authenticate, logout);
+router.post("/refresh", refresh);
+router.post("/admin/refresh", refreshAdmin);
+router.post("/user/refresh", refreshUser);
+router.post("/logout", optionalAuthenticate, logout);
+router.post("/admin/logout", optionalAuthenticate, logoutAdmin);
+router.post("/user/logout", optionalAuthenticate, logoutUser);
 
 export default router;

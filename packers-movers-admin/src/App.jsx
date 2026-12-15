@@ -1,4 +1,10 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, {
+  lazy,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   BrowserRouter,
   Navigate,
@@ -11,8 +17,8 @@ import { useAdminApp } from "./context/useAdminApp";
 import ProtectedRoute from "./components/ProtectedRoute";
 import Toast from "./components/Toast";
 import ConfirmModal from "./components/ConfirmModal";
-import AdminLogin from "./pages/AdminLogin";
-import Admn from "./pages/Admn";
+const AdminLogin = lazy(() => import("./pages/AdminLogin"));
+const Admn = lazy(() => import("./pages/Admn"));
 import CursorEffect from "@shared/components/CursorEffect";
 import WebsitePreloader from "@shared/components/WebsitePreloader";
 import { shouldShowPreloader } from "@shared/components/preloaderSession";
@@ -115,7 +121,8 @@ const AdminRoutes = () => {
         ref={pageMotionRef}
         key={pathname}
       >
-        <Routes>
+        <Suspense fallback={null}>
+          <Routes>
           <Route path="/login" element={<AdminLogin />} />
           <Route
             path="/admin"
@@ -190,7 +197,8 @@ const AdminRoutes = () => {
             }
           />
           <Route path="*" element={<Navigate to="/admin" replace />} />
-        </Routes>
+          </Routes>
+        </Suspense>
       </main>
       <Toast />
       <ConfirmModal />

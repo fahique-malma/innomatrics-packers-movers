@@ -1,7 +1,12 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import UiIcon from "@shared/components/UiIcon";
 import AnimatedPageBackdrop from "../components/AnimatedPageBackdrop";
 import { useUserApp } from "../context/useUserApp";
+import {
+  createIdempotencyKey,
+  getApiErrorMessage,
+  submitContactRequest,
+} from "@shared/services/api";
 import "../styles/contact.css";
 
 const CONTACT_EMAIL = "example@gmail.com";
@@ -12,8 +17,12 @@ function Contact() {
   const [contact, setContact] = useState("");
   const [message, setMessage] = useState("");
   const [err, setErr] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
+  const submissionKeyRef = useRef("");
 
-  const handleSend = () => {
+  const handleSend = async () => {
+    if (submittingRef.current) return;
     const cleanName = name.trim();
     const cleanContact = contact.trim();
     const cleanMsg = message.trim();
@@ -35,13 +44,27 @@ function Contact() {
       return;
     }
 
+    submittingRef.current = true;
+    submissionKeyRef.current ||= createIdempotencyKey();
+    setSubmitting(true);
     setErr("");
-    setName("");
-    setContact("");
-    setMessage("");
-    showToast(
-      "Your message was checked, but this website is not connected to a message service.",
-    );
+
+    try {
+      await submitContactRequest(
+        { name: cleanName, contact: cleanContact, message: cleanMsg },
+        submissionKeyRef.current
+      );
+      setName("");
+      setContact("");
+      setMessage("");
+      submissionKeyRef.current = "";
+      showToast("Your message was submitted successfully.");
+    } catch (error) {
+      setErr(getApiErrorMessage(error));
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -144,12 +167,12 @@ function Contact() {
             </div>
           )}
 
-          <button type="submit" className="b o">
-            Send message
+          <button type="submit" className="b o" disabled={submitting}>
+            {submitting ? "Sending..." : "Send message"}
           </button>
           <p className="mu contact-form-note">
-            This form checks your message in the browser; it is not connected
-            to email. Please use the contact details to reach us.
+            Your message is sent securely to our team and stored in the
+            production database.
           </p>
         </form>
       </div>

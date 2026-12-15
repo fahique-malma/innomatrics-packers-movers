@@ -26,16 +26,15 @@ const QuoteForm = () => {
   if (quote.sent) {
     return (
       <div className="c w">
-        <span className="tag">Demo reference</span>
+        <span className="tag">Enquiry reference</span>
         <h2 style={{ marginTop: "8px" }}>{quote.sent}</h2>
         <p>
-          Thanks, {quote.name}. In a live system our team would now check your
-          inventory and photos, then send a final quotation.
+          Thanks, {quote.name}. Your enquiry has been saved and our team can
+          now review your move details.
         </p>
         <p className="mu">
-          Prototype: this enquiry is saved locally and appears in the admin
-          enquiries list. It syncs across tabs on this site, but is not sent to
-          a server.
+          This enquiry is stored in the production database and will appear in
+          the admin dashboard.
         </p>
         {auth ? (
           <Link className="b o" to="/dashboard">
@@ -154,7 +153,7 @@ const QuoteForm = () => {
               </div>
 
               <p className="mu">
-                Used only to send your quotation. (Prototype: nothing is sent.)
+                Used to send your quotation and follow up about your move.
               </p>
             </div>
           )}
@@ -168,8 +167,8 @@ const QuoteForm = () => {
           {step === 5 && (
             <div>
               <p className="mu">
-                Photos help us verify your inventory. Nothing is uploaded in this
-                demo. Only the file names are saved with your enquiry.
+                Photos help us verify your inventory. Files are not uploaded;
+                only the selected file names are saved with your enquiry.
               </p>
               <input
                 type="file"
@@ -274,8 +273,13 @@ const QuoteForm = () => {
                 Next
               </button>
             ) : (
-              <button type="button" className="b o" onClick={submitEnquiry}>
-                Submit enquiry
+              <button
+                type="button"
+                className="b o"
+                onClick={submitEnquiry}
+                disabled={quote.submitting}
+              >
+                {quote.submitting ? "Submitting..." : "Submit enquiry"}
               </button>
             )}
           </div>

@@ -1,6 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import cors from "cors";
+import cookieParser from "cookie-parser";
 import dotenv from "dotenv";
 import express from "express";
 import { rateLimit } from "express-rate-limit";
@@ -21,13 +22,43 @@ dotenv.config();
 
 const app = express();
 app.disable("x-powered-by");
+app.set("trust proxy", 1);
 
-const allowedOrigins = new Set(
-  [process.env.CLIENT_URL, process.env.ADMIN_URL].filter(Boolean)
+function parseOrigins(...values) {
+  return values
+    .flatMap((value) => String(value || "").split(","))
+    .map((value) => value.trim())
+    .filter(Boolean);
+}
+
+const configuredOrigins = parseOrigins(
+  process.env.CLIENT_URL,
+  process.env.ADMIN_URL
 );
+const allowedOrigins = new Set(configuredOrigins);
+
+if (process.env.NODE_ENV !== "production") {
+  configuredOrigins.forEach((origin) => {
+    try {
+      const url = new URL(origin);
+      if (url.hostname === "localhost") {
+        url.hostname = "127.0.0.1";
+        allowedOrigins.add(url.origin);
+      } else if (url.hostname === "127.0.0.1") {
+        url.hostname = "localhost";
+        allowedOrigins.add(url.origin);
+      }
+    } catch (error) {
+      if (!(error instanceof TypeError)) {
+        throw error;
+      }
+    }
+  });
+}
 
 app.use(
   cors({
+    credentials: true,
     origin(origin, callback) {
       if (!origin || allowedOrigins.has(origin)) {
         callback(null, true);
@@ -38,6 +69,7 @@ app.use(
   })
 );
 app.use(helmet());
+app.use(cookieParser());
 app.use(express.json({ limit: "100kb" }));
 app.use(express.urlencoded({ extended: true, limit: "100kb" }));
 

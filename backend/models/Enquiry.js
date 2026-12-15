@@ -85,4 +85,7 @@ const enquirySchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+enquirySchema.index({ createdAt: -1 });
+enquirySchema.index({ status: 1, createdAt: -1 });
+
 export default mongoose.model("Enquiry", enquirySchema);

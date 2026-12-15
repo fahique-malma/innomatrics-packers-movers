@@ -15,7 +15,7 @@ function readBearerToken(request) {
 async function authenticateRequest(request) {
   const token = readBearerToken(request);
   const payload = verifyToken(token);
-  if (!payload.sub || !payload.jti) {
+  if (!payload.sub || !payload.jti || payload.type !== "access") {
     throw new ApiError(401, "Invalid authentication token.");
   }
 

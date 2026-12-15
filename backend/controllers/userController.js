@@ -130,6 +130,16 @@ export const listBookings = asyncHandler(async (request, response) => {
   response.json({ success: true, data: bookings });
 });
 
+export const listShipments = asyncHandler(async (request, response) => {
+  const bookingIds = await Booking.find({ user: request.user._id }).distinct(
+    "_id"
+  );
+  const shipments = await Shipment.find({ booking: { $in: bookingIds } })
+    .sort({ createdAt: -1 })
+    .lean();
+  response.json({ success: true, data: shipments });
+});
+
 export const getShipment = asyncHandler(async (request, response) => {
   const shipment = await Shipment.findOne({
     trackingId: request.params.trackingId.toUpperCase(),
