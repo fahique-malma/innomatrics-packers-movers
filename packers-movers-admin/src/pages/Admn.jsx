@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import UiIcon from "@shared/components/UiIcon";
 import { useAdminApp } from "../context/useAdminApp";
@@ -329,26 +329,37 @@ const Admn = ({ section = "dashboard" }) => {
     ) || null;
   const activeTab = ADMIN_TABS.find((tab) => tab.path === pathname);
   const sectionTitle = activeTab?.label || "Dashboard";
-  const newEnquiryCount = enquiries.filter(
-    (enquiry) => enquiry.status === "New"
-  ).length;
-  const enquiryCustomers = enquiries.reduce((result, enquiry) => {
-    const customerId =
-      enquiry.phone || enquiry.email || enquiry.mongoId || enquiry.id;
-    const existing = result.find((customer) => customer.id === customerId);
-    if (existing) {
-      existing.enquiryCount += 1;
-      return result;
+  const newEnquiryCount = useMemo(
+    () => enquiries.filter((enquiry) => enquiry.status === "New").length,
+    [enquiries]
+  );
+  const enquiryCustomers = useMemo(() => {
+    const customers = new Map();
+    for (const enquiry of enquiries) {
+      const customerId =
+        enquiry.phone || enquiry.email || enquiry.mongoId || enquiry.id;
+      const existing = customers.get(customerId);
+      if (existing) {
+        existing.enquiryCount += 1;
+      } else {
+        customers.set(customerId, {
+          id: customerId,
+          name: enquiry.name,
+          phone: enquiry.phone,
+          email: enquiry.email,
+          enquiryCount: 1,
+        });
+      }
     }
-    result.push({
-      id: customerId,
-      name: enquiry.name,
-      phone: enquiry.phone,
-      email: enquiry.email,
-      enquiryCount: 1,
-    });
-    return result;
-  }, []);
+    return Array.from(customers.values());
+  }, [enquiries]);
+  const bookingsByCustomer = useMemo(() => {
+    const counts = new Map();
+    for (const booking of bookings) {
+      counts.set(booking.cid, (counts.get(booking.cid) || 0) + 1);
+    }
+    return counts;
+  }, [bookings]);
 
   const handleLogout = async () => {
     try {
@@ -382,19 +393,22 @@ const Admn = ({ section = "dashboard" }) => {
       ? [{ d: "Moving and packing services", a: null }]
       : []);
 
-  const filteredEnquiries = enquiries.filter((x) => {
-    const matchesStatus = statusFilter === "All" || x.status === statusFilter;
-    const matchesRequestType =
-      requestTypeFilter === "All" ||
-      x.requestType === requestTypeFilter;
-    const s = searchTerm.trim().toLowerCase();
-    const matchesSearch =
-      !s ||
-      `${x.name}${x.phone}${x.email}${x.id}${x.route}${x.notes}`
-        .toLowerCase()
-        .includes(s);
-    return matchesStatus && matchesRequestType && matchesSearch;
-  });
+  const filteredEnquiries = useMemo(() => {
+    const search = searchTerm.trim().toLowerCase();
+    return enquiries.filter((enquiry) => {
+      const matchesStatus =
+        statusFilter === "All" || enquiry.status === statusFilter;
+      const matchesRequestType =
+        requestTypeFilter === "All" ||
+        enquiry.requestType === requestTypeFilter;
+      const matchesSearch =
+        !search ||
+        `${enquiry.name}${enquiry.phone}${enquiry.email}${enquiry.id}${enquiry.route}${enquiry.notes}`
+          .toLowerCase()
+          .includes(search);
+      return matchesStatus && matchesRequestType && matchesSearch;
+    });
+  }, [enquiries, requestTypeFilter, searchTerm, statusFilter]);
 
   const handleOpenEnquiry = (id, to) => {
     setSelectedEnquiryId(id);
@@ -489,9 +503,7 @@ const Admn = ({ section = "dashboard" }) => {
                         </td>
                         <td data-label="Bookings">
                           {
-                            bookings.filter(
-                              (booking) => booking.cid === customer.id
-                            ).length
+                            bookingsByCustomer.get(customer.id) || 0
                           }
                         </td>
                       </tr>

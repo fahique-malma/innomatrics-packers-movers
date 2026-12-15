@@ -104,7 +104,8 @@ export const listUsers = asyncHandler(async (request, response) => {
     User.find(query)
       .sort({ createdAt: -1 })
       .skip((page - 1) * limit)
-      .limit(limit),
+      .limit(limit)
+      .lean(),
     User.countDocuments(query),
   ]);
 
@@ -256,7 +257,8 @@ export const listEnquiries = asyncHandler(async (request, response) => {
       .populate("user", "name email phone")
       .sort({ createdAt: -1 })
       .skip((page - 1) * limit)
-      .limit(limit),
+      .limit(limit)
+      .lean(),
     Enquiry.countDocuments(query),
   ]);
 

@@ -76,9 +76,9 @@ export const getDashboard = asyncHandler(async (request, response) => {
 });
 
 export const listEnquiries = asyncHandler(async (request, response) => {
-  const enquiries = await Enquiry.find({ user: request.user._id }).sort({
-    createdAt: -1,
-  });
+  const enquiries = await Enquiry.find({ user: request.user._id })
+    .sort({ createdAt: -1 })
+    .lean();
   response.json({ success: true, data: enquiries });
 });
 
@@ -126,7 +126,8 @@ export const acceptQuotation = asyncHandler(async (request, response) => {
 export const listBookings = asyncHandler(async (request, response) => {
   const bookings = await Booking.find({ user: request.user._id })
     .populate("enquiry")
-    .sort({ createdAt: -1 });
+    .sort({ createdAt: -1 })
+    .lean();
   response.json({ success: true, data: bookings });
 });
 

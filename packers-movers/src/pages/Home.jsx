@@ -199,36 +199,12 @@ const DecorativeStar = ({ className = "" }) => {
 
 const getCityCode = (city) => (city ? city.slice(0, 3).toUpperCase() : "---");
 
-const Home = () => {
-  const navigate = useNavigate();
-  const { rates, quote, applyQuickEstimate } = useUserApp();
-  const homeRef = useRef(null);
-  const heroRef = useRef(null);
-  const heroBackdropRef = useRef(null);
-  const estimateCardRef = useRef(null);
-  const howStepsRef = useRef(null);
-  const scrollProgressRef = useRef(null);
-  const scrollTruckRef = useRef(null);
-
-  const [houseType, setHouseType] = useState(quote.type || "2 BHK");
-  const [fromCity, setFromCity] = useState(quote.from || "");
-  const [toCity, setToCity] = useState(quote.to || "");
+const EstimateRoutePreview = React.memo(function EstimateRoutePreview({
+  fromCity,
+  toCity,
+  progress,
+}) {
   const [previewRouteIndex, setPreviewRouteIndex] = useState(0);
-  const [passName, setPassName] = useState(quote.name || "");
-  const [passPhone, setPassPhone] = useState(quote.phone || "");
-  const [passEmail, setPassEmail] = useState(quote.email || "");
-  const [passErrors, setPassErrors] = useState({});
-  const moveDetailProgress =
-    Number(Boolean(houseType)) +
-    Number(Boolean(fromCity)) +
-    Number(Boolean(toCity)) +
-    Number(Boolean(passName.trim())) +
-    Number(Boolean(passPhone.trim()));
-  const routeProgress = (Number(Boolean(fromCity)) + Number(Boolean(toCity))) / 2;
-  const [sampleFromCity, sampleToCity] =
-    ESTIMATE_PREVIEW_ROUTES[previewRouteIndex];
-  const previewFromCity = fromCity || sampleFromCity;
-  const previewToCity = toCity || sampleToCity;
 
   useEffect(() => {
     if (
@@ -249,6 +225,74 @@ const Home = () => {
 
     return () => window.clearInterval(intervalId);
   }, [fromCity, toCity]);
+
+  const [sampleFromCity, sampleToCity] =
+    ESTIMATE_PREVIEW_ROUTES[previewRouteIndex];
+  const previewFromCity = fromCity || sampleFromCity;
+  const previewToCity = toCity || sampleToCity;
+
+  return (
+    <div
+      className={`estimate-route${progress === 1 ? " complete" : ""}`}
+      aria-hidden="true"
+    >
+      <div className="estimate-route-stop">
+        <strong key={`from-code-${previewFromCity}`}>
+          {getCityCode(previewFromCity)}
+        </strong>
+        <span key={`from-label-${previewFromCity}`}>
+          {previewFromCity || "Moving from"}
+        </span>
+      </div>
+      <span className="estimate-route-line">
+        <span
+          className="estimate-route-fill"
+          style={{ transform: `scaleX(${progress})` }}
+        />
+        <span
+          className="estimate-route-truck"
+          style={{ left: `${10 + progress * 80}%` }}
+        >
+          <Truck size={16} />
+        </span>
+      </span>
+      <div className="estimate-route-stop estimate-route-stop-end">
+        <strong key={`to-code-${previewToCity}`}>
+          {getCityCode(previewToCity)}
+        </strong>
+        <span key={`to-label-${previewToCity}`}>
+          {previewToCity || "Moving to"}
+        </span>
+      </div>
+    </div>
+  );
+});
+
+const Home = () => {
+  const navigate = useNavigate();
+  const { rates, quote, applyQuickEstimate } = useUserApp();
+  const homeRef = useRef(null);
+  const heroRef = useRef(null);
+  const heroBackdropRef = useRef(null);
+  const estimateCardRef = useRef(null);
+  const howStepsRef = useRef(null);
+  const scrollProgressRef = useRef(null);
+  const scrollTruckRef = useRef(null);
+
+  const [houseType, setHouseType] = useState(quote.type || "2 BHK");
+  const [fromCity, setFromCity] = useState(quote.from || "");
+  const [toCity, setToCity] = useState(quote.to || "");
+  const [passName, setPassName] = useState(quote.name || "");
+  const [passPhone, setPassPhone] = useState(quote.phone || "");
+  const [passEmail, setPassEmail] = useState(quote.email || "");
+  const [passErrors, setPassErrors] = useState({});
+  const moveDetailProgress =
+    Number(Boolean(houseType)) +
+    Number(Boolean(fromCity)) +
+    Number(Boolean(toCity)) +
+    Number(Boolean(passName.trim())) +
+    Number(Boolean(passPhone.trim()));
+  const routeProgress = (Number(Boolean(fromCity)) + Number(Boolean(toCity))) / 2;
 
   useEffect(() => {
     const root = homeRef.current;
@@ -581,43 +625,11 @@ const Home = () => {
                     style={{ width: `${(moveDetailProgress / 5) * 100}%` }}
                   />
                 </div>
-                <div
-                  className={`estimate-route${routeProgress === 1 ? " complete" : ""}`}
-                  aria-hidden="true"
-                >
-                  <div className="estimate-route-stop">
-                    <strong
-                      key={`from-code-${previewFromCity}`}
-                    >
-                      {getCityCode(previewFromCity)}
-                    </strong>
-                    <span key={`from-label-${previewFromCity}`}>
-                      {previewFromCity || "Moving from"}
-                    </span>
-                  </div>
-                  <span className="estimate-route-line">
-                    <span
-                      className="estimate-route-fill"
-                      style={{ transform: `scaleX(${routeProgress})` }}
-                    />
-                    <span
-                      className="estimate-route-truck"
-                      style={{ left: `${10 + routeProgress * 80}%` }}
-                    >
-                      <Truck size={16} />
-                    </span>
-                  </span>
-                  <div className="estimate-route-stop estimate-route-stop-end">
-                    <strong
-                      key={`to-code-${previewToCity}`}
-                    >
-                      {getCityCode(previewToCity)}
-                    </strong>
-                    <span key={`to-label-${previewToCity}`}>
-                      {previewToCity || "Moving to"}
-                    </span>
-                  </div>
-                </div>
+                <EstimateRoutePreview
+                  fromCity={fromCity}
+                  toCity={toCity}
+                  progress={routeProgress}
+                />
                 <form
                   className="estimate-pass-form"
                   onSubmit={handleFreeQuote}

@@ -11,9 +11,9 @@ import { normalizePhone } from "../utils/normalizers.js";
 
 export const getPublicContent = asyncHandler(async (_request, response) => {
   const [settings, services, faqs] = await Promise.all([
-    Settings.findOne({ key: "website" }),
-    Service.find({ published: true }).sort({ order: 1, title: 1 }),
-    Faq.find({ published: true }).sort({ order: 1, createdAt: 1 }),
+    Settings.findOne({ key: "website" }).lean(),
+    Service.find({ published: true }).sort({ order: 1, title: 1 }).lean(),
+    Faq.find({ published: true }).sort({ order: 1, createdAt: 1 }).lean(),
   ]);
 
   response.json({
@@ -27,7 +27,7 @@ export const getPublicContent = asyncHandler(async (_request, response) => {
 });
 
 export const getSettings = asyncHandler(async (_request, response) => {
-  const settings = await Settings.findOne({ key: "website" });
+  const settings = await Settings.findOne({ key: "website" }).lean();
   if (!settings) {
     throw new ApiError(404, "Website settings are not configured.");
   }
@@ -35,10 +35,9 @@ export const getSettings = asyncHandler(async (_request, response) => {
 });
 
 export const listServices = asyncHandler(async (_request, response) => {
-  const services = await Service.find({ published: true }).sort({
-    order: 1,
-    title: 1,
-  });
+  const services = await Service.find({ published: true })
+    .sort({ order: 1, title: 1 })
+    .lean();
   response.json({ success: true, data: services });
 });
 
@@ -46,7 +45,7 @@ export const getService = asyncHandler(async (request, response) => {
   const service = await Service.findOne({
     slug: request.params.slug.toLowerCase(),
     published: true,
-  });
+  }).lean();
   if (!service) {
     throw new ApiError(404, "Service not found.");
   }
@@ -54,10 +53,9 @@ export const getService = asyncHandler(async (request, response) => {
 });
 
 export const listFaqs = asyncHandler(async (_request, response) => {
-  const faqs = await Faq.find({ published: true }).sort({
-    order: 1,
-    createdAt: 1,
-  });
+  const faqs = await Faq.find({ published: true })
+    .sort({ order: 1, createdAt: 1 })
+    .lean();
   response.json({ success: true, data: faqs });
 });
 
@@ -270,7 +268,9 @@ export const adminUpdateSettings = asyncHandler(async (request, response) => {
 export const adminListContacts = asyncHandler(async (request, response) => {
   const status = request.query.status;
   const query = status ? { status } : {};
-  const messages = await ContactMessage.find(query).sort({ createdAt: -1 });
+  const messages = await ContactMessage.find(query)
+    .sort({ createdAt: -1 })
+    .lean();
   response.json({ success: true, data: messages });
 });
 

@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import UiIcon from "@shared/components/UiIcon";
 import { useUserApp } from "../context/useUserApp";
@@ -13,10 +13,24 @@ const Dashboard = () => {
     enquiries,
     bookings,
     shipments,
+    recordsLoading,
+    ensureUserRecords,
     setActiveTrackId,
     logoutCustomer,
     showToast,
   } = useUserApp();
+
+  useEffect(() => {
+    let active = true;
+    ensureUserRecords().catch((error) => {
+      if (active) {
+        showToast(error.message || "Unable to load your account records.");
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [ensureUserRecords, showToast]);
 
   const handleLogout = async () => {
     try {
@@ -103,6 +117,11 @@ const Dashboard = () => {
           )
         )}
       </div>
+      {recordsLoading && (
+        <p className="mu" role="status">
+          Loading your account records...
+        </p>
+      )}
 
       <div
         className="g"

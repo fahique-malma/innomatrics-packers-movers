@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import UiIcon from "@shared/components/UiIcon";
 import AnimatedPageBackdrop from "../components/AnimatedPageBackdrop";
 import { useUserApp } from "../context/useUserApp";
@@ -13,7 +13,23 @@ const TrackShipment = () => {
     currentCustomerId,
     bookings,
     enquiries,
+    recordsLoading,
+    ensureUserRecords,
+    showToast,
   } = useUserApp();
+
+  useEffect(() => {
+    if (!auth) return undefined;
+    let active = true;
+    ensureUserRecords().catch((error) => {
+      if (active) {
+        showToast(error.message || "Unable to load your account records.");
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [auth, ensureUserRecords, showToast]);
 
   const customerEnquiries = auth
     ? enquiries.filter((enquiry) => enquiry.cid === currentCustomerId)
@@ -34,10 +50,18 @@ const TrackShipment = () => {
     }
     return activeTrackId;
   });
-  const [inputId, setInputId] = useState(selectedTrackId || "");
+  const [inputId, setInputId] = useState(null);
   const [inputError, setInputError] = useState("");
 
-  const lookupKey = String(selectedTrackId || "").trim().toUpperCase();
+  const resolvedSelectedTrackId =
+    selectedTrackId ||
+    (auth
+      ? activeEnquiry?.id || customerEnquiries[0]?.id || ""
+      : activeTrackId);
+  const resolvedInputId = inputId ?? resolvedSelectedTrackId;
+  const lookupKey = String(resolvedSelectedTrackId || "")
+    .trim()
+    .toUpperCase();
   const selectedEnquiry =
     customerEnquiries.find((enquiry) => enquiry.id === lookupKey) ||
     customerEnquiries.find((enquiry) =>
@@ -136,7 +160,7 @@ const TrackShipment = () => {
   );
 
   const handleTrack = () => {
-    const trimmed = inputId.trim();
+    const trimmed = (resolvedInputId || "").trim();
     if (!trimmed) {
       setInputError("Enter your enquiry or tracking ID.");
       return;
@@ -153,6 +177,11 @@ const TrackShipment = () => {
       <h1>Track shipment</h1>
 
       <div className="c w">
+        {auth && recordsLoading && (
+          <p className="mu" role="status">
+            Loading your account records...
+          </p>
+        )}
         {auth && customerEnquiries.length > 0 && (
           <>
             <label htmlFor="customer-enquiry">Track one of your enquiries</label>
@@ -186,7 +215,7 @@ const TrackShipment = () => {
         <div style={{ display: "flex", gap: "8px" }}>
           <input
             id="ti"
-            value={inputId}
+            value={resolvedInputId}
             placeholder="Enter your enquiry or tracking ID"
             onChange={(e) => setInputId(e.target.value)}
             onKeyDown={(e) => {

@@ -12,7 +12,7 @@ const WebsitePreloader = ({ visible, onComplete, brand }) => {
     const reducedMotion = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
     ).matches;
-    const duration = reducedMotion ? 240 : 1900;
+    const duration = reducedMotion ? 160 : 600;
     const startTime = performance.now();
     let frameId = 0;
     let exitTimer = 0;
@@ -33,7 +33,7 @@ const WebsitePreloader = ({ visible, onComplete, brand }) => {
       setExiting(true);
       exitTimer = window.setTimeout(
         onComplete,
-        reducedMotion ? 140 : 620,
+        reducedMotion ? 80 : 300,
       );
     };
 

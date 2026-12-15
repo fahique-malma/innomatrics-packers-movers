@@ -199,6 +199,7 @@ export function UserProvider({ children }) {
   const [enquiries, setEnquiries] = useState([]);
   const [bookings, setBookings] = useState([]);
   const [shipments, setShipments] = useState({});
+  const [recordsLoading, setRecordsLoading] = useState(false);
   const [auth, setAuth] = useState(false);
   const [authChecking, setAuthChecking] = useState(true);
   const [activeTrackId, setActiveTrackId] = useState("");
@@ -211,6 +212,10 @@ export function UserProvider({ children }) {
   const toastTimer = useRef(null);
   const submittingRef = useRef(false);
   const submissionKeyRef = useRef("");
+  const currentCustomerIdRef = useRef(currentCustomerId);
+  const recordsOwnerRef = useRef("");
+  const recordsRequestRef = useRef(null);
+  currentCustomerIdRef.current = currentCustomerId;
 
   const showToast = useCallback((message) => {
     setToast(message);
@@ -256,6 +261,8 @@ export function UserProvider({ children }) {
       getUserBookings(),
       getUserShipments(),
     ]);
+    if (currentCustomerIdRef.current !== userId) return;
+
     setEnquiries(
       (enquiryPayload?.data || []).map((item) =>
         mapUserEnquiry(item, userId)
@@ -274,23 +281,47 @@ export function UserProvider({ children }) {
         })
       )
     );
+    recordsOwnerRef.current = userId;
   }, []);
+
+  const ensureUserRecords = useCallback(() => {
+    if (!auth || !currentCustomerId) return Promise.resolve();
+    if (recordsOwnerRef.current === currentCustomerId) {
+      return Promise.resolve();
+    }
+
+    const pendingRequest = recordsRequestRef.current;
+    if (pendingRequest?.userId === currentCustomerId) {
+      return pendingRequest.promise;
+    }
+
+    const userId = currentCustomerId;
+    setRecordsLoading(true);
+    let trackedRequest;
+    trackedRequest = fetchUserRecords(userId).finally(() => {
+      if (recordsRequestRef.current?.promise === trackedRequest) {
+        recordsRequestRef.current = null;
+      }
+      if (currentCustomerIdRef.current === userId) {
+        setRecordsLoading(false);
+      }
+    });
+    recordsRequestRef.current = { userId, promise: trackedRequest };
+    return trackedRequest;
+  }, [auth, currentCustomerId, fetchUserRecords]);
 
   useEffect(() => {
     let active = true;
     refreshUserSession()
-      .then(async (session) => {
+      .then((session) => {
         if (!active || session?.user?.role !== "user") return;
+        currentCustomerIdRef.current = session.user.id;
         setUser(session.user);
         setAuth(true);
-        try {
-          await fetchUserRecords(session.user.id);
-        } catch (error) {
-          if (active) showToast(getApiErrorMessage(error));
-        }
       })
       .catch(() => {
         if (active) {
+          currentCustomerIdRef.current = "";
           setUser(null);
           setAuth(false);
         }
@@ -302,7 +333,7 @@ export function UserProvider({ children }) {
     return () => {
       active = false;
     };
-  }, [fetchUserRecords, showToast]);
+  }, []);
 
   const openConfirm = ({ title, body, okLabel, onConfirm }) => {
     setModal({ title, body, okLabel, onConfirm });
@@ -568,6 +599,12 @@ export function UserProvider({ children }) {
       throw new Error("This account does not have customer access.");
     }
     const signedInUser = session.user;
+    currentCustomerIdRef.current = signedInUser.id;
+    recordsOwnerRef.current = "";
+    recordsRequestRef.current = null;
+    setEnquiries([]);
+    setBookings([]);
+    setShipments({});
     setUser(signedInUser);
     setAuth(true);
     setAuthChecking(false);
@@ -586,11 +623,6 @@ export function UserProvider({ children }) {
         err: Object.keys(nextFieldErrors).length ? previous.err : "",
       };
     });
-    try {
-      await fetchUserRecords(signedInUser.id);
-    } catch (error) {
-      showToast(getApiErrorMessage(error));
-    }
     showToast("You are logged in.");
   };
 
@@ -606,10 +638,14 @@ export function UserProvider({ children }) {
 
   const logoutCustomer = async () => {
     await logoutUserSession();
+    currentCustomerIdRef.current = "";
+    recordsOwnerRef.current = "";
+    recordsRequestRef.current = null;
     setUser(null);
     setEnquiries([]);
     setBookings([]);
     setShipments({});
+    setRecordsLoading(false);
     setAuth(false);
     showToast("You have logged out.");
   };
@@ -658,6 +694,8 @@ export function UserProvider({ children }) {
     enquiries,
     bookings,
     shipments,
+    recordsLoading,
+    ensureUserRecords,
     auth,
     authChecking,
     currentCustomerId,

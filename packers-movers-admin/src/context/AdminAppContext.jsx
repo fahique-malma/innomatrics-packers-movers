@@ -24,12 +24,12 @@ import {
 import {
   ApiRequestError,
   getAdminContacts,
-  getAdminDashboard,
   getAdminEnquiries,
   loginAdmin,
   logoutAdminSession,
   refreshAdminSession,
 } from "@shared/services/api";
+import { summarizeEnquiryStats } from "./adminStats.js";
 
 const BOOKINGS_STORAGE_KEY = "swiftmove.bookings";
 const SHIPMENTS_STORAGE_KEY = "swiftmove.shipments";
@@ -234,6 +234,7 @@ export function AdminProvider({ children }) {
     ),
   });
   const toastTimer = useRef(null);
+  const enquiryFetchRef = useRef(null);
 
   const showToast = useCallback((message) => {
     setToast(message);
@@ -243,43 +244,59 @@ export function AdminProvider({ children }) {
 
   const fetchEnquiries = useCallback(
     async ({ background = false } = {}) => {
+      if (enquiryFetchRef.current) {
+        return enquiryFetchRef.current;
+      }
+
       if (!background) {
         setEnquiryLoading(true);
       }
-      try {
-        const [enquiryPayload, contactPayload, dashboardPayload] =
-          await Promise.all([
+
+      const request = (async () => {
+        try {
+          const [enquiryPayload, contactPayload] = await Promise.all([
             getAdminEnquiries(),
             getAdminContacts(),
-            getAdminDashboard(),
           ]);
-        const databaseEnquiries =
-          enquiryPayload?.data?.enquiries || [];
-        const contactMessages = contactPayload?.data || [];
-        setEnquiries([
-          ...databaseEnquiries.map(mapEnquiry),
-          ...contactMessages.map(mapContactMessage),
-        ]);
-        setDashboardStats(dashboardPayload?.data?.enquiries || null);
-        setEnquiryError("");
-      } catch (error) {
-        setEnquiryError(
-          error instanceof Error
-            ? error.message
-            : "Enquiries could not be loaded."
-        );
-        setDashboardStats(null);
-        if (
-          error instanceof ApiRequestError &&
-          error.status === 401
-        ) {
-          setAuth(false);
-          setRole(null);
-          setAdminUser(null);
+          const databaseEnquiries =
+            enquiryPayload?.data?.enquiries || [];
+          const contactMessages = contactPayload?.data || [];
+          setEnquiries([
+            ...databaseEnquiries.map(mapEnquiry),
+            ...contactMessages.map(mapContactMessage),
+          ]);
+          setDashboardStats(
+            summarizeEnquiryStats(databaseEnquiries, contactMessages)
+          );
+          setEnquiryError("");
+        } catch (error) {
+          setEnquiryError(
+            error instanceof Error
+              ? error.message
+              : "Enquiries could not be loaded."
+          );
+          setDashboardStats(null);
+          if (
+            error instanceof ApiRequestError &&
+            error.status === 401
+          ) {
+            setAuth(false);
+            setRole(null);
+            setAdminUser(null);
+          }
+        } finally {
+          if (!background) {
+            setEnquiryLoading(false);
+          }
         }
+      })();
+      enquiryFetchRef.current = request;
+
+      try {
+        await request;
       } finally {
-        if (!background) {
-          setEnquiryLoading(false);
+        if (enquiryFetchRef.current === request) {
+          enquiryFetchRef.current = null;
         }
       }
     },
@@ -321,14 +338,14 @@ export function AdminProvider({ children }) {
     if (!auth) return undefined;
 
     fetchEnquiries();
-    const interval = window.setInterval(
-      () => fetchEnquiries({ background: true }),
-      20000
-    );
-    const handleVisibility = () => {
-      if (!document.hidden) {
+    const refreshIfVisible = () => {
+      if (document.visibilityState === "visible") {
         fetchEnquiries({ background: true });
       }
+    };
+    const interval = window.setInterval(refreshIfVisible, 30000);
+    const handleVisibility = () => {
+      refreshIfVisible();
     };
     document.addEventListener("visibilitychange", handleVisibility);
 
