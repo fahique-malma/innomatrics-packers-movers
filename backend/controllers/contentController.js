@@ -29,9 +29,6 @@ export const getPublicContent = asyncHandler(async (_request, response) => {
 
 export const getSettings = asyncHandler(async (_request, response) => {
   const settings = await Settings.findOne({ key: "website" }).lean();
-  if (!settings) {
-    throw new ApiError(404, "Website settings are not configured.");
-  }
   response.json({ success: true, data: settings });
 });
 

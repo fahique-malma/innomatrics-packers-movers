@@ -162,6 +162,9 @@ shipments, invoices, and logout revocation, then removes the temporary database.
 - `POST /api/content/enquiries`
 - `POST /api/content/contact`
 
+`GET /api/content/settings` returns `data: null` until website settings have
+been configured. The user website uses its built-in defaults in that case.
+
 ### Administrator
 
 - `GET /api/admin/dashboard`

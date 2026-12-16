@@ -239,6 +239,10 @@ export async function getPublicContent() {
   return request("/content", { auth: false, skipRefresh: true });
 }
 
+export async function getPublicSettings() {
+  return request("/content/settings", { auth: false, skipRefresh: true });
+}
+
 export async function acceptUserQuotation(enquiryId) {
   return request(`/user/enquiries/${enquiryId}/accept`, {
     method: "PATCH",

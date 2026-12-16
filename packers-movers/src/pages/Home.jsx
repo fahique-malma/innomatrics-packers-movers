@@ -209,7 +209,9 @@ const EstimateRoutePreview = React.memo(function EstimateRoutePreview({
   useEffect(() => {
     if (
       (fromCity && toCity) ||
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+      window.matchMedia(
+        "(prefers-reduced-motion: reduce), (max-width: 700px)",
+      ).matches ||
       ESTIMATE_PREVIEW_ROUTES.length < 2
     ) {
       return undefined;
@@ -302,7 +304,7 @@ const Home = () => {
       "[data-reveal], [data-reveal-stagger] > *",
     );
     const prefersReducedMotion = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
+      "(prefers-reduced-motion: reduce), (max-width: 700px)",
     ).matches;
     const showAll = () => {
       targets.forEach((target) => target.classList.add("is-visible"));
@@ -329,7 +331,7 @@ const Home = () => {
   useEffect(() => {
     let frame = 0;
     const prefersReducedMotion = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
+      "(prefers-reduced-motion: reduce), (max-width: 700px)",
     ).matches;
 
     const updateScrollMotion = () => {

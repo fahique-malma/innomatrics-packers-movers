@@ -297,6 +297,30 @@ body {
 }
 
 @media (max-width: 700px) {
+  .animated-page-backdrop,
+  .animated-page-backdrop__orb,
+  .animated-page-backdrop__dots,
+  .animated-page-backdrop__curves path,
+  .animated-page-backdrop__particles {
+    animation: none;
+    will-change: auto;
+  }
+
+  .animated-page-backdrop {
+    background-size: 100% 100%;
+  }
+
+  .page-transition-shell {
+    animation: none;
+  }
+
+  .route-section,
+  .route-section.is-visible {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+
   .animated-page-backdrop__orb.orb-one {
     left: -150px;
   }

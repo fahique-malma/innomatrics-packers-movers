@@ -53,6 +53,13 @@ test("health endpoint reports a connected database", async () => {
   assert.equal(response.body.data.mongodb.database, undefined);
 });
 
+test("public settings endpoint returns null when settings are unconfigured", async () => {
+  const response = await request(app).get("/api/content/settings");
+  assert.equal(response.status, 200);
+  assert.equal(response.body.success, true);
+  assert.equal(response.body.data, null);
+});
+
 test("auth startup configuration rejects missing secrets and invalid expiry values", () => {
   const originalEnvironment = {
     JWT_SECRET: process.env.JWT_SECRET,
@@ -637,6 +644,11 @@ test("manages users, settings, services, FAQs, and contact messages", async () =
       rates: { "2 BHK": 12000 },
     });
   assert.equal(settings.status, 200);
+
+  const publicSettings = await request(app).get("/api/content/settings");
+  assert.equal(publicSettings.status, 200);
+  assert.equal(publicSettings.body.data.brand, "SwiftMove");
+  assert.equal(publicSettings.body.data.phone, "9586321047");
 
   const service = await request(app)
     .post("/api/admin/content/services")

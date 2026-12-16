@@ -21,7 +21,7 @@ import {
   getUserBookings,
   getUserEnquiries,
   getUserShipments,
-  getPublicContent,
+  getPublicSettings,
   getApiErrorMessage,
   loginUser,
   logoutUserSession,
@@ -265,10 +265,10 @@ export function UserProvider({ children }) {
 
   useEffect(() => {
     let active = true;
-    getPublicContent()
+    getPublicSettings()
       .then((payload) => {
-        if (!active || !payload?.data?.settings) return;
-        const settings = normalizeSettings(payload.data.settings);
+        if (!active || !payload?.data) return;
+        const settings = normalizeSettings(payload.data);
         setBrand(settings.brand);
         setPhone(settings.phone);
         setContactEmail(settings.contactEmail);

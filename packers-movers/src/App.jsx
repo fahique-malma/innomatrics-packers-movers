@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef } from "react";
 import {
   BrowserRouter,
   Navigate,
@@ -7,7 +7,6 @@ import {
   useLocation,
 } from "react-router-dom";
 import { UserProvider } from "./context/UserAppContext";
-import { useUserApp } from "./context/useUserApp";
 import Navbar from "./components/Navbar";
 import Footer from "./components/Footer";
 import CommonQuestions from "./components/CommonQuestions";
@@ -16,9 +15,6 @@ import FloatingActions from "./components/FloatingActions";
 import Toast from "./components/Toast";
 import ConfirmModal from "./components/ConfirmModal";
 import AuthModal from "./components/AuthModal";
-import CursorEffect from "@shared/components/CursorEffect";
-import WebsitePreloader from "@shared/components/WebsitePreloader";
-import { shouldShowPreloader } from "@shared/components/preloaderSession";
 import Home from "./pages/Home";
 const About = lazy(() => import("./pages/About"));
 const Services = lazy(() => import("./pages/Services"));
@@ -48,11 +44,7 @@ function ScrollToTop() {
 
 function AppRoutes() {
   const { pathname } = useLocation();
-  const { brand } = useUserApp();
   const pageMotionRef = useRef(null);
-  const [preloaderVisible, setPreloaderVisible] = useState(() =>
-    shouldShowPreloader()
-  );
 
   useEffect(() => {
     const root = pageMotionRef.current;
@@ -92,7 +84,7 @@ function AppRoutes() {
       targets.forEach((target) => target.classList.add("is-visible"));
     };
     const prefersReducedMotion = window.matchMedia(
-      "(prefers-reduced-motion: reduce)"
+      "(prefers-reduced-motion: reduce), (max-width: 700px)"
     ).matches;
 
     if (!window.IntersectionObserver || prefersReducedMotion) {
@@ -129,12 +121,7 @@ function AppRoutes() {
       <ScrollToTop />
       <Navbar />
       <main
-        className={[
-          "page-transition-shell",
-          preloaderVisible ? "preloader-active" : "",
-        ]
-          .filter(Boolean)
-          .join(" ")}
+        className="page-transition-shell"
         id="app"
         ref={pageMotionRef}
         key={pathname}
@@ -219,12 +206,6 @@ function AppRoutes() {
       <Toast />
       <ConfirmModal />
       <AuthModal />
-      <CursorEffect />
-      <WebsitePreloader
-        visible={preloaderVisible}
-        onComplete={() => setPreloaderVisible(false)}
-        brand={brand}
-      />
     </>
   );
 }
