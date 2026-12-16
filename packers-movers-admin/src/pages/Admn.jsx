@@ -18,6 +18,7 @@ import {
 import {
   calculateInventoryItemTotal,
   calculateInventorySubtotal,
+  calculateQuotationPricing,
   resolveInventorySubtotal,
 } from "@shared/data/pricing.js";
 import "../styles/admin.css";
@@ -1658,10 +1659,13 @@ const Admn = ({ section = "dashboard" }) => {
           .filter(
             (line) => !/^transport(?:ation)?\b/i.test(String(line.d || "").trim())
           );
-        const additionalTotal = additionalLineEntries.reduce(
-          (sum, line) => sum + (Number(line.a) || 0),
-          0
-        );
+        const quotationPricing = calculateQuotationPricing({
+          inventory: quotationInventory,
+          transportAmount: transportTotal,
+          additionalCharges: additionalLineEntries.map((line) => line.a),
+          taxRate: Number(quotationTaxRate) || 0,
+        });
+        const additionalTotal = quotationPricing?.additionalTotal ?? null;
         const transportPricingReady = isLocked
           ? Number.isFinite(transportTotal)
           : routeRule ||
@@ -1669,15 +1673,11 @@ const Admn = ({ section = "dashboard" }) => {
         const pricingReady =
           !hasUnpricedQuotationInventory &&
           inventoryTotal !== null &&
-          transportPricingReady;
-        const subtotal = pricingReady
-          ? inventoryTotal + transportTotal + additionalTotal
-          : null;
-        const taxAmount =
-          subtotal === null
-            ? null
-            : Math.round(subtotal * (Number(quotationTaxRate) || 0)) / 100;
-        const total = subtotal === null ? null : subtotal + taxAmount;
+          transportPricingReady &&
+          quotationPricing !== null;
+        const subtotal = pricingReady ? quotationPricing.subtotal : null;
+        const taxAmount = pricingReady ? quotationPricing.taxAmount : null;
+        const total = pricingReady ? quotationPricing.total : null;
         const staffEstimate = calculateEstimate({
           houseType: selectedEnquiry.type,
           fromCity: selectedEnquiry.from,
@@ -2089,7 +2089,7 @@ const Admn = ({ section = "dashboard" }) => {
                           </tr>
                         ))}
                         <tr><td>Transportation charges</td><td>{transportPricingReady ? formatINR(transportTotal) : "—"}</td></tr>
-                        <tr><td>Additional charges</td><td>{formatINR(additionalTotal)}</td></tr>
+                        <tr><td>Additional charges</td><td>{additionalTotal === null ? "—" : formatINR(additionalTotal)}</td></tr>
                         <tr><td>Inventory subtotal</td><td>{inventoryTotal === null ? "—" : formatINR(inventoryTotal)}</td></tr>
                         <tr><td>Subtotal</td><td>{subtotal === null ? "—" : formatINR(subtotal)}</td></tr>
                         <tr><td>Taxes ({Number(quotationTaxRate) || 0}%)</td><td>{taxAmount === null ? "—" : formatINR(taxAmount)}</td></tr>

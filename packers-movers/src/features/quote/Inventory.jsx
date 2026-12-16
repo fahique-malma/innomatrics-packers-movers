@@ -117,18 +117,7 @@ const Inventory = () => {
                   const qty = quote.inv[item.name] || 0;
                   return (
                     <div className="it" key={item._id || item.name}>
-                      <span>
-                        {item.name}
-                        <span className="mu">
-                          {" · "}
-                          {new Intl.NumberFormat("en-IN", {
-                            style: "currency",
-                            currency: "INR",
-                            maximumFractionDigits: 2,
-                          }).format(Number(item.price) || 0)}{" "}
-                          per item
-                        </span>
-                      </span>
+                      <span>{item.name}</span>
                       <span className="q">
                         <button
                           type="button"

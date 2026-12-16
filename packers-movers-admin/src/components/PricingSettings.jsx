@@ -1,4 +1,7 @@
 import React, { useState } from "react";
+import { INVENTORY_CATEGORIES } from "@shared/data/mockData";
+
+const INVENTORY_CATEGORY_OPTIONS = Object.keys(INVENTORY_CATEGORIES);
 
 function getRoutePrice(rule) {
   return (
@@ -170,7 +173,6 @@ const PricingSettings = ({ draft, onChange }) => {
               onChange({
                 ...draft,
                 inventoryItems: [
-                  ...draft.inventoryItems,
                   {
                     id: "",
                     name: "",
@@ -179,6 +181,7 @@ const PricingSettings = ({ draft, onChange }) => {
                     price: "",
                     active: true,
                   },
+                  ...draft.inventoryItems,
                 ],
               })
             }
@@ -199,6 +202,25 @@ const PricingSettings = ({ draft, onChange }) => {
                       updateItem(index, "name", event.target.value)
                     }
                   />
+                </label>
+                <label>
+                  Category
+                  <select
+                    value={
+                      INVENTORY_CATEGORY_OPTIONS.includes(item.category)
+                        ? item.category
+                        : "Other"
+                    }
+                    onChange={(event) =>
+                      updateItem(index, "category", event.target.value)
+                    }
+                  >
+                    {INVENTORY_CATEGORY_OPTIONS.map((category) => (
+                      <option key={category} value={category}>
+                        {category}
+                      </option>
+                    ))}
+                  </select>
                 </label>
                 <label>
                   Price (₹)

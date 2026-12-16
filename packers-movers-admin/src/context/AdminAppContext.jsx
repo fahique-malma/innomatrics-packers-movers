@@ -10,6 +10,7 @@ import {
   DEFAULT_INVENTORY_ITEMS,
   DEFAULT_RATE_PER_KM,
   HOUSE_RATES,
+  INVENTORY_CATEGORIES,
   PHONE,
   SHIPMENT_STAGES,
   formatINR,
@@ -18,6 +19,7 @@ import {
 import {
   calculateInventoryItemTotal,
   calculateInventorySubtotal,
+  calculateQuotationPricing,
   findInventoryCatalogItem,
   resolveInventorySubtotal,
   resolveInventoryUnitPrice,
@@ -50,6 +52,8 @@ import {
   updateAdminUserStatus,
 } from "@shared/services/api";
 import { summarizeEnquiryStats } from "./adminStats.js";
+
+const INVENTORY_CATEGORY_NAMES = Object.keys(INVENTORY_CATEGORIES);
 
 function normalizeAdminSettings(settings = {}) {
   const savedRates =
@@ -89,7 +93,9 @@ function normalizeAdminSettings(settings = {}) {
     ).map((item) => ({
       id: item._id || item.id || "",
       name: item.name || "",
-      category: item.category || "Other",
+      category: INVENTORY_CATEGORY_NAMES.includes(item.category)
+        ? item.category
+        : "Other",
       description: item.description || "",
       price:
         item.price === null || item.price === undefined
@@ -761,7 +767,9 @@ export function AdminProvider({ children }) {
       const inventoryCatalog = (settings.inventoryItems || []).map((item) => ({
         ...(item.id ? { _id: item.id } : {}),
         name: String(item.name || "").trim(),
-        category: String(item.category || "Other").trim(),
+        category: INVENTORY_CATEGORY_NAMES.includes(item.category)
+          ? item.category
+          : "Other",
         price:
           String(item.price ?? "").trim() === ""
             ? null
@@ -928,22 +936,9 @@ export function AdminProvider({ children }) {
     const inventory = enquiry.quote?.inventory?.length
       ? enquiry.quote.inventory
       : enquiry.inventorySnapshot || [];
-    if (
-      !enquiry.quote &&
-      inventory.some(
-        (item) =>
-          item.unitPrice === null ||
-          item.unitPrice === undefined ||
-          item.totalPrice === null ||
-          item.totalPrice === undefined
-      )
-    ) {
+    if (calculateInventorySubtotal(inventory) === null) {
       return "Configure a price for every inventory item before saving this quotation.";
     }
-    const inventoryTotal = inventory.reduce(
-      (sum, item) => sum + (Number(item.totalPrice) || 0),
-      0
-    );
     if (lines.some((line) => !String(line.d).trim())) {
       return "Enter a description for every quotation line.";
     }
@@ -988,13 +983,16 @@ export function AdminProvider({ children }) {
     if (!routeRule && transportAmount <= 0) {
       return "Enter the verified distance to calculate transportation at the default per-kilometre rate.";
     }
-    const subtotal =
-      inventoryTotal +
-      transportAmount +
-      lines.reduce((sum, line) => sum + (Number(line.a) || 0), 0);
-    const taxAmount = Math.round(subtotal * rate) / 100;
-    const total = subtotal + taxAmount;
-    if (total <= 0) {
+    const pricing = calculateQuotationPricing({
+      inventory,
+      transportAmount,
+      additionalCharges: lines.map((line) => line.a),
+      taxRate: rate,
+    });
+    if (!pricing) {
+      return "Quotation pricing contains an invalid amount.";
+    }
+    if (pricing.total <= 0) {
       return "Quotation total must be greater than ₹0. Enter a positive amount.";
     }
 

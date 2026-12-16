@@ -64,6 +64,47 @@ export function calculateInventorySubtotal(items = []) {
   return Math.round(total * 100) / 100;
 }
 
+export function calculateQuotationPricing({
+  inventory = [],
+  transportAmount,
+  additionalCharges = [],
+  taxRate = 0,
+} = {}) {
+  const inventoryTotal = calculateInventorySubtotal(inventory);
+  const transportation = amountOrNull(transportAmount);
+  const rate = Number(taxRate);
+  const additionalAmounts = additionalCharges.map(amountOrNull);
+  if (
+    inventoryTotal === null ||
+    transportation === null ||
+    !Number.isFinite(rate) ||
+    rate < 0 ||
+    rate > 100 ||
+    additionalAmounts.some((amount) => amount === null)
+  ) {
+    return null;
+  }
+
+  const additionalTotal =
+    Math.round(additionalAmounts.reduce((sum, amount) => sum + amount, 0) * 100) /
+    100;
+  const subtotal =
+    Math.round((inventoryTotal + transportation + additionalTotal) * 100) /
+    100;
+  const taxAmount = Math.round(subtotal * rate) / 100;
+  const total = Math.round((subtotal + taxAmount) * 100) / 100;
+
+  return {
+    inventoryTotal,
+    transportAmount: transportation,
+    additionalTotal,
+    subtotal,
+    taxRate: rate,
+    taxAmount,
+    total,
+  };
+}
+
 export function resolveInventorySubtotal(items = [], savedTotal) {
   const savedAmount = amountOrNull(savedTotal);
   if (savedAmount !== null && savedAmount > 0) return savedAmount;

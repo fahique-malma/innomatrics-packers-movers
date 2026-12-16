@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   calculateInventorySubtotal,
+  calculateQuotationPricing,
   findInventoryCatalogItem,
   resolveInventorySubtotal,
   resolveInventoryUnitPrice,
@@ -51,5 +52,36 @@ test("inventory totals never treat missing item prices as zero", () => {
       0
     ),
     5000
+  );
+});
+
+test("quotation pricing includes inventory, transport, additional charges, and tax", () => {
+  assert.deepEqual(
+    calculateQuotationPricing({
+      inventory: [
+        { name: "Sofa", quantity: 3, unitPrice: 2000 },
+        { name: "Chair", quantity: 2, unitPrice: 500 },
+      ],
+      transportAmount: 1200,
+      additionalCharges: [500],
+      taxRate: 18,
+    }),
+    {
+      inventoryTotal: 7000,
+      transportAmount: 1200,
+      additionalTotal: 500,
+      subtotal: 8700,
+      taxRate: 18,
+      taxAmount: 1566,
+      total: 10266,
+    }
+  );
+  assert.equal(
+    calculateQuotationPricing({
+      inventory: [{ name: "Sofa", quantity: 1 }],
+      transportAmount: 100,
+      taxRate: 0,
+    }),
+    null
   );
 });

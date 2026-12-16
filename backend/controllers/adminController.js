@@ -7,6 +7,7 @@ import Settings from "../models/Settings.js";
 import Shipment from "../models/Shipment.js";
 import User from "../models/User.js";
 import {
+  calculateQuotationPricing,
   findInventoryCatalogItem,
   resolveInventorySubtotal,
   resolveInventoryUnitPrice,
@@ -486,10 +487,26 @@ export const saveQuotation = asyncHandler(async (request, response) => {
     throw new ApiError(409, "An approved quotation cannot be changed.");
   }
 
+  if (!Array.isArray(request.body.lines)) {
+    throw new ApiError(422, "Quotation charges must be provided as a list.");
+  }
   const submittedLines = request.body.lines.map((line) => ({
-    description: line.description,
+    description: String(line.description || "").trim(),
     amount: Number(line.amount),
   }));
+  if (
+    submittedLines.some(
+      (line) =>
+        !line.description ||
+        !Number.isFinite(line.amount) ||
+        line.amount < 0
+    )
+  ) {
+    throw new ApiError(
+      422,
+      "Every quotation charge needs a description and a non-negative amount."
+    );
+  }
   const settings = await Settings.findOne({ key: "website" }).lean();
   const configuredItems = settings?.inventoryItems || [];
   const legacyInventoryEntries =
@@ -521,10 +538,6 @@ export const saveQuotation = asyncHandler(async (request, response) => {
       totalPrice: Math.round(unitPrice * item.quantity * 100) / 100,
     };
   });
-  const inventoryTotal = inventory.reduce(
-    (sum, item) => sum + item.totalPrice,
-    0
-  );
   const additionalLines = submittedLines.filter(
     (line) => !/^transport(?:ation)?\b/i.test(line.description.trim())
   );
@@ -582,15 +595,22 @@ export const saveQuotation = asyncHandler(async (request, response) => {
     ...additionalLines,
     { description: transportDescription, amount: transportAmount },
   ];
-  const subtotal =
-    inventoryTotal +
-    transportAmount +
-    additionalLines.reduce((sum, line) => sum + line.amount, 0);
   const taxRate = Number(
     request.body.taxRate ?? settings?.taxRate ?? 0
   );
-  const taxAmount = Math.round(subtotal * taxRate) / 100;
-  const total = subtotal + taxAmount;
+  if (!Number.isFinite(taxRate) || taxRate < 0 || taxRate > 100) {
+    throw new ApiError(422, "Tax rate must be between 0 and 100 percent.");
+  }
+  const pricing = calculateQuotationPricing({
+    inventory,
+    transportAmount,
+    additionalCharges: additionalLines.map((line) => line.amount),
+    taxRate,
+  });
+  if (!pricing) {
+    throw new ApiError(422, "Quotation pricing contains an invalid amount.");
+  }
+  const { inventoryTotal, taxAmount, total } = pricing;
   if (total <= 0) {
     throw new ApiError(422, "Quotation total must be greater than zero.");
   }
