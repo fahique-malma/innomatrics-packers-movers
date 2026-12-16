@@ -71,7 +71,9 @@ const Dashboard = () => {
     packing: enquiry.pack,
     inventory: enquiry.quote.inventory || [],
     inventoryTotal: enquiry.quote.inventoryTotal || 0,
-    lines: enquiry.quote.lines || [],
+    lines: (enquiry.quote.lines || []).filter(
+      (line) => !/^transport(?:ation)?\b/i.test(line.d || "")
+    ),
     transportationTotal: (enquiry.quote.lines || [])
       .filter((line) => /transport/i.test(line.d))
       .reduce((sum, line) => sum + (Number(line.a) || 0), 0),
@@ -704,7 +706,9 @@ const Dashboard = () => {
               <table>
                 <thead><tr><th>Description</th><th>Amount</th></tr></thead>
                 <tbody>
-                  {(previewQuotation.quote.lines || []).map((line, index) => (
+                  {(previewQuotation.quote.lines || [])
+                    .filter((line) => !/^transport(?:ation)?\b/i.test(line.d || ""))
+                    .map((line, index) => (
                     <tr key={`${line.d}-${index}`}>
                       <td data-label="Description">{line.d}</td>
                       <td data-label="Amount">{new Intl.NumberFormat("en-IN", {
@@ -714,7 +718,9 @@ const Dashboard = () => {
                       }).format(Number(line.a) || 0)}</td>
                     </tr>
                   ))}
-                  {!previewQuotation.quote.lines.length && (
+                  {!(previewQuotation.quote.lines || []).some(
+                    (line) => !/^transport(?:ation)?\b/i.test(line.d || "")
+                  ) && (
                     <tr><td colSpan="2">No additional charges</td></tr>
                   )}
                   <tr>

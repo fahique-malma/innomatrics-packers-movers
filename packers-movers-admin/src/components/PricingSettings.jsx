@@ -282,6 +282,21 @@ const PricingSettings = ({ draft, onChange }) => {
             onChange({ ...draft, defaultRatePerKm: event.target.value })
           }
         />
+        <label htmlFor="settings-tax-rate">Quotation tax rate (%)</label>
+        <input
+          id="settings-tax-rate"
+          type="number"
+          min="0"
+          max="100"
+          step="0.01"
+          value={draft.taxRate}
+          onChange={(event) =>
+            onChange({ ...draft, taxRate: event.target.value })
+          }
+        />
+        <p className="mu">
+          Tax defaults to 0%. Configure the applicable rate for new quotations.
+        </p>
         {draft.distancePricing.length ? (
           <div className="admin-pricing-list">
               {draft.distancePricing.map((rule, index) => (

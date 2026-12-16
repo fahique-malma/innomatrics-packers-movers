@@ -542,7 +542,7 @@ function ManagementPagination({ page, pages, total, onPageChange }) {
   );
 }
 
-function DetailsDialog({ title, onClose, children }) {
+function DetailsDialog({ title, onClose, children, className = "" }) {
   useEffect(() => {
     const closeOnEscape = (event) => {
       if (event.key === "Escape") onClose();
@@ -559,7 +559,7 @@ function DetailsDialog({ title, onClose, children }) {
       }}
     >
       <section
-        className="admin-detail-dialog"
+        className={`admin-detail-dialog ${className}`.trim()}
         role="dialog"
         aria-modal="true"
         aria-label={title}
@@ -854,9 +854,7 @@ const Admn = ({ section = "dashboard" }) => {
     inventoryItems,
     distancePricing,
     defaultRatePerKm,
-    quotationTerms,
-    quotationValidityDays,
-    paymentInformation,
+    taxRate,
     saveAdminSettings,
     saveAdminProfile,
     changeAdminPassword,
@@ -916,14 +914,11 @@ const Admn = ({ section = "dashboard" }) => {
     brand,
     phone,
     contactEmail,
-    logoUrl,
     rates: { ...rates },
     inventoryItems: [...inventoryItems],
     distancePricing: [...distancePricing],
     defaultRatePerKm,
-    quotationTerms,
-    quotationValidityDays,
-    paymentInformation,
+    taxRate,
   }));
   const [settingsError, setSettingsError] = useState("");
   const [profileDraft, setProfileDraft] = useState({
@@ -945,27 +940,21 @@ const Admn = ({ section = "dashboard" }) => {
       brand,
       phone,
       contactEmail,
-      logoUrl,
       rates: { ...rates },
       inventoryItems: [...inventoryItems],
       distancePricing: [...distancePricing],
       defaultRatePerKm,
-      quotationTerms,
-      quotationValidityDays,
-      paymentInformation,
+      taxRate,
     });
   }, [
     brand,
     contactEmail,
-    logoUrl,
     defaultRatePerKm,
     distancePricing,
     inventoryItems,
-    paymentInformation,
     phone,
-    quotationTerms,
-    quotationValidityDays,
     rates,
+    taxRate,
   ]);
 
   useEffect(() => {
@@ -1165,8 +1154,17 @@ const Admn = ({ section = "dashboard" }) => {
     null;
 
   useEffect(() => {
-    setQuotationTaxRate(Number(selectedQuotation?.quote?.taxRate) || 0);
-  }, [selectedQuotation?.id, selectedQuotation?.quote?.taxRate]);
+    setQuotationTaxRate(
+      selectedQuotation?.quote?.approved
+        ? Number(selectedQuotation.quote.taxRate) || 0
+        : Number(taxRate)
+    );
+  }, [
+    selectedQuotation?.id,
+    selectedQuotation?.quote?.approved,
+    selectedQuotation?.quote?.taxRate,
+    taxRate,
+  ]);
 
   useEffect(() => {
     setQuotationDistanceKm(
@@ -1582,31 +1580,63 @@ const Admn = ({ section = "dashboard" }) => {
         const quotationInventory = selectedEnquiry.quote
           ? selectedEnquiry.quote.inventory || []
           : selectedEnquiry.inventorySnapshot || [];
-        const inventoryTotal = selectedEnquiry.quote
-          ? Number(selectedEnquiry.quote.inventoryTotal) || 0
-          : (selectedEnquiry.inventorySnapshot || []).reduce(
+        const isLocked = !!selectedEnquiry.bookingId;
+        const inventoryTotal = isLocked
+          ? Number(selectedEnquiry.quote?.inventoryTotal) || 0
+          : quotationInventory.reduce(
               (sum, item) => sum + (Number(item.totalPrice) || 0),
               0
             );
         const distanceSnapshot = selectedEnquiry.distanceSnapshot;
+        const routeRule = distancePricing.find(
+          (rule) =>
+            rule.origin.trim().toLowerCase() ===
+              selectedEnquiry.from.trim().toLowerCase() &&
+            rule.destination.trim().toLowerCase() ===
+              selectedEnquiry.to.trim().toLowerCase()
+        );
+        const savedDistance =
+          selectedEnquiry.quote?.distanceKm ??
+          distanceSnapshot?.distanceKm ??
+          "";
+        const verifiedDistance = Number(
+          String(quotationDistanceKm ?? "").trim() !== ""
+            ? quotationDistanceKm
+            : savedDistance
+        );
         const distancePricingNeedsInput =
-          distanceSnapshot &&
-          (distanceSnapshot.transportAmount === null ||
-            distanceSnapshot.transportAmount === undefined) &&
-          Number(distanceSnapshot.pricePerKm) > 0;
-        const quotationDistanceRate =
-          selectedEnquiry.quote?.distanceRatePerKm ??
-          distanceSnapshot?.pricePerKm ??
-          defaultRatePerKm;
-        const lineTotal = lines.reduce(
+          !routeRule &&
+          (!Number.isFinite(verifiedDistance) || verifiedDistance <= 0);
+        const quotationDistanceRate = Number(defaultRatePerKm) || 0;
+        const transportTotal = isLocked
+          ? Number(selectedEnquiry.quote?.transportAmount) ||
+            lines
+              .filter((line) => /transport/i.test(line.d))
+              .reduce((sum, line) => sum + (Number(line.a) || 0), 0)
+          : routeRule
+            ? Math.round(
+                (Math.max(
+                  Number(routeRule.minimumCharge || 0),
+                  Number(routeRule.distanceKm) * Number(routeRule.pricePerKm)
+                ) +
+                  Number(routeRule.additionalCharge || 0)) *
+                  100
+              ) / 100
+            : Number.isFinite(verifiedDistance) && verifiedDistance > 0
+              ? Math.round(
+                  verifiedDistance * quotationDistanceRate * 100
+                ) / 100
+              : 0;
+        const additionalLineEntries = lines
+          .map((line, index) => ({ ...line, index }))
+          .filter(
+            (line) => !/^transport(?:ation)?\b/i.test(String(line.d || "").trim())
+          );
+        const additionalTotal = additionalLineEntries.reduce(
           (sum, line) => sum + (Number(line.a) || 0),
           0
         );
-        const transportTotal = lines
-          .filter((line) => /transport/i.test(line.d))
-          .reduce((sum, line) => sum + (Number(line.a) || 0), 0);
-        const additionalTotal = lineTotal - transportTotal;
-        const subtotal = inventoryTotal + lineTotal;
+        const subtotal = inventoryTotal + transportTotal + additionalTotal;
         const taxAmount =
           Math.round(subtotal * (Number(quotationTaxRate) || 0)) / 100;
         const total = subtotal + taxAmount;
@@ -1621,11 +1651,15 @@ const Admn = ({ section = "dashboard" }) => {
           floor: selectedEnquiry.floor,
           rates,
         });
-        const isLocked = !!selectedEnquiry.bookingId;
-        const quotationSaved = isQuoteSavedMatch({
-          ...selectedEnquiry,
-          taxRate: quotationTaxRate,
-        });
+        const quotationSaved =
+          isQuoteSavedMatch({
+            ...selectedEnquiry,
+            taxRate: quotationTaxRate,
+          }) &&
+          (isLocked ||
+            (Number(selectedEnquiry.quote?.inventoryTotal) === inventoryTotal &&
+              Number(selectedEnquiry.quote?.transportAmount) ===
+                transportTotal));
         const statusText =
           (isLocked
             ? `Booked as ${selectedEnquiry.bookingId} (locked)`
@@ -1730,6 +1764,7 @@ const Admn = ({ section = "dashboard" }) => {
               <DetailsDialog
                 title={`Quotation · ${selectedEnquiry.id}`}
                 onClose={() => setQuotationDetailsOpen(false)}
+                className="admin-quotation-dialog"
               >
                 <EnquiryDetailsCard enquiry={selectedEnquiry} />
 
@@ -1747,18 +1782,18 @@ const Admn = ({ section = "dashboard" }) => {
 
                 <div className="c w">
               <h3>Quotation</h3>
-              {lines.map((line, idx) => (
-                <div className="r2" style={{ marginBottom: "8px" }} key={idx}>
+              {additionalLineEntries.map((line) => (
+                <div className="r2 admin-quotation-charge-row" style={{ marginBottom: "8px" }} key={line.index}>
                   <input
                     disabled={isLocked}
                     value={line.d}
-                    placeholder="e.g. Packing and transport"
+                    placeholder="Additional charge description"
                     aria-label="Description"
                     onChange={(e) => {
                       setQuoteErr("");
                       updateQuotationLine(
                         selectedEnquiry.id,
-                        idx,
+                        line.index,
                         "d",
                         e.target.value
                       );
@@ -1776,7 +1811,7 @@ const Admn = ({ section = "dashboard" }) => {
                         setQuoteErr("");
                         updateQuotationLine(
                           selectedEnquiry.id,
-                          idx,
+                          line.index,
                           "a",
                           e.target.value
                         );
@@ -1790,7 +1825,7 @@ const Admn = ({ section = "dashboard" }) => {
                       onClick={() => {
                         const err = removeQuotationLine(
                           selectedEnquiry.id,
-                          idx
+                          line.index
                         );
                         setQuoteErr(err);
                       }}
@@ -1810,13 +1845,10 @@ const Admn = ({ section = "dashboard" }) => {
                   addQuotationLine(selectedEnquiry.id);
                 }}
               >
-                Add line
+                Add additional charge
               </button>
 
-              <p>
-                <b>Subtotal: {formatINR(subtotal)}</b>
-              </p>
-              {distancePricingNeedsInput && (
+              {!routeRule && (
                 <>
                   <label htmlFor="quotation-distance-km">
                     Verified distance (km) · default rate{" "}
@@ -1833,36 +1865,20 @@ const Admn = ({ section = "dashboard" }) => {
                       const value = event.target.value;
                       setQuoteErr("");
                       setQuotationDistanceKm(value);
-                      const lineIndex = lines.findIndex((line) =>
-                        line.d.startsWith("Transportation · default rate")
-                      );
-                      const index = lineIndex < 0 ? lines.length : lineIndex;
-                      if (lineIndex < 0) {
-                        addQuotationLine(selectedEnquiry.id);
-                      }
-                      const distance = Number(value);
-                      const hasDistance =
-                        value.trim() !== "" && Number.isFinite(distance);
-                      updateQuotationLine(
-                        selectedEnquiry.id,
-                        index,
-                        "d",
-                        hasDistance
-                          ? `Transportation · default rate · ${distance} km × ${formatINR(quotationDistanceRate)}/km`
-                          : "Transportation · default rate · enter verified distance"
-                      );
-                      updateQuotationLine(
-                        selectedEnquiry.id,
-                        index,
-                        "a",
-                        hasDistance
-                          ? Math.round(distance * quotationDistanceRate * 100) /
-                              100
-                          : 0
-                      );
                     }}
                   />
                 </>
+              )}
+              {routeRule && (
+                <p className="admin-quotation-transport-note">
+                  Transportation for {routeRule.origin} → {routeRule.destination}:{" "}
+                  <b>{formatINR(transportTotal)}</b>
+                </p>
+              )}
+              {!routeRule && !distancePricingNeedsInput && (
+                <p className="admin-quotation-transport-note">
+                  Default-rate transportation: <b>{formatINR(transportTotal)}</b>
+                </p>
               )}
               <label htmlFor="quotation-tax-rate">Tax rate (%)</label>
               <input
@@ -1899,9 +1915,7 @@ const Admn = ({ section = "dashboard" }) => {
                     saveQuotation(
                       selectedEnquiry.id,
                       quotationTaxRate,
-                      distancePricingNeedsInput
-                        ? quotationDistanceKm
-                        : undefined
+                      routeRule ? undefined : quotationDistanceKm
                     ).then(setQuoteErr);
                   }}
                 >
@@ -1989,7 +2003,7 @@ const Admn = ({ section = "dashboard" }) => {
                             ))}
                             <tr>
                               <td colSpan="3"><b>Inventory subtotal</b></td>
-                              <td colSpan="2"><b>{formatINR(inventoryTotal)}</b></td>
+                              <td><b>{formatINR(inventoryTotal)}</b></td>
                             </tr>
                           </tbody>
                         </table>
@@ -2001,7 +2015,7 @@ const Admn = ({ section = "dashboard" }) => {
                     <table className="admin-data-table">
                       <thead><tr><th>Description</th><th>Amount</th></tr></thead>
                       <tbody>
-                        {lines.map((line, index) => (
+                        {additionalLineEntries.map((line, index) => (
                           <tr key={`${line.d}-${index}`}>
                             <td>{line.d || "—"}</td>
                             <td>{Number.isNaN(line.a) ? "—" : formatINR(line.a)}</td>
@@ -2018,21 +2032,21 @@ const Admn = ({ section = "dashboard" }) => {
                   </div>
                   <p>
                     <b>Validity:</b>{" "}
-                    {selectedEnquiry.quote?.validityDays || quotationValidityDays} days
+                    {selectedEnquiry.quote?.validityDays || 15} days
                   </p>
-                  {(selectedEnquiry.quote?.terms || quotationTerms) && (
+                  {selectedEnquiry.quote?.terms && (
                     <div>
                       <b>Terms and conditions</b>
                       <p className="admin-document-terms">
-                        {selectedEnquiry.quote?.terms || quotationTerms}
+                        {selectedEnquiry.quote.terms}
                       </p>
                     </div>
                   )}
-                  {(selectedEnquiry.quote?.paymentInformation || paymentInformation) && (
+                  {selectedEnquiry.quote?.paymentInformation && (
                     <div>
                       <b>Payment information</b>
                       <p className="admin-document-terms">
-                        {selectedEnquiry.quote?.paymentInformation || paymentInformation}
+                        {selectedEnquiry.quote.paymentInformation}
                       </p>
                     </div>
                   )}
@@ -2066,7 +2080,7 @@ const Admn = ({ section = "dashboard" }) => {
                           packing: selectedEnquiry.pack,
                           inventory: quotationInventory,
                           inventoryTotal,
-                          lines: lines.map((line) => ({
+                          lines: additionalLineEntries.map((line) => ({
                             description: line.d,
                             amount: line.a,
                           })),
@@ -2076,13 +2090,10 @@ const Admn = ({ section = "dashboard" }) => {
                           taxRate: Number(quotationTaxRate) || 0,
                           taxAmount,
                           total,
-                          terms: selectedEnquiry.quote?.terms || quotationTerms,
-                          validity:
-                            selectedEnquiry.quote?.validityDays ||
-                            quotationValidityDays,
+                          terms: selectedEnquiry.quote?.terms,
+                          validity: selectedEnquiry.quote?.validityDays,
                           paymentInformation:
-                            selectedEnquiry.quote?.paymentInformation ||
-                            paymentInformation,
+                            selectedEnquiry.quote?.paymentInformation,
                         });
                         if (!opened) {
                           showToast("Allow pop-ups to print this quotation.");
@@ -2120,7 +2131,7 @@ const Admn = ({ section = "dashboard" }) => {
                           packing: selectedEnquiry.pack,
                           inventory: quotationInventory,
                           inventoryTotal,
-                          lines: lines.map((line) => ({
+                          lines: additionalLineEntries.map((line) => ({
                             description: line.d,
                             amount: line.a,
                           })),
@@ -2130,13 +2141,10 @@ const Admn = ({ section = "dashboard" }) => {
                           taxRate: Number(quotationTaxRate) || 0,
                           taxAmount,
                           total,
-                          terms: selectedEnquiry.quote?.terms || quotationTerms,
-                          validity:
-                            selectedEnquiry.quote?.validityDays ||
-                            quotationValidityDays,
+                          terms: selectedEnquiry.quote?.terms,
+                          validity: selectedEnquiry.quote?.validityDays,
                           paymentInformation:
-                            selectedEnquiry.quote?.paymentInformation ||
-                            paymentInformation,
+                            selectedEnquiry.quote?.paymentInformation,
                         }).catch((error) => {
                           showToast(
                             error.message || "The quotation PDF could not be downloaded."
@@ -2731,22 +2739,6 @@ const Admn = ({ section = "dashboard" }) => {
                 }));
               }}
             />
-            <label htmlFor="cfg-logo-url">Company logo URL (optional)</label>
-            <input
-              id="cfg-logo-url"
-              type="url"
-              maxLength={500}
-              placeholder="https://..."
-              value={settingsDraft.logoUrl}
-              onChange={(event) => {
-                setSettingsError("");
-                setSettingsDraft((previous) => ({
-                  ...previous,
-                  logoUrl: event.target.value,
-                }));
-              }}
-            />
-
             <h3 style={{ marginTop: "16px" }}>
               Staff planning rates by house type (₹)
             </h3>
@@ -2783,56 +2775,6 @@ const Admn = ({ section = "dashboard" }) => {
                 setSettingsDraft(draft);
               }}
             />
-            <section className="c w">
-              <h3>Quotation details</h3>
-              <label htmlFor="quotation-validity-days">
-                Quotation validity (days)
-              </label>
-              <input
-                id="quotation-validity-days"
-                type="number"
-                min="1"
-                max="365"
-                value={settingsDraft.quotationValidityDays}
-                onChange={(event) => {
-                  setSettingsError("");
-                  setSettingsDraft((previous) => ({
-                    ...previous,
-                    quotationValidityDays: event.target.value,
-                  }));
-                }}
-              />
-              <label htmlFor="quotation-terms">Terms and conditions</label>
-              <textarea
-                id="quotation-terms"
-                rows="4"
-                maxLength={2000}
-                value={settingsDraft.quotationTerms}
-                onChange={(event) => {
-                  setSettingsError("");
-                  setSettingsDraft((previous) => ({
-                    ...previous,
-                    quotationTerms: event.target.value,
-                  }));
-                }}
-              />
-              <label htmlFor="quotation-payment-information">
-                Payment information (optional)
-              </label>
-              <textarea
-                id="quotation-payment-information"
-                rows="3"
-                maxLength={1000}
-                value={settingsDraft.paymentInformation}
-                onChange={(event) => {
-                  setSettingsError("");
-                  setSettingsDraft((previous) => ({
-                    ...previous,
-                    paymentInformation: event.target.value,
-                  }));
-                }}
-              />
-            </section>
             {settingsError && (
               <div className="er" role="alert">
                 {settingsError}

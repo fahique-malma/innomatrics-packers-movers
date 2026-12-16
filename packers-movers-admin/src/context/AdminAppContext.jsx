@@ -113,9 +113,10 @@ function normalizeAdminSettings(settings = {}) {
       settings.defaultRatePerKm === undefined
         ? DEFAULT_RATE_PER_KM
         : Number(settings.defaultRatePerKm),
-    quotationTerms: settings.quotationTerms || "",
-    quotationValidityDays: Number(settings.quotationValidityDays) || 15,
-    paymentInformation: settings.paymentInformation || "",
+    taxRate:
+      settings.taxRate === null || settings.taxRate === undefined
+        ? 0
+        : Number(settings.taxRate),
   };
 }
 
@@ -226,11 +227,11 @@ function mapEnquiry(enquiry, inventoryCatalog = DEFAULT_INVENTORY_ITEMS) {
         candidate.name?.toLowerCase() === item.name?.toLowerCase()
     );
     const unitPrice =
-      item.unitPrice !== null && item.unitPrice !== undefined
-        ? Number(item.unitPrice)
-        : configuredItem?.price === null || configuredItem?.price === undefined
-          ? null
-          : Number(configuredItem.price);
+      configuredItem?.price !== null && configuredItem?.price !== undefined
+        ? Number(configuredItem.price)
+        : item.unitPrice !== null && item.unitPrice !== undefined
+          ? Number(item.unitPrice)
+          : null;
     return {
       itemId: item.itemId || "",
       name: item.name,
@@ -239,17 +240,41 @@ function mapEnquiry(enquiry, inventoryCatalog = DEFAULT_INVENTORY_ITEMS) {
       quantity: item.quantity,
       unitPrice,
       totalPrice:
-        item.totalPrice !== null && item.totalPrice !== undefined
-          ? Number(item.totalPrice)
-          : unitPrice === null
-            ? null
-            : Math.round(unitPrice * Number(item.quantity) * 100) / 100,
+        unitPrice === null
+          ? item.totalPrice !== null && item.totalPrice !== undefined
+            ? Number(item.totalPrice)
+            : null
+          : Math.round(unitPrice * Number(item.quantity) * 100) / 100,
     };
   });
-  const quotationInventory =
-    quotation?.inventory?.length > 0
-      ? quotation.inventory
-      : rawInventorySnapshot;
+  const quotationInventorySource =
+    quotation?.inventory?.length > 0 ? quotation.inventory : inventorySnapshot;
+  const quotationInventory = quotationInventorySource.map((item) => {
+    const configuredItem = inventoryCatalog.find(
+      (candidate) =>
+        (item.itemId &&
+          String(candidate.id || candidate._id) === String(item.itemId)) ||
+        candidate.name?.toLowerCase() === item.name?.toLowerCase()
+    );
+    const snapshotPrice =
+      item.unitPrice === null || item.unitPrice === undefined
+        ? null
+        : Number(item.unitPrice);
+    const unitPrice = quotation?.approvedAt
+      ? snapshotPrice
+      : configuredItem?.price === null || configuredItem?.price === undefined
+        ? snapshotPrice
+        : Number(configuredItem.price);
+    const quantity = Number(item.quantity) || 0;
+    return {
+      ...item,
+      unitPrice,
+      totalPrice:
+        unitPrice === null
+          ? item.totalPrice ?? null
+          : Math.round(unitPrice * quantity * 100) / 100,
+    };
+  });
   const initialLines = [
     ...(enquiry.distanceSnapshot?.transportAmount !== null &&
     enquiry.distanceSnapshot?.transportAmount !== undefined
@@ -326,7 +351,12 @@ function mapEnquiry(enquiry, inventoryCatalog = DEFAULT_INVENTORY_ITEMS) {
           id: quotation.id,
           lines: quoteLines,
           inventory: quotationInventory,
-          inventoryTotal: Number(quotation.inventoryTotal) || 0,
+          inventoryTotal: quotation.approvedAt
+            ? Number(quotation.inventoryTotal) || 0
+            : quotationInventory.reduce(
+                (sum, item) => sum + (Number(item.totalPrice) || 0),
+                0
+              ),
           taxRate: Number(quotation.taxRate) || 0,
           taxAmount: Number(quotation.taxAmount) || 0,
           distanceKm: quotation.distanceKm ?? null,
@@ -396,9 +426,7 @@ export function AdminProvider({ children }) {
   const [defaultRatePerKm, setDefaultRatePerKm] = useState(
     DEFAULT_RATE_PER_KM
   );
-  const [quotationTerms, setQuotationTerms] = useState("");
-  const [quotationValidityDays, setQuotationValidityDays] = useState(15);
-  const [paymentInformation, setPaymentInformation] = useState("");
+  const [taxRate, setTaxRate] = useState(0);
   const [enquiries, setEnquiries] = useState([]);
   const [customers, setCustomers] = useState([]);
   const [customersPagination, setCustomersPagination] = useState(null);
@@ -594,9 +622,7 @@ export function AdminProvider({ children }) {
         setInventoryItems(normalized.inventoryItems);
         setDistancePricing(normalized.distancePricing);
         setDefaultRatePerKm(normalized.defaultRatePerKm);
-        setQuotationTerms(normalized.quotationTerms);
-        setQuotationValidityDays(normalized.quotationValidityDays);
-        setPaymentInformation(normalized.paymentInformation);
+        setTaxRate(normalized.taxRate);
         void fetchEnquiries({
           background: true,
           inventoryCatalog: normalized.inventoryItems,
@@ -794,27 +820,25 @@ export function AdminProvider({ children }) {
       ) {
         return "Enter a positive default rate per kilometre.";
       }
-      const validityDays = Number(settings.quotationValidityDays);
+      const nextTaxRate = Number(settings.taxRate);
       if (
-        !Number.isInteger(validityDays) ||
-        validityDays < 1 ||
-        validityDays > 365
+        String(settings.taxRate ?? "").trim() === "" ||
+        !Number.isFinite(nextTaxRate) ||
+        nextTaxRate < 0 ||
+        nextTaxRate > 100
       ) {
-        return "Quotation validity must be between 1 and 365 days.";
+        return "Enter a tax rate between 0 and 100.";
       }
 
       const payload = await updateAdminSettings({
         brand: nextBrand,
         phone: nextPhone,
         contactEmail: nextContactEmail,
-        logoUrl: String(settings.logoUrl || "").trim(),
         rates: nextRates,
         inventoryItems: inventoryCatalog,
         distancePricing: routes,
         defaultRatePerKm: defaultRate,
-        quotationTerms: String(settings.quotationTerms || "").trim(),
-        quotationValidityDays: validityDays,
-        paymentInformation: String(settings.paymentInformation || "").trim(),
+        taxRate: nextTaxRate,
       });
       const nextSettings = normalizeAdminSettings(payload.data);
       inventoryCatalogRef.current = nextSettings.inventoryItems;
@@ -826,9 +850,7 @@ export function AdminProvider({ children }) {
       setInventoryItems(nextSettings.inventoryItems);
       setDistancePricing(nextSettings.distancePricing);
       setDefaultRatePerKm(nextSettings.defaultRatePerKm);
-      setQuotationTerms(nextSettings.quotationTerms);
-      setQuotationValidityDays(nextSettings.quotationValidityDays);
-      setPaymentInformation(nextSettings.paymentInformation);
+      setTaxRate(nextSettings.taxRate);
       void fetchEnquiries({
         background: true,
         inventoryCatalog: nextSettings.inventoryItems,
@@ -876,9 +898,7 @@ export function AdminProvider({ children }) {
 
   const removeQuotationLine = (enquiryId, index) => {
     const enquiry = enquiries.find((item) => item.id === enquiryId);
-    if (!enquiry || (enquiry.lines || []).length < 2) {
-      return "A quotation needs at least one line.";
-    }
+    if (!enquiry) return "Enquiry not found.";
 
     setEnquiries((previous) =>
       previous.map((item) =>
@@ -900,8 +920,12 @@ export function AdminProvider({ children }) {
       return "This enquiry is already booked, so its quotation is locked.";
     }
 
-    const lines = enquiry.lines || [];
-    const inventory = enquiry.quote?.inventory || enquiry.inventorySnapshot || [];
+    const lines = (enquiry.lines || []).filter(
+      (line) => !/^transport(?:ation)?\b/i.test(String(line.d || "").trim())
+    );
+    const inventory = enquiry.quote?.inventory?.length
+      ? enquiry.quote.inventory
+      : enquiry.inventorySnapshot || [];
     if (
       !enquiry.quote &&
       inventory.some(
@@ -914,15 +938,10 @@ export function AdminProvider({ children }) {
     ) {
       return "Configure a price for every inventory item before saving this quotation.";
     }
-    const inventoryTotal = enquiry.quote
-      ? Number(enquiry.quote.inventoryTotal) || 0
-      : inventory.reduce(
-          (sum, item) => sum + (Number(item.totalPrice) || 0),
-          0
-        );
-    if (!lines.length && inventoryTotal <= 0) {
-      return "Add a quotation charge or record a priced inventory item.";
-    }
+    const inventoryTotal = inventory.reduce(
+      (sum, item) => sum + (Number(item.totalPrice) || 0),
+      0
+    );
     if (lines.some((line) => !String(line.d).trim())) {
       return "Enter a description for every quotation line.";
     }
@@ -938,23 +957,39 @@ export function AdminProvider({ children }) {
       return "Every amount must be a number, 0 or more.";
     }
 
-    const subtotal =
-      inventoryTotal +
-      lines.reduce(
-      (sum, line) => sum + (Number(line.a) || 0),
-      0
-      );
     const rate = Number(taxRate);
     if (!Number.isFinite(rate) || rate < 0 || rate > 100) {
       return "Enter a tax rate between 0 and 100.";
     }
-    if (
-      distanceKm !== undefined &&
-      String(distanceKm).trim() !== "" &&
-      (!Number.isFinite(Number(distanceKm)) || Number(distanceKm) < 0)
-    ) {
-      return "Enter a valid verified distance in kilometres.";
+    const routeRule = distancePricing.find(
+      (rule) =>
+        rule.origin.trim().toLowerCase() === enquiry.from.trim().toLowerCase() &&
+        rule.destination.trim().toLowerCase() === enquiry.to.trim().toLowerCase()
+    );
+    const verifiedDistance = Number(
+      String(distanceKm ?? "").trim() !== ""
+        ? distanceKm
+        : enquiry.quote?.distanceKm ?? enquiry.distanceSnapshot?.distanceKm
+    );
+    const transportAmount = routeRule
+      ? Math.round(
+          (Math.max(
+            Number(routeRule.minimumCharge || 0),
+            Number(routeRule.distanceKm) * Number(routeRule.pricePerKm)
+          ) +
+            Number(routeRule.additionalCharge || 0)) *
+            100
+        ) / 100
+      : Number.isFinite(verifiedDistance) && verifiedDistance > 0
+        ? Math.round(verifiedDistance * Number(defaultRatePerKm) * 100) / 100
+        : 0;
+    if (!routeRule && transportAmount <= 0) {
+      return "Enter the verified distance to calculate transportation at the default per-kilometre rate.";
     }
+    const subtotal =
+      inventoryTotal +
+      transportAmount +
+      lines.reduce((sum, line) => sum + (Number(line.a) || 0), 0);
     const taxAmount = Math.round(subtotal * rate) / 100;
     const total = subtotal + taxAmount;
     if (total <= 0) {
@@ -970,7 +1005,7 @@ export function AdminProvider({ children }) {
         enquiry.mongoId,
         cleanLines,
         rate,
-        distanceKm
+        routeRule ? undefined : verifiedDistance
       );
       const updatedEnquiry = mapEnquiry(payload.data, inventoryItems);
       setEnquiries((previous) =>
@@ -1281,9 +1316,7 @@ export function AdminProvider({ children }) {
     inventoryItems,
     distancePricing,
     defaultRatePerKm,
-    quotationTerms,
-    quotationValidityDays,
-    paymentInformation,
+    taxRate,
     enquiries,
     customers,
     customersPagination,

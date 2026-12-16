@@ -70,6 +70,7 @@ const settingsSchema = new mongoose.Schema(
       min: 0,
       default: DEFAULT_RATE_PER_KM,
     },
+    taxRate: { type: Number, min: 0, max: 100, default: 0 },
     quotationTerms: { type: String, trim: true, maxlength: 2000, default: "" },
     quotationValidityDays: { type: Number, min: 1, max: 365, default: 15 },
     paymentInformation: {

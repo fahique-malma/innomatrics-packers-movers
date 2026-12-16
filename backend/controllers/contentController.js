@@ -452,10 +452,7 @@ export const adminUpdateSettings = asyncHandler(async (request, response) => {
     "inventoryItems",
     "distancePricing",
     "defaultRatePerKm",
-    "quotationTerms",
-    "quotationValidityDays",
-    "paymentInformation",
-    "logoUrl",
+    "taxRate",
   ];
   optionalSettings.forEach((key) => {
     if (body[key] !== undefined) set[key] = body[key];

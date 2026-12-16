@@ -337,9 +337,6 @@ router.put(
   body("brand").trim().isLength({ min: 2, max: 80 }),
   body("phone").custom((value) => /^[6-9]\d{9}$/.test(normalizePhone(value))),
   body("contactEmail").isEmail().normalizeEmail(),
-  body("logoUrl")
-    .optional({ values: "falsy" })
-    .isURL({ protocols: ["http", "https"], require_protocol: true }),
   body("rates").isObject(),
   body("rates.*").isFloat({ min: 0 }),
   body("inventoryItems").optional().isArray({ max: 200 }),
@@ -386,15 +383,7 @@ router.put(
     .isFloat({ min: 0 })
     .toFloat(),
   body("defaultRatePerKm").optional().isFloat({ min: 0.01 }).toFloat(),
-  body("quotationTerms").optional().isString().isLength({ max: 2000 }),
-  body("quotationValidityDays")
-    .optional()
-    .isInt({ min: 1, max: 365 })
-    .toInt(),
-  body("paymentInformation")
-    .optional()
-    .isString()
-    .isLength({ max: 1000 }),
+  body("taxRate").optional().isFloat({ min: 0, max: 100 }).toFloat(),
   validateRequest,
   adminUpdateSettings
 );

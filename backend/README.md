@@ -228,13 +228,14 @@ parameters. Enquiry statuses are `New`, `Contacted`, `Quotation Sent`,
 `Booked` records remain readable.
 
 `PUT /api/admin/content/settings` also stores the inventory catalogue,
-route-specific distance pricing, default per-kilometre rate, quotation
-validity/terms/payment information, and optional company logo URL. Changes
-are admin-only; the public catalogue exposes active, priced items only.
-Enquiry submissions save item and configured-route price snapshots so later
-catalogue edits do not rewrite submitted enquiries, saved quotations, or
-invoices. For an unconfigured route, the quotation editor requires an
-administrator-entered verified distance before applying the default rate.
+route-specific distance pricing, the default per-kilometre rate, and the
+quotation tax rate (0% by default). Changes are admin-only; the public
+catalogue exposes active, priced items only. Enquiry submissions keep their
+original item/route snapshots. When an administrator saves a quotation, item
+prices and transportation are recalculated from the current settings;
+approved quotations and generated invoices retain their saved amounts. For an
+unconfigured route, the quotation editor requires an administrator-entered
+verified distance before applying the default rate.
 
 `POST /api/admin/bookings/:id/invoice/share` shares a generated invoice with
 the account linked by the booking/enquiry relationship. The customer receives
@@ -261,7 +262,7 @@ schema defaults and do not require destructive database migrations.
 - `Booking`: approved enquiry and operational identifiers
 - `Invoice`: immutable generated invoice snapshot and authenticated sharing link
 - `Shipment`: tracking status and history
-- `Settings`: company details, house rates, inventory catalogue, and distance pricing
+- `Settings`: company details, house rates, inventory catalogue, distance pricing, default route rate, and quotation tax rate
 - `Service`: publishable service content
 - `Faq`: publishable FAQ content
 - `ContactMessage`: public contact-form submissions

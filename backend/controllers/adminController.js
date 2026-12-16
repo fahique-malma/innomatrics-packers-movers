@@ -376,6 +376,44 @@ export const updateEnquiry = asyncHandler(async (request, response) => {
   if (body.tpin !== undefined) enquiry.destination.pin = body.tpin;
   if (body.from !== undefined || body.to !== undefined) {
     enquiry.route = `${enquiry.pickup.city} → ${enquiry.destination.city}`;
+    if (enquiry.quotation && !enquiry.quotation.approvedAt) {
+      enquiry.quotation.distanceKm = null;
+      enquiry.quotation.distanceRatePerKm = null;
+      enquiry.quotation.transportAmount = null;
+    }
+    const settings = await Settings.findOne({ key: "website" })
+      .select("distancePricing defaultRatePerKm")
+      .lean();
+    const routeRule = (settings?.distancePricing || []).find(
+      (rule) =>
+        rule.origin.trim().toLowerCase() ===
+          enquiry.pickup.city.trim().toLowerCase() &&
+        rule.destination.trim().toLowerCase() ===
+          enquiry.destination.city.trim().toLowerCase()
+    );
+    enquiry.distanceSnapshot = routeRule
+      ? {
+          origin: routeRule.origin,
+          destination: routeRule.destination,
+          distanceKm: routeRule.distanceKm,
+          pricePerKm: routeRule.pricePerKm,
+          minimumCharge: routeRule.minimumCharge,
+          additionalCharge: routeRule.additionalCharge,
+          transportAmount:
+            Math.max(
+              routeRule.minimumCharge,
+              routeRule.distanceKm * routeRule.pricePerKm
+            ) + routeRule.additionalCharge,
+        }
+      : {
+          origin: enquiry.pickup.city,
+          destination: enquiry.destination.city,
+          distanceKm: null,
+          pricePerKm: settings?.defaultRatePerKm ?? null,
+          minimumCharge: 0,
+          additionalCharge: 0,
+          transportAmount: null,
+        };
   }
   if (body.date !== undefined) enquiry.movingDate = body.date;
   if (body.type !== undefined) enquiry.houseType = body.type;
@@ -439,13 +477,15 @@ export const saveQuotation = asyncHandler(async (request, response) => {
   if (enquiry.booking) {
     throw new ApiError(409, "A booked enquiry cannot be re-quoted.");
   }
+  if (enquiry.quotation?.approvedAt) {
+    throw new ApiError(409, "An approved quotation cannot be changed.");
+  }
 
-  const lines = request.body.lines.map((line) => ({
+  const submittedLines = request.body.lines.map((line) => ({
     description: line.description,
     amount: Number(line.amount),
   }));
   const settings = await Settings.findOne({ key: "website" }).lean();
-  const isNewQuotation = !enquiry.quotation;
   const configuredItems = settings?.inventoryItems || [];
   const legacyInventoryEntries =
     enquiry.inventory instanceof Map
@@ -457,51 +497,73 @@ export const saveQuotation = asyncHandler(async (request, response) => {
         name,
         quantity,
       }));
-  const inventory = isNewQuotation
-    ? sourceInventory.map((item) => {
-        const configuredItem = configuredItems.find(
-          (candidate) =>
-            (item.itemId && String(candidate._id) === String(item.itemId)) ||
-            candidate.name.toLowerCase() === item.name.toLowerCase()
-        );
-        const configuredPrice = configuredItem?.price;
-        const unitPrice =
-          item.unitPrice !== null && item.unitPrice !== undefined
-            ? Number(item.unitPrice)
-            : configuredPrice === null || configuredPrice === undefined
-              ? NaN
-              : Number(configuredPrice);
-        if (!Number.isFinite(unitPrice) || unitPrice < 0) {
-          throw new ApiError(
-            422,
-            `Configure a price for ${item.name} before saving this quotation.`
-          );
-        }
-        return {
-          itemId: item.itemId || configuredItem?._id || null,
-          name: item.name,
-          category: item.category || configuredItem?.category || "",
-          description: item.description || configuredItem?.description || "",
-          quantity: item.quantity,
-          unitPrice,
-          totalPrice: Math.round(unitPrice * item.quantity * 100) / 100,
-        };
-      })
-    : enquiry.quotation.inventory?.length
-      ? enquiry.quotation.inventory
-      : sourceInventory;
-  const inventoryTotal = isNewQuotation
-    ? inventory.reduce((sum, item) => sum + item.totalPrice, 0)
-    : Number(enquiry.quotation.inventoryTotal) || 0;
-  let distanceKm = enquiry.distanceSnapshot?.distanceKm ?? null;
-  let distanceRatePerKm = enquiry.distanceSnapshot?.pricePerKm ?? null;
-  let transportAmount = enquiry.distanceSnapshot?.transportAmount ?? null;
-  if (
-    transportAmount === null &&
-    request.body.distanceKm !== undefined &&
-    request.body.distanceKm !== null
-  ) {
-    distanceKm = Number(request.body.distanceKm);
+  const inventory = sourceInventory.map((item) => {
+    const configuredItem = configuredItems.find(
+      (candidate) =>
+        (item.itemId && String(candidate._id) === String(item.itemId)) ||
+        candidate.name.toLowerCase() === item.name.toLowerCase()
+    );
+    const unitPrice =
+      configuredItem?.price !== null && configuredItem?.price !== undefined
+        ? Number(configuredItem.price)
+        : item.unitPrice === null || item.unitPrice === undefined
+          ? NaN
+          : Number(item.unitPrice);
+    if (!Number.isFinite(unitPrice) || unitPrice < 0) {
+      throw new ApiError(
+        422,
+        `Configure a price for ${item.name} before saving this quotation.`
+      );
+    }
+    return {
+      itemId: item.itemId || configuredItem?._id || null,
+      name: item.name,
+      category: item.category || configuredItem?.category || "",
+      description: item.description || configuredItem?.description || "",
+      quantity: item.quantity,
+      unitPrice,
+      totalPrice: Math.round(unitPrice * item.quantity * 100) / 100,
+    };
+  });
+  const inventoryTotal = inventory.reduce(
+    (sum, item) => sum + item.totalPrice,
+    0
+  );
+  const additionalLines = submittedLines.filter(
+    (line) => !/^transport(?:ation)?\b/i.test(line.description.trim())
+  );
+  const routeRule = (settings?.distancePricing || []).find(
+    (rule) =>
+      rule.origin.trim().toLowerCase() ===
+        enquiry.pickup.city.trim().toLowerCase() &&
+      rule.destination.trim().toLowerCase() ===
+        enquiry.destination.city.trim().toLowerCase()
+  );
+  let distanceKm;
+  let distanceRatePerKm;
+  let transportAmount;
+  let transportDescription;
+  if (routeRule) {
+    distanceKm = Number(routeRule.distanceKm);
+    distanceRatePerKm = Number(routeRule.pricePerKm);
+    transportAmount =
+      Math.round(
+        (Math.max(
+          Number(routeRule.minimumCharge || 0),
+          distanceKm * distanceRatePerKm
+        ) +
+          Number(routeRule.additionalCharge || 0)) *
+          100
+      ) / 100;
+    transportDescription = `Transportation · ${routeRule.origin} → ${routeRule.destination}`;
+  } else {
+    const savedDistance = enquiry.quotation?.distanceKm;
+    distanceKm = Number(
+      request.body.distanceKm ??
+        (savedDistance > 0
+          ? savedDistance
+          : enquiry.distanceSnapshot?.distanceKm)
+    );
     distanceRatePerKm = Number(settings?.defaultRatePerKm);
     if (!Number.isFinite(distanceRatePerKm) || distanceRatePerKm <= 0) {
       throw new ApiError(
@@ -509,26 +571,28 @@ export const saveQuotation = asyncHandler(async (request, response) => {
         "Configure a positive default rate per kilometre before pricing this route."
       );
     }
+    if (!Number.isFinite(distanceKm) || distanceKm <= 0) {
+      throw new ApiError(
+        422,
+        "Enter the verified route distance to calculate transportation at the default per-kilometre rate."
+      );
+    }
     transportAmount =
       Math.round(distanceKm * distanceRatePerKm * 100) / 100;
-    const transportationLine = lines.find((line) =>
-      line.description.startsWith("Transportation · default rate")
-    );
-    if (transportationLine) {
-      transportationLine.description =
-        `Transportation · default rate · ${distanceKm} km × ₹${distanceRatePerKm}/km`;
-      transportationLine.amount = transportAmount;
-    } else {
-      lines.push({
-        description:
-          `Transportation · default rate · ${distanceKm} km × ₹${distanceRatePerKm}/km`,
-        amount: transportAmount,
-      });
-    }
+    transportDescription =
+      `Transportation · default rate · ${distanceKm} km × ₹${distanceRatePerKm}/km`;
   }
+  const lines = [
+    ...additionalLines,
+    { description: transportDescription, amount: transportAmount },
+  ];
   const subtotal =
-    inventoryTotal + lines.reduce((sum, line) => sum + line.amount, 0);
-  const taxRate = Number(request.body.taxRate || 0);
+    inventoryTotal +
+    transportAmount +
+    additionalLines.reduce((sum, line) => sum + line.amount, 0);
+  const taxRate = Number(
+    request.body.taxRate ?? settings?.taxRate ?? 0
+  );
   const taxAmount = Math.round(subtotal * taxRate) / 100;
   const total = subtotal + taxAmount;
   if (total <= 0) {

@@ -675,8 +675,36 @@
 }
 
 .admin-detail-dialog-content {
+  min-width: 0;
   overflow-y: auto;
   padding: 16px;
+}
+
+.admin-detail-dialog > header h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.admin-quotation-dialog {
+  width: min(100%, 1120px);
+}
+
+.admin-quotation-dialog .tw {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.admin-quotation-dialog .admin-data-table {
+  width: 100%;
+  min-width: 640px;
+}
+
+.admin-quotation-dialog .admin-quotation-transport-note {
+  overflow-wrap: anywhere;
+}
+
+.admin-quotation-charge-row {
+  grid-template-columns: minmax(0, 1fr) minmax(150px, 0.6fr);
 }
 
 .admin-media-error {
@@ -1001,6 +1029,34 @@
 
   .admin-management-panel {
     padding: 13px;
+  }
+
+  .admin-quotation-dialog {
+    width: 100%;
+    max-height: calc(100dvh - 16px);
+    border-radius: 14px;
+  }
+
+  .admin-quotation-dialog .admin-detail-dialog-content {
+    padding: 10px;
+  }
+
+  .admin-quotation-dialog .admin-table-wrap .admin-data-table {
+    width: 100%;
+    min-width: 0;
+    table-layout: fixed;
+  }
+
+  .admin-quotation-dialog .admin-table-wrap .admin-data-table th,
+  .admin-quotation-dialog .admin-table-wrap .admin-data-table td {
+    padding: 7px 5px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: 10px;
+  }
+
+  .admin-quotation-charge-row {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .admin-detail-backdrop {
