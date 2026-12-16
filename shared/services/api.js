@@ -101,7 +101,7 @@ async function refreshSession(path) {
 }
 
 export function refreshAdminSession() {
-  return refreshSession("/auth/admin/refresh");
+  return refreshSession("/admin/auth/refresh");
 }
 
 export function refreshUserSession() {
@@ -121,7 +121,7 @@ async function request(path, options = {}) {
       try {
         const refreshPath =
           path.startsWith("/admin") || path.startsWith("/auth/admin")
-            ? "/auth/admin/refresh"
+            ? "/admin/auth/refresh"
             : "/auth/user/refresh";
         await refreshSession(refreshPath);
       } catch {
@@ -173,14 +173,33 @@ export function createIdempotencyKey() {
 }
 
 export async function loginAdmin({ identifier, password }) {
-  return authenticate("/auth/admin/login", { identifier, password });
+  return authenticate("/admin/auth/login", { identifier, password });
 }
 
 export async function logoutAdminSession() {
-  await request("/auth/admin/logout", {
+  await request("/admin/auth/logout", {
     method: "POST",
   });
   accessToken = null;
+}
+
+export async function getAdminProfile() {
+  return request("/admin/profile");
+}
+
+export async function updateAdminProfile(profile) {
+  return request("/admin/profile", {
+    method: "PUT",
+    body: profile,
+  });
+}
+
+export async function changeAdminPassword({ currentPassword, newPassword }) {
+  return request("/admin/auth/change-password", {
+    method: "PUT",
+    skipRefresh: true,
+    body: { currentPassword, newPassword },
+  });
 }
 
 export async function logoutUserSession() {
@@ -258,6 +277,22 @@ export async function getAdminEnquiries() {
 
 export async function getAdminDashboard() {
   return request("/admin/dashboard");
+}
+
+export async function getAdminUsers({ page = 1, limit = 20, search = "" } = {}) {
+  const params = new URLSearchParams({
+    page: String(page),
+    limit: String(limit),
+  });
+  if (search.trim()) params.set("search", search.trim());
+  return request(`/admin/users?${params}`);
+}
+
+export async function updateAdminUserStatus(userId, status) {
+  return request(`/admin/users/${encodeURIComponent(userId)}/status`, {
+    method: "PATCH",
+    body: { status },
+  });
 }
 
 export async function getAdminBookings() {

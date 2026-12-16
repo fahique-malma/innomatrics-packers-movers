@@ -29,7 +29,7 @@ function refreshCookieOptions() {
     httpOnly: true,
     secure,
     sameSite,
-    path: "/api/auth",
+    path: "/api",
     ...(process.env.COOKIE_DOMAIN
       ? { domain: process.env.COOKIE_DOMAIN }
       : {}),
@@ -226,6 +226,41 @@ export const adminLogin = asyncHandler(async (request, response) => {
     }
     throw error;
   }
+});
+
+export const changeAdminPassword = asyncHandler(async (request, response) => {
+  const admin = await User.findOne({
+    _id: request.user._id,
+    role: "admin",
+  }).select("+password");
+  if (!admin) {
+    throw new ApiError(404, "Administrator not found.");
+  }
+  if (!(await admin.comparePassword(request.body.currentPassword))) {
+    throw new ApiError(401, "Current password is incorrect.");
+  }
+  if (await admin.comparePassword(request.body.newPassword)) {
+    throw new ApiError(400, "Choose a new password different from the current password.");
+  }
+
+  const revokedAt = new Date();
+  await RefreshToken.updateMany(
+    { user: admin._id, revokedAt: null },
+    { $set: { revokedAt } }
+  );
+  await TokenBlacklist.create({
+    jti: request.auth.jti,
+    expiresAt: new Date(request.auth.exp * 1000),
+  });
+  admin.password = request.body.newPassword;
+  await admin.save();
+
+  clearRefreshCookie(response, "admin");
+  response.clearCookie(LEGACY_REFRESH_COOKIE_NAME, refreshCookieOptions());
+  response.json({
+    success: true,
+    data: { passwordChanged: true },
+  });
 });
 
 async function refreshSession(request, response, expectedRole) {

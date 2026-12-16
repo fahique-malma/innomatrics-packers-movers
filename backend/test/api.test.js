@@ -116,6 +116,27 @@ test("seed script creates a secure administrator explicitly", async () => {
   assert.notEqual(admin.password, "seed_password_123");
 });
 
+test("admin seed refuses to create a second unrelated administrator", async () => {
+  await createAdmin();
+  const backendDirectory = fileURLToPath(new URL("../", import.meta.url));
+
+  await assert.rejects(
+    execFileAsync(process.execPath, ["scripts/seedAdmin.js"], {
+      cwd: backendDirectory,
+      env: {
+        ...process.env,
+        MONGODB_URI: mongo.getUri(),
+        ADMIN_NAME: "Second Admin",
+        ADMIN_EMAIL: "second-admin@example.com",
+        ADMIN_PHONE: "9999900001",
+        ADMIN_PASSWORD: "second_seed_password_123",
+        NODE_ENV: "test",
+      },
+    })
+  );
+  assert.equal(await User.countDocuments({ role: "admin" }), 1);
+});
+
 test("customer auth supports registration, both login identifiers, refresh, and logout", async () => {
   const agent = request.agent(app);
   const registration = await agent.post("/api/auth/register").send({
@@ -130,7 +151,7 @@ test("customer auth supports registration, both login identifiers, refresh, and 
       (cookie) =>
         cookie.startsWith("user_refresh_token=") &&
         cookie.includes("HttpOnly") &&
-        cookie.includes("Path=/api/auth")
+        cookie.includes("Path=/api;")
     )
   );
 
@@ -201,7 +222,7 @@ test("invalid and missing customer refresh cookies return 401 safely", async () 
     invalid.headers["set-cookie"].some(
       (cookie) =>
         cookie.startsWith("user_refresh_token=;") &&
-        cookie.includes("Path=/api/auth")
+        cookie.includes("Path=/api;")
     )
   );
 });
@@ -361,6 +382,83 @@ test("separates administrator login and protects admin routes", async () => {
 
   const revokedRefresh = await adminAgent.post("/api/auth/refresh");
   assert.equal(revokedRefresh.status, 401);
+});
+
+test("admin auth aliases protect profile and password changes", async () => {
+  await createAdmin();
+  const adminAgent = request.agent(app);
+  const login = await adminAgent.post("/api/admin/auth/login").send({
+    identifier: "admin@example.com",
+    password: "admin_password_123",
+  });
+  assert.equal(login.status, 200);
+  assert.equal(login.body.data.user.role, "admin");
+  assert.equal((await adminAgent.post("/api/admin/auth/refresh")).status, 200);
+
+  const profile = await adminAgent
+    .get("/api/admin/auth/me")
+    .set("Authorization", `Bearer ${login.body.data.accessToken}`);
+  assert.equal(profile.status, 200);
+  assert.equal(profile.body.data.email, "admin@example.com");
+  assert.equal(profile.body.data.password, undefined);
+
+  const updatedProfile = await adminAgent
+    .put("/api/admin/profile")
+    .set("Authorization", `Bearer ${login.body.data.accessToken}`)
+    .send({ name: "Updated Admin", phone: "9999900002" });
+  assert.equal(updatedProfile.status, 200);
+  assert.equal(updatedProfile.body.data.name, "Updated Admin");
+  assert.equal(updatedProfile.body.data.phone, "9999900002");
+
+  const incorrectPassword = await adminAgent
+    .put("/api/admin/auth/change-password")
+    .set("Authorization", `Bearer ${login.body.data.accessToken}`)
+    .send({
+      currentPassword: "wrong_admin_password",
+      newPassword: "new_admin_password_123",
+    });
+  assert.equal(incorrectPassword.status, 401);
+
+  const changedPassword = await adminAgent
+    .put("/api/admin/auth/change-password")
+    .set("Authorization", `Bearer ${login.body.data.accessToken}`)
+    .send({
+      currentPassword: "admin_password_123",
+      newPassword: "new_admin_password_123",
+    });
+  assert.equal(changedPassword.status, 200);
+  assert.equal(changedPassword.body.data.passwordChanged, true);
+
+  const revokedAccess = await request(app)
+    .get("/api/admin/dashboard")
+    .set("Authorization", `Bearer ${login.body.data.accessToken}`);
+  assert.equal(revokedAccess.status, 401);
+  assert.equal((await adminAgent.post("/api/admin/auth/refresh")).status, 401);
+
+  const mobileAgent = request.agent(app);
+  const mobileLogin = await mobileAgent.post("/api/admin/auth/login").send({
+    identifier: "9999900002",
+    password: "new_admin_password_123",
+  });
+  assert.equal(mobileLogin.status, 200);
+  const logout = await mobileAgent
+    .post("/api/admin/auth/logout")
+    .set("Authorization", `Bearer ${mobileLogin.body.data.accessToken}`);
+  assert.equal(logout.status, 200);
+  assert.equal((await mobileAgent.post("/api/admin/auth/refresh")).status, 401);
+
+  const customerRegistration = await request(app)
+    .post("/api/auth/register")
+    .send({
+      name: "Normal Customer",
+      email: "customer@example.com",
+      phone: "9876543210",
+      password: "password_123",
+    });
+  const forbiddenProfile = await request(app)
+    .get("/api/admin/auth/me")
+    .set("Authorization", `Bearer ${customerRegistration.body.data.accessToken}`);
+  assert.equal(forbiddenProfile.status, 403);
 });
 
 test("keeps administrator and customer refresh sessions separate", async () => {

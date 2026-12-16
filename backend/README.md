@@ -51,7 +51,10 @@ npm run seed:admin
 
 The seed creates or updates the configured administrator. It requires an
 administrator password of at least 12 characters. The password is hashed with
-bcrypt before it is stored.
+bcrypt before it is stored. If an unrelated administrator already exists, the
+seed refuses to create another account. To bootstrap production, run this once
+from the Render shell with temporary `ADMIN_*` values and the production
+`MONGODB_URI`; remove the temporary seed credentials after the seed succeeds.
 
 ## Run
 
@@ -105,6 +108,11 @@ shipments, invoices, and logout revocation, then removes the temporary database.
 - `POST /api/auth/admin/logout`
 - `POST /api/auth/user/refresh`
 - `POST /api/auth/user/logout`
+- `POST /api/admin/auth/login`
+- `POST /api/admin/auth/refresh`
+- `POST /api/admin/auth/logout`
+- `GET /api/admin/auth/me`
+- `PUT /api/admin/auth/change-password`
 
 ### Authenticated user
 
@@ -133,6 +141,8 @@ shipments, invoices, and logout revocation, then removes the temporary database.
 ### Administrator
 
 - `GET /api/admin/dashboard`
+- `GET /api/admin/profile`
+- `PUT /api/admin/profile`
 - `GET /api/admin/users`
 - `GET /api/admin/users/:id`
 - `PUT /api/admin/users/:id`

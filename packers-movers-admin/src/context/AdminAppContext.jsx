@@ -16,20 +16,25 @@ import {
 import {
   ApiRequestError,
   approveAdminEnquiry,
+  changeAdminPassword as changeAdminPasswordRequest,
+  clearAccessToken,
   createAdminInvoice,
   createAdminTracking,
   getAdminContacts,
   getAdminBookings,
   getAdminEnquiries,
   getAdminShipments,
+  getAdminUsers,
   getPublicContent,
   loginAdmin,
   logoutAdminSession,
   refreshAdminSession,
   saveAdminQuotation as saveAdminQuotationRequest,
   updateAdminContact,
+  updateAdminProfile,
   updateAdminSettings,
   updateAdminShipment,
+  updateAdminUserStatus,
 } from "@shared/services/api";
 import { summarizeEnquiryStats } from "./adminStats.js";
 
@@ -214,6 +219,12 @@ export function AdminProvider({ children }) {
   const [contactEmail, setContactEmail] = useState("");
   const [rates, setRates] = useState(HOUSE_RATES);
   const [enquiries, setEnquiries] = useState([]);
+  const [customers, setCustomers] = useState([]);
+  const [customersPagination, setCustomersPagination] = useState(null);
+  const [customersLoading, setCustomersLoading] = useState(false);
+  const [customersError, setCustomersError] = useState("");
+  const [customerSearch, setCustomerSearch] = useState("");
+  const [customerPage, setCustomerPage] = useState(1);
   const [bookings, setBookings] = useState([]);
   const [shipments, setShipments] = useState({});
   const [auth, setAuth] = useState(false);
@@ -314,6 +325,39 @@ export function AdminProvider({ children }) {
     []
   );
 
+  const fetchCustomers = useCallback(async () => {
+    setCustomersLoading(true);
+    try {
+      const payload = await getAdminUsers({
+        page: customerPage,
+        limit: 20,
+        search: customerSearch,
+      });
+      setCustomers(payload?.data?.users || []);
+      setCustomersPagination(payload?.data?.pagination || null);
+      setCustomersError("");
+    } catch (error) {
+      setCustomersError(
+        error instanceof Error ? error.message : "Customers could not be loaded."
+      );
+      if (error instanceof ApiRequestError && error.status === 401) {
+        setAuth(false);
+        setRole(null);
+        setAdminUser(null);
+      }
+    } finally {
+      setCustomersLoading(false);
+    }
+  }, [customerPage, customerSearch]);
+
+  useEffect(() => {
+    if (!auth) return undefined;
+    const timeout = window.setTimeout(() => {
+      void fetchCustomers();
+    }, 250);
+    return () => window.clearTimeout(timeout);
+  }, [auth, fetchCustomers]);
+
   useEffect(() => {
     let active = true;
 
@@ -413,6 +457,53 @@ export function AdminProvider({ children }) {
     setRole(null);
     setAdminUser(null);
     showToast("You have logged out.");
+  };
+
+  const saveAdminProfile = async (profile) => {
+    try {
+      const payload = await updateAdminProfile(profile);
+      setAdminUser(payload.data);
+      showToast("Administrator profile updated.");
+      return "";
+    } catch (error) {
+      return error instanceof Error
+        ? error.message
+        : "Administrator profile could not be updated.";
+    }
+  };
+
+  const changeAdminPassword = async (passwords) => {
+    try {
+      await changeAdminPasswordRequest(passwords);
+      clearAccessToken();
+      setAuth(false);
+      setRole(null);
+      setAdminUser(null);
+      showToast("Password changed. Sign in again.");
+      return "";
+    } catch (error) {
+      return error instanceof Error
+        ? error.message
+        : "Password could not be changed.";
+    }
+  };
+
+  const updateCustomerStatus = async (customerId, status) => {
+    try {
+      const payload = await updateAdminUserStatus(customerId, status);
+      setCustomers((previous) =>
+        previous.map((customer) =>
+          customer.id === customerId ? payload.data : customer
+        )
+      );
+      showToast("Customer status updated.");
+    } catch (error) {
+      showToast(
+        error instanceof Error
+          ? error.message
+          : "Customer status could not be updated."
+      );
+    }
   };
 
   const saveAdminSettings = async (settings) => {
@@ -747,6 +838,16 @@ export function AdminProvider({ children }) {
     contactEmail,
     rates,
     enquiries,
+    customers,
+    customersPagination,
+    customersLoading,
+    customersError,
+    customerSearch,
+    setCustomerSearch,
+    customerPage,
+    setCustomerPage,
+    refreshCustomers: fetchCustomers,
+    updateCustomerStatus,
     enquiryLoading,
     enquiryError,
     dashboardStats,
@@ -763,6 +864,8 @@ export function AdminProvider({ children }) {
     toast,
     showToast,
     saveAdminSettings,
+    saveAdminProfile,
+    changeAdminPassword,
     modal,
     openConfirm,
     closeConfirm,

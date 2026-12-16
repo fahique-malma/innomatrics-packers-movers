@@ -15,6 +15,7 @@ import {
 import { validateAuthConfiguration } from "./utils/tokens.js";
 import adminRoutes from "./routes/adminRoutes.js";
 import authRoutes from "./routes/authRoutes.js";
+import adminAuthRoutes from "./routes/adminAuthRoutes.js";
 import contentRoutes from "./routes/contentRoutes.js";
 import userRoutes from "./routes/userRoutes.js";
 import ApiError from "./utils/ApiError.js";
@@ -124,6 +125,7 @@ app.get("/api/health", (_request, response) => {
 });
 
 app.use("/api/auth", authLimiter, authRoutes);
+app.use("/api/admin/auth", authLimiter, adminAuthRoutes);
 app.use("/api/user", userRoutes);
 app.use("/api/content/track", trackingLimiter);
 app.use("/api/content/enquiries", trackingLimiter);

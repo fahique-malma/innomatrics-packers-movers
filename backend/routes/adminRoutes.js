@@ -6,6 +6,7 @@ import {
   createTracking,
   dashboard,
   deleteUser,
+  getAdminProfile,
   getEnquiry,
   getUser,
   listAdmins,
@@ -15,6 +16,7 @@ import {
   listUsers,
   saveQuotation,
   updateAdminStatus,
+  updateAdminProfile,
   updateShipment,
   updateUser,
   updateUserStatus,
@@ -41,6 +43,20 @@ const router = Router();
 router.use(authenticate, requireAdmin);
 
 router.get("/dashboard", dashboard);
+router.get("/profile", getAdminProfile);
+router.put(
+  "/profile",
+  body("name").optional().trim().isLength({ min: 2, max: 80 }),
+  body("email").optional().isEmail().normalizeEmail(),
+  body("phone")
+    .optional()
+    .custom((value) => /^[6-9]\d{9}$/.test(normalizePhone(value))),
+  body().custom((value) =>
+    ["name", "email", "phone"].some((field) => value[field] !== undefined)
+  ),
+  validateRequest,
+  updateAdminProfile
+);
 
 router.get(
   "/users",

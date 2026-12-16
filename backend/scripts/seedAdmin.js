@@ -30,9 +30,27 @@ async function seedAdmin() {
     );
   }
 
-  let admin = await User.findOne({ role: "admin", email });
-  if (!admin) {
-    admin = await User.findOne({ role: "admin", phone });
+  let admin = await User.findOne({
+    role: "admin",
+    $or: [{ email }, { phone }],
+  });
+  if (!admin && (await User.exists({ role: "admin" }))) {
+    throw new Error(
+      "An administrator already exists; refusing to create another account."
+    );
+  }
+
+  if (admin) {
+    const conflictingAdmin = await User.findOne({
+      role: "admin",
+      _id: { $ne: admin._id },
+      $or: [{ email }, { phone }],
+    });
+    if (conflictingAdmin) {
+      throw new Error(
+        "The configured email or phone belongs to another administrator."
+      );
+    }
   }
 
   if (admin) {

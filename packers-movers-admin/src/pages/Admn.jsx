@@ -299,7 +299,19 @@ const Admn = ({ section = "dashboard" }) => {
     contactEmail,
     rates,
     saveAdminSettings,
+    saveAdminProfile,
+    changeAdminPassword,
     enquiries,
+    customers,
+    customersPagination,
+    customersLoading,
+    customersError,
+    customerSearch,
+    setCustomerSearch,
+    customerPage,
+    setCustomerPage,
+    refreshCustomers,
+    updateCustomerStatus,
     dashboardStats,
     enquiryLoading,
     enquiryError,
@@ -336,6 +348,17 @@ const Admn = ({ section = "dashboard" }) => {
     rates: { ...rates },
   }));
   const [settingsError, setSettingsError] = useState("");
+  const [profileDraft, setProfileDraft] = useState({
+    name: adminUser?.name || "",
+    email: adminUser?.email || "",
+    phone: adminUser?.phone || "",
+  });
+  const [profileError, setProfileError] = useState("");
+  const [passwordDraft, setPasswordDraft] = useState({
+    currentPassword: "",
+    newPassword: "",
+  });
+  const [passwordError, setPasswordError] = useState("");
 
   useEffect(() => {
     setSettingsDraft({
@@ -345,6 +368,14 @@ const Admn = ({ section = "dashboard" }) => {
       rates: { ...rates },
     });
   }, [brand, contactEmail, phone, rates]);
+
+  useEffect(() => {
+    setProfileDraft({
+      name: adminUser?.name || "",
+      email: adminUser?.email || "",
+      phone: adminUser?.phone || "",
+    });
+  }, [adminUser]);
 
   const activeShipmentId = shipments[adminShipId]
     ? adminShipId
@@ -362,28 +393,6 @@ const Admn = ({ section = "dashboard" }) => {
     () => enquiries.filter((enquiry) => enquiry.status === "New").length,
     [enquiries]
   );
-  const enquiryCustomers = useMemo(() => {
-    const customers = new Map();
-    for (const enquiry of enquiries) {
-      const customerId =
-        enquiry.phone || enquiry.email || enquiry.mongoId || enquiry.id;
-      const existing = customers.get(customerId);
-      if (existing) {
-        existing.enquiryCount += 1;
-        if (!existing.cid && enquiry.cid) existing.cid = enquiry.cid;
-      } else {
-        customers.set(customerId, {
-          id: customerId,
-          cid: enquiry.cid,
-          name: enquiry.name,
-          phone: enquiry.phone,
-          email: enquiry.email,
-          enquiryCount: 1,
-        });
-      }
-    }
-    return Array.from(customers.values());
-  }, [enquiries]);
   const bookingsByCustomer = useMemo(() => {
     const counts = new Map();
     for (const booking of bookings) {
@@ -512,7 +521,28 @@ const Admn = ({ section = "dashboard" }) => {
         return (
           <>
             <h1>Customers</h1>
-            {enquiryCustomers.length ? (
+            <label htmlFor="customer-search">Search customers</label>
+            <input
+              id="customer-search"
+              type="search"
+              value={customerSearch}
+              onChange={(event) => {
+                setCustomerSearch(event.target.value);
+                setCustomerPage(1);
+              }}
+              placeholder="Name, email or mobile"
+            />
+            {customersError && (
+              <div className="er" role="alert">
+                {customersError}
+                <button type="button" className="b" onClick={refreshCustomers}>
+                  Retry
+                </button>
+              </div>
+            )}
+            {customersLoading ? (
+              <p className="mu" role="status">Loading customers...</p>
+            ) : customers.length ? (
               <div className="tw">
                 <table>
                   <thead>
@@ -520,23 +550,38 @@ const Admn = ({ section = "dashboard" }) => {
                       <th>Name</th>
                       <th>Mobile</th>
                       <th>Email</th>
-                      <th>Enquiries</th>
                       <th>Bookings</th>
+                      <th>Status</th>
+                      <th>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {enquiryCustomers.map((customer) => (
+                    {customers.map((customer) => (
                       <tr key={customer.id}>
                         <td data-label="Name">{customer.name}</td>
                         <td data-label="Mobile">{customer.phone}</td>
                         <td data-label="Email">{customer.email || "—"}</td>
-                        <td data-label="Enquiries">
-                          {customer.enquiryCount}
-                        </td>
                         <td data-label="Bookings">
-                          {
-                            bookingsByCustomer.get(customer.cid) || 0
-                          }
+                          {bookingsByCustomer.get(String(customer.id)) || 0}
+                        </td>
+                        <td data-label="Status">{customer.status}</td>
+                        <td data-label="Actions">
+                          <button
+                            type="button"
+                            className="b"
+                            onClick={() =>
+                              void updateCustomerStatus(
+                                customer.id,
+                                customer.status === "active"
+                                  ? "inactive"
+                                  : "active"
+                              )
+                            }
+                          >
+                            {customer.status === "active"
+                              ? "Deactivate"
+                              : "Activate"}
+                          </button>
                         </td>
                       </tr>
                     ))}
@@ -545,9 +590,31 @@ const Admn = ({ section = "dashboard" }) => {
               </div>
             ) : (
               <p className="mu">
-                No customers with enquiries yet. Submitted enquiries will add
-                customers here.
+                No registered customers match this search.
               </p>
+            )}
+            {customersPagination && customersPagination.pages > 1 && (
+              <div className="admin-pagination" aria-label="Customer pages">
+                <button
+                  type="button"
+                  className="b"
+                  disabled={customerPage <= 1}
+                  onClick={() => setCustomerPage((page) => page - 1)}
+                >
+                  Previous
+                </button>
+                <span>
+                  Page {customersPagination.page} of {customersPagination.pages}
+                </span>
+                <button
+                  type="button"
+                  className="b"
+                  disabled={customerPage >= customersPagination.pages}
+                  onClick={() => setCustomerPage((page) => page + 1)}
+                >
+                  Next
+                </button>
+              </div>
             )}
           </>
         );
@@ -1242,6 +1309,122 @@ const Admn = ({ section = "dashboard" }) => {
               }
             >
               Save settings
+            </button>
+            <h3 style={{ marginTop: "24px" }}>Administrator profile</h3>
+            <div className="r2">
+              <div>
+                <label htmlFor="admin-profile-name">Name</label>
+                <input
+                  id="admin-profile-name"
+                  value={profileDraft.name}
+                  onChange={(event) => {
+                    setProfileError("");
+                    setProfileDraft((previous) => ({
+                      ...previous,
+                      name: event.target.value,
+                    }));
+                  }}
+                />
+              </div>
+              <div>
+                <label htmlFor="admin-profile-phone">Mobile</label>
+                <input
+                  id="admin-profile-phone"
+                  value={profileDraft.phone}
+                  onChange={(event) => {
+                    setProfileError("");
+                    setProfileDraft((previous) => ({
+                      ...previous,
+                      phone: event.target.value,
+                    }));
+                  }}
+                />
+              </div>
+            </div>
+            <label htmlFor="admin-profile-email">Email</label>
+            <input
+              id="admin-profile-email"
+              type="email"
+              value={profileDraft.email}
+              onChange={(event) => {
+                setProfileError("");
+                setProfileDraft((previous) => ({
+                  ...previous,
+                  email: event.target.value,
+                }));
+              }}
+            />
+            {profileError && (
+              <div className="er" role="alert">
+                {profileError}
+              </div>
+            )}
+            <button
+              type="button"
+              className="b o"
+              onClick={async () =>
+                setProfileError(await saveAdminProfile(profileDraft))
+              }
+            >
+              Save administrator profile
+            </button>
+            <h3 style={{ marginTop: "24px" }}>Change password</h3>
+            <div className="r2">
+              <div>
+                <label htmlFor="admin-current-password">Current password</label>
+                <input
+                  id="admin-current-password"
+                  type="password"
+                  autoComplete="current-password"
+                  value={passwordDraft.currentPassword}
+                  onChange={(event) => {
+                    setPasswordError("");
+                    setPasswordDraft((previous) => ({
+                      ...previous,
+                      currentPassword: event.target.value,
+                    }));
+                  }}
+                />
+              </div>
+              <div>
+                <label htmlFor="admin-new-password">New password</label>
+                <input
+                  id="admin-new-password"
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={12}
+                  value={passwordDraft.newPassword}
+                  onChange={(event) => {
+                    setPasswordError("");
+                    setPasswordDraft((previous) => ({
+                      ...previous,
+                      newPassword: event.target.value,
+                    }));
+                  }}
+                />
+              </div>
+            </div>
+            {passwordError && (
+              <div className="er" role="alert">
+                {passwordError}
+              </div>
+            )}
+            <button
+              type="button"
+              className="b o"
+              onClick={async () => {
+                const error = await changeAdminPassword(passwordDraft);
+                setPasswordError(error);
+                if (!error) {
+                  setPasswordDraft({
+                    currentPassword: "",
+                    newPassword: "",
+                  });
+                  navigate("/login");
+                }
+              }}
+            >
+              Change password
             </button>
           </>
         );

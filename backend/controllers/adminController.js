@@ -134,6 +134,30 @@ export const getUser = asyncHandler(async (request, response) => {
   response.json({ success: true, data: safeUser(user) });
 });
 
+export const getAdminProfile = asyncHandler(async (request, response) => {
+  response.json({ success: true, data: safeUser(request.user) });
+});
+
+export const updateAdminProfile = asyncHandler(async (request, response) => {
+  const admin = await User.findOne({
+    _id: request.user._id,
+    role: "admin",
+  });
+  if (!admin) {
+    throw new ApiError(404, "Administrator not found.");
+  }
+
+  if (request.body.name !== undefined) admin.name = request.body.name;
+  if (request.body.email !== undefined) {
+    admin.email = request.body.email.toLowerCase();
+  }
+  if (request.body.phone !== undefined) {
+    admin.phone = normalizePhone(request.body.phone);
+  }
+  await admin.save();
+  response.json({ success: true, data: safeUser(admin) });
+});
+
 export const updateUser = asyncHandler(async (request, response) => {
   const user = await User.findOne({
     _id: request.params.id,
