@@ -79,21 +79,26 @@ The API is available at `http://localhost:5000/api`.
 
 ## Production environment
 
-Set `VITE_API_URL` in both Vercel projects to the same deployed backend API
-base URL, including `/api`. This URL is public configuration, not a secret.
-Never set database credentials, admin passwords, or JWT secrets in either
-frontend project.
+Set the customer Vercel project's `VITE_API_URL` to the deployed backend API
+base URL, including `/api`. In the admin Vercel project, set `VITE_API_URL=/api`;
+its `vercel.json` proxies API requests to the backend on the admin site's own
+origin so browsers can retain the HttpOnly refresh cookie without relying on
+third-party cookies. These URLs are public configuration, not secrets. Never
+set database credentials, admin passwords, or JWT secrets in either frontend
+project.
 
 On the backend host, set `CLIENT_URL` and `ADMIN_URL` to the exact HTTPS origins
-of the two deployed frontends. For cross-site refresh cookies, use
-`COOKIE_SECURE=true` and `COOKIE_SAME_SITE=none`; set independent, strong
-`JWT_SECRET` and `REFRESH_TOKEN_SECRET` values. Point `MONGODB_URI` at the
-existing production database and include its database name in the URI path.
-Do not copy local or example credentials into production settings.
+of the two deployed frontends. For refresh cookies, use `COOKIE_SECURE=true`
+and `COOKIE_SAME_SITE=none`; do not set `COOKIE_DOMAIN` so cookies remain
+host-only. Set independent, strong `JWT_SECRET` and `REFRESH_TOKEN_SECRET`
+values. Point `MONGODB_URI` at the existing production database and include its
+database name in the URI path. Do not copy local or example credentials into
+production settings.
 
 Required Vercel environment variable for each frontend:
 
-- `VITE_API_URL`: deployed backend URL ending in `/api`
+- Customer `VITE_API_URL`: deployed backend URL ending in `/api`
+- Admin `VITE_API_URL`: `/api` (same-origin Vercel proxy)
 
 Required backend-host environment variables:
 
@@ -240,6 +245,7 @@ parameters. Enquiry statuses are `New`, `Contacted`, `Quotation Sent`,
 Set `NODE_ENV=production`, configure a production MongoDB URI, and use
 cryptographically random `JWT_SECRET` and `REFRESH_TOKEN_SECRET` values.
 Configure CORS origins to the exact deployed frontend URLs. Set
-`COOKIE_SECURE=true` and `COOKIE_SAME_SITE=none` for cross-site Vercel-to-Render
-cookies. Run `npm run seed:admin` once with secure environment values, then
-remove or protect the seed credentials in deployment.
+`COOKIE_SECURE=true` and `COOKIE_SAME_SITE=none` for the customer site's direct
+Vercel-to-Render requests; the admin site uses its same-origin Vercel proxy.
+Leave `COOKIE_DOMAIN` unset. Run `npm run seed:admin` once with secure
+environment values, then remove or protect the seed credentials in deployment.

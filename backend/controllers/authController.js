@@ -33,9 +33,6 @@ function refreshCookieOptions() {
     secure,
     sameSite,
     path: "/api",
-    ...(process.env.COOKIE_DOMAIN
-      ? { domain: process.env.COOKIE_DOMAIN }
-      : {}),
   };
 }
 

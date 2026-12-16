@@ -565,11 +565,13 @@ test("keeps administrator and customer refresh sessions separate", async () => {
     password: "admin_password_123",
   });
   assert.equal(adminLogin.status, 200);
-  assert.ok(
-    adminLogin.headers["set-cookie"].some((cookie) =>
-      cookie.startsWith("admin_refresh_token=")
-    )
+  const adminRefreshCookie = adminLogin.headers["set-cookie"].find((cookie) =>
+    cookie.startsWith("admin_refresh_token=")
   );
+  assert.ok(adminRefreshCookie);
+  assert.match(adminRefreshCookie, /Path=\/api/i);
+  assert.match(adminRefreshCookie, /HttpOnly/i);
+  assert.doesNotMatch(adminRefreshCookie, /Domain=/i);
 
   const userRegistration = await agent.post("/api/auth/register").send({
     name: "Session User",
