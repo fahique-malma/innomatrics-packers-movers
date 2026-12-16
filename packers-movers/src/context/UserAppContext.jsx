@@ -155,6 +155,7 @@ function mapUserEnquiry(enquiry, userId) {
         }
       : null,
     history: enquiry.history || [],
+    statusHistory: enquiry.statusHistory || [],
   };
 }
 

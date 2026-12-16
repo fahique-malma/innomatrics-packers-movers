@@ -15,6 +15,9 @@ function EnquiriesTable({
   rows,
   onOpen,
   onStatusChange,
+  onEnquiryStatusChange,
+  onEdit,
+  onDelete,
   loading = false,
   error = "",
   onRetry,
@@ -79,7 +82,30 @@ function EnquiriesTable({
                     ))}
                   </select>
                 ) : (
-                  <span className={`tag st-${x.status}`}>{x.status}</span>
+                  <select
+                    aria-label={`Status for ${x.id}`}
+                    value={x.status}
+                    onChange={(event) =>
+                      onEnquiryStatusChange(x.mongoId, event.target.value)
+                    }
+                  >
+                    {[
+                      "New",
+                      "Contacted",
+                      "Quotation Sent",
+                      "Confirmed",
+                      "In Progress",
+                      "Completed",
+                      "Cancelled",
+                      ...(x.status === "Quoted" || x.status === "Booked"
+                        ? [x.status]
+                        : []),
+                    ].map((status) => (
+                      <option key={status} value={status}>
+                        {status}
+                      </option>
+                    ))}
+                  </select>
                 )}
               </td>
               <td data-label="">
@@ -91,13 +117,29 @@ function EnquiriesTable({
                   Details
                 </button>
                 {x.source !== "Contact" && (
-                  <button
-                    type="button"
-                    className="b o s"
-                    onClick={() => onOpen(x.id, "/admin/quotations")}
-                  >
-                    Quote
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      className="b o s"
+                      onClick={() => onOpen(x.id, "/admin/quotations")}
+                    >
+                      Quote
+                    </button>
+                    <button
+                      type="button"
+                      className="b s"
+                      onClick={() => onEdit(x)}
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      className="b s"
+                      onClick={() => onDelete(x.mongoId)}
+                    >
+                      Delete
+                    </button>
+                  </>
                 )}
               </td>
             </tr>
@@ -191,7 +233,235 @@ function EnquiryDetailsCard({ enquiry }) {
           </div>
         )}
       </div>
+      {enquiry.statusHistory?.length > 0 && (
+        <div style={{ marginTop: "14px" }}>
+          <h4>Progress history</h4>
+          {[...enquiry.statusHistory].reverse().map((entry, index) => (
+            <p className="mu" key={`${entry.status}-${entry.timestamp}-${index}`}>
+              {new Date(entry.timestamp).toLocaleString("en-IN")} ·{" "}
+              <b>{entry.status}</b>
+              {entry.description ? ` · ${entry.description}` : ""}
+            </p>
+          ))}
+        </div>
+      )}
     </div>
+  );
+}
+
+function EnquiryEditForm({ enquiry, onSave, onCancel }) {
+  const [draft, setDraft] = useState(() => ({
+    name: enquiry.name,
+    phone: enquiry.phone,
+    email: enquiry.email,
+    from: enquiry.from,
+    fpin: enquiry.fpin,
+    to: enquiry.to,
+    tpin: enquiry.tpin,
+    date: enquiry.dateInput,
+    type: enquiry.type,
+    pack: enquiry.pack,
+    floor: enquiry.floor,
+    lift: enquiry.lift,
+    notes: enquiry.notes,
+    ex: { ...enquiry.ex },
+    inv: { ...enquiry.inv },
+  }));
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [newItemName, setNewItemName] = useState("");
+
+  useEffect(() => {
+    setDraft({
+      name: enquiry.name,
+      phone: enquiry.phone,
+      email: enquiry.email,
+      from: enquiry.from,
+      fpin: enquiry.fpin,
+      to: enquiry.to,
+      tpin: enquiry.tpin,
+      date: enquiry.dateInput,
+      type: enquiry.type,
+      pack: enquiry.pack,
+      floor: enquiry.floor,
+      lift: enquiry.lift,
+      notes: enquiry.notes,
+      ex: { ...enquiry.ex },
+      inv: { ...enquiry.inv },
+    });
+    setError("");
+  }, [enquiry]);
+
+  const setField = (field, value) => {
+    setDraft((previous) => ({ ...previous, [field]: value }));
+    setError("");
+  };
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    if (saving) return;
+
+    setSaving(true);
+    const saveError = await onSave(enquiry.mongoId, {
+      ...draft,
+      floor: Number(draft.floor),
+      date: draft.date,
+      inv: Object.fromEntries(
+        Object.entries(draft.inv)
+          .filter(([item, quantity]) => item.trim() && Number(quantity) > 0)
+          .map(([item, quantity]) => [item.trim(), Number(quantity)])
+      ),
+    });
+    setSaving(false);
+    setError(saveError);
+    if (!saveError) onCancel();
+  };
+
+  return (
+    <form className="c w" onSubmit={handleSubmit}>
+      <h3>Edit enquiry details</h3>
+      <div className="g" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))" }}>
+        <div>
+          <label htmlFor="edit-enquiry-name">Customer name</label>
+          <input id="edit-enquiry-name" required maxLength={80} value={draft.name} onChange={(event) => setField("name", event.target.value)} />
+        </div>
+        <div>
+          <label htmlFor="edit-enquiry-phone">Mobile</label>
+          <input id="edit-enquiry-phone" required inputMode="tel" value={draft.phone} onChange={(event) => setField("phone", event.target.value)} />
+        </div>
+        <div>
+          <label htmlFor="edit-enquiry-email">Email</label>
+          <input id="edit-enquiry-email" type="email" value={draft.email} onChange={(event) => setField("email", event.target.value)} />
+        </div>
+        <div>
+          <label htmlFor="edit-enquiry-from">Pickup city</label>
+          <input id="edit-enquiry-from" required value={draft.from} onChange={(event) => setField("from", event.target.value)} />
+        </div>
+        <div>
+          <label htmlFor="edit-enquiry-fpin">Pickup PIN</label>
+          <input id="edit-enquiry-fpin" required inputMode="numeric" value={draft.fpin} onChange={(event) => setField("fpin", event.target.value)} />
+        </div>
+        <div>
+          <label htmlFor="edit-enquiry-to">Destination city</label>
+          <input id="edit-enquiry-to" required value={draft.to} onChange={(event) => setField("to", event.target.value)} />
+        </div>
+        <div>
+          <label htmlFor="edit-enquiry-tpin">Destination PIN</label>
+          <input id="edit-enquiry-tpin" required inputMode="numeric" value={draft.tpin} onChange={(event) => setField("tpin", event.target.value)} />
+        </div>
+        <div>
+          <label htmlFor="edit-enquiry-date">Moving date</label>
+          <input id="edit-enquiry-date" type="date" required value={draft.date} onChange={(event) => setField("date", event.target.value)} />
+        </div>
+        <div>
+          <label htmlFor="edit-enquiry-type">House type</label>
+          <input id="edit-enquiry-type" required value={draft.type} onChange={(event) => setField("type", event.target.value)} />
+        </div>
+        <div>
+          <label htmlFor="edit-enquiry-pack">Packing</label>
+          <input id="edit-enquiry-pack" required value={draft.pack} onChange={(event) => setField("pack", event.target.value)} />
+        </div>
+        <div>
+          <label htmlFor="edit-enquiry-floor">Floor</label>
+          <input id="edit-enquiry-floor" type="number" min="0" max="99" required value={draft.floor} onChange={(event) => setField("floor", event.target.value)} />
+        </div>
+        <div>
+          <label htmlFor="edit-enquiry-lift">Lift available</label>
+          <select id="edit-enquiry-lift" value={draft.lift} onChange={(event) => setField("lift", event.target.value)}>
+            <option value="Yes">Yes</option>
+            <option value="No">No</option>
+          </select>
+        </div>
+      </div>
+      <label htmlFor="edit-enquiry-notes">Instructions</label>
+      <textarea id="edit-enquiry-notes" maxLength={1000} rows={3} value={draft.notes} onChange={(event) => setField("notes", event.target.value)} />
+      <fieldset className="fl">
+        <legend>Additional services</legend>
+        <label>
+          <input
+            type="checkbox"
+            checked={Boolean(draft.ex.ins)}
+            onChange={(event) =>
+              setDraft((previous) => ({
+                ...previous,
+                ex: { ...previous.ex, ins: event.target.checked },
+              }))
+            }
+          />
+          Transit insurance
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={Boolean(draft.ex.unp)}
+            onChange={(event) =>
+              setDraft((previous) => ({
+                ...previous,
+                ex: { ...previous.ex, unp: event.target.checked },
+              }))
+            }
+          />
+          Unpacking
+        </label>
+      </fieldset>
+      <h4>Inventory</h4>
+      {Object.entries(draft.inv).map(([item, quantity]) => (
+        <div
+          className="r2"
+          style={{ marginBottom: "8px" }}
+          key={item}
+        >
+          <label htmlFor={`edit-inventory-${item}`}>{item}</label>
+          <input
+            id={`edit-inventory-${item}`}
+            type="number"
+            min="0"
+            max="999"
+            value={quantity}
+            onChange={(event) =>
+              setDraft((previous) => ({
+                ...previous,
+                inv: { ...previous.inv, [item]: event.target.value },
+              }))
+            }
+          />
+        </div>
+      ))}
+      <div className="r2">
+        <input
+          aria-label="New inventory item"
+          placeholder="Add inventory item"
+          value={newItemName}
+          onChange={(event) => setNewItemName(event.target.value)}
+        />
+        <button
+          type="button"
+          className="b s"
+          onClick={() => {
+            const name = newItemName.trim();
+            if (!name || Object.prototype.hasOwnProperty.call(draft.inv, name)) {
+              return;
+            }
+            setDraft((previous) => ({
+              ...previous,
+              inv: { ...previous.inv, [name]: 1 },
+            }));
+            setNewItemName("");
+          }}
+        >
+          Add item
+        </button>
+      </div>
+      {error && <div className="er" role="alert">{error}</div>}
+      <div className="fl">
+        <button type="submit" className="b o" disabled={saving}>
+          {saving ? "Saving..." : "Save changes"}
+        </button>
+        <button type="button" className="b l" disabled={saving} onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+    </form>
   );
 }
 
@@ -329,6 +599,9 @@ const Admn = ({ section = "dashboard" }) => {
     removeQuotationLine,
     saveQuotation,
     convertToBooking,
+    updateEnquiry,
+    updateEnquiryStatus,
+    deleteEnquiry,
     generateTrackingId,
     updateShipmentStatus,
     generateInvoice,
@@ -359,6 +632,7 @@ const Admn = ({ section = "dashboard" }) => {
     newPassword: "",
   });
   const [passwordError, setPasswordError] = useState("");
+  const [editingEnquiryId, setEditingEnquiryId] = useState("");
 
   useEffect(() => {
     setSettingsDraft({
@@ -452,9 +726,18 @@ const Admn = ({ section = "dashboard" }) => {
 
   const handleOpenEnquiry = (id, to) => {
     setSelectedEnquiryId(id);
+    setEditingEnquiryId("");
     setShowPreview(false);
     setQuoteErr("");
     navigate(to);
+  };
+
+  const handleEditEnquiry = (enquiry) => {
+    setSelectedEnquiryId(enquiry.id);
+    setEditingEnquiryId(enquiry.id);
+    setShowPreview(false);
+    setQuoteErr("");
+    navigate("/admin/inventory");
   };
 
   const renderSection = () => {
@@ -471,6 +754,12 @@ const Admn = ({ section = "dashboard" }) => {
                 "Closed",
                 "Quoted",
                 "Booked",
+                "Contacted",
+                "Quotation Sent",
+                "Confirmed",
+                "In Progress",
+                "Completed",
+                "Cancelled",
               ].map((status) => (
                 <button
                   key={status}
@@ -505,6 +794,9 @@ const Admn = ({ section = "dashboard" }) => {
               rows={filteredEnquiries}
               onOpen={handleOpenEnquiry}
               onStatusChange={updateContactStatus}
+              onEnquiryStatusChange={updateEnquiryStatus}
+              onEdit={handleEditEnquiry}
+              onDelete={deleteEnquiry}
               loading={enquiryLoading}
               error={enquiryError}
               onRetry={() => refreshEnquiries()}
@@ -646,6 +938,7 @@ const Admn = ({ section = "dashboard" }) => {
               value={selectedEnquiry.id}
               onChange={(e) => {
                 setSelectedEnquiryId(e.target.value);
+                setEditingEnquiryId("");
                 setShowPreview(false);
               }}
             >
@@ -657,6 +950,13 @@ const Admn = ({ section = "dashboard" }) => {
             </select>
 
             <EnquiryDetailsCard enquiry={selectedEnquiry} />
+            {editingEnquiryId === selectedEnquiry.id && (
+              <EnquiryEditForm
+                enquiry={selectedEnquiry}
+                onSave={updateEnquiry}
+                onCancel={() => setEditingEnquiryId("")}
+              />
+            )}
 
             <div className="c w">
               <h3>Inventory</h3>
@@ -1528,6 +1828,9 @@ const Admn = ({ section = "dashboard" }) => {
                   rows={enquiries.slice(0, 4)}
                   onOpen={handleOpenEnquiry}
                   onStatusChange={updateContactStatus}
+                  onEnquiryStatusChange={updateEnquiryStatus}
+                  onEdit={handleEditEnquiry}
+                  onDelete={deleteEnquiry}
                   loading={enquiryLoading}
                   error={enquiryError}
                   onRetry={() => refreshEnquiries()}

@@ -275,6 +275,30 @@ export async function getAdminEnquiries() {
   };
 }
 
+export async function updateAdminEnquiry(enquiryId, enquiry) {
+  return request(`/admin/enquiries/${encodeURIComponent(enquiryId)}`, {
+    method: "PATCH",
+    body: enquiry,
+  });
+}
+
+export async function updateAdminEnquiryStatus(enquiryId, status) {
+  return request(
+    `/admin/enquiries/${encodeURIComponent(enquiryId)}/status`,
+    {
+      method: "PATCH",
+      body: { status },
+    }
+  );
+}
+
+export async function deleteAdminEnquiry(enquiryId) {
+  return request(`/admin/enquiries/${encodeURIComponent(enquiryId)}`, {
+    method: "DELETE",
+    body: { confirm: true },
+  });
+}
+
 export async function getAdminDashboard() {
   return request("/admin/dashboard");
 }

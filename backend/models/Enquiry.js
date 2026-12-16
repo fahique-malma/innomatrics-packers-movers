@@ -30,6 +30,29 @@ const historySchema = new mongoose.Schema(
   { _id: false }
 );
 
+const statusHistorySchema = new mongoose.Schema(
+  {
+    status: {
+      type: String,
+      enum: [
+        "New",
+        "Contacted",
+        "Quotation Sent",
+        "Confirmed",
+        "In Progress",
+        "Completed",
+        "Cancelled",
+        "Quoted",
+        "Booked",
+      ],
+      required: true,
+    },
+    timestamp: { type: Date, required: true },
+    description: { type: String, default: "" },
+  },
+  { _id: false }
+);
+
 const enquirySchema = new mongoose.Schema(
   {
     reference: {
@@ -70,11 +93,22 @@ const enquirySchema = new mongoose.Schema(
     inventory: { type: Map, of: Number, default: {} },
     status: {
       type: String,
-      enum: ["New", "Quoted", "Booked"],
+      enum: [
+        "New",
+        "Contacted",
+        "Quotation Sent",
+        "Confirmed",
+        "In Progress",
+        "Completed",
+        "Cancelled",
+        "Quoted",
+        "Booked",
+      ],
       default: "New",
       index: true,
     },
     quotation: { type: quotationSchema, default: null },
+    statusHistory: { type: [statusHistorySchema], default: [] },
     booking: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Booking",

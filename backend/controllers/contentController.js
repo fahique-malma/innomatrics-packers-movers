@@ -80,42 +80,60 @@ export const submitEnquiry = asyncHandler(async (request, response) => {
 
   const createdAt = new Date();
 
-  const enquiry = await Enquiry.create({
-    reference,
-    user: request.user?._id || null,
-    name: body.name,
-    phone: normalizePhone(body.phone),
-    email: body.email ? body.email.toLowerCase() : "",
-    pickup: {
-      city: body.from,
-      pin: body.fpin,
-    },
-    destination: {
-      city: body.to,
-      pin: body.tpin,
-    },
-    route: `${body.from} → ${body.to}`,
-    movingDate: body.date,
-    houseType: body.type,
-    packing: body.pack,
-    floor: body.floor,
-    lift: body.lift === "Yes",
-    extras: {
-      insurance: Boolean(body.ex?.ins),
-      unpacking: Boolean(body.ex?.unp),
-    },
-    notes: body.notes || "",
-    files: body.files || [],
-    inventory: body.inv || {},
-    history: [
-      {
-        stage: 0,
-        title: "Enquiry received",
-        timestamp: createdAt,
-        description: "Your moving request was submitted.",
+  let enquiry;
+  try {
+    enquiry = await Enquiry.create({
+      reference,
+      user: request.user?._id || null,
+      name: body.name,
+      phone: normalizePhone(body.phone),
+      email: body.email ? body.email.toLowerCase() : "",
+      pickup: {
+        city: body.from,
+        pin: body.fpin,
       },
-    ],
-  });
+      destination: {
+        city: body.to,
+        pin: body.tpin,
+      },
+      route: `${body.from} → ${body.to}`,
+      movingDate: body.date,
+      houseType: body.type,
+      packing: body.pack,
+      floor: body.floor,
+      lift: body.lift === "Yes",
+      extras: {
+        insurance: Boolean(body.ex?.ins),
+        unpacking: Boolean(body.ex?.unp),
+      },
+      notes: body.notes || "",
+      files: body.files || [],
+      inventory: body.inv || {},
+      history: [
+        {
+          stage: 0,
+          title: "Enquiry received",
+          timestamp: createdAt,
+          description: "Your moving request was submitted.",
+        },
+      ],
+      statusHistory: [
+        {
+          status: "New",
+          timestamp: createdAt,
+          description: "Your enquiry was received.",
+        },
+      ],
+    });
+  } catch (error) {
+    if (!idempotencyKey || error?.code !== 11000) {
+      throw error;
+    }
+    enquiry = await Enquiry.findOne({ reference });
+    if (!enquiry) {
+      throw error;
+    }
+  }
 
   response.status(201).json({
     success: true,
@@ -132,7 +150,7 @@ export const trackEnquiry = asyncHandler(async (request, response) => {
     reference: request.params.reference,
   })
     .select(
-      "reference status createdAt history quotation.id quotation.savedAt quotation.acceptedAt quotation.approvedAt booking"
+      "reference status createdAt history statusHistory quotation.id quotation.savedAt quotation.acceptedAt quotation.approvedAt booking"
     )
     .lean();
   if (!enquiry) {
@@ -146,6 +164,7 @@ export const trackEnquiry = asyncHandler(async (request, response) => {
       status: enquiry.status,
       createdAt: enquiry.createdAt,
       history: enquiry.history,
+      statusHistory: enquiry.statusHistory,
       quotation: enquiry.quotation
         ? {
             id: enquiry.quotation.id,

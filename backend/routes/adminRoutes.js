@@ -5,6 +5,7 @@ import {
   createInvoice,
   createTracking,
   dashboard,
+  deleteEnquiry,
   deleteUser,
   getAdminProfile,
   getEnquiry,
@@ -17,6 +18,8 @@ import {
   saveQuotation,
   updateAdminStatus,
   updateAdminProfile,
+  updateEnquiry,
+  updateEnquiryStatus,
   updateShipment,
   updateUser,
   updateUserStatus,
@@ -111,7 +114,19 @@ router.get(
   "/enquiries",
   query("page").optional().isInt({ min: 1 }),
   query("limit").optional().isInt({ min: 1, max: 100 }),
-  query("status").optional().isIn(["New", "Quoted", "Booked"]),
+  query("status")
+    .optional()
+    .isIn([
+      "New",
+      "Contacted",
+      "Quotation Sent",
+      "Confirmed",
+      "In Progress",
+      "Completed",
+      "Cancelled",
+      "Quoted",
+      "Booked",
+    ]),
   validateRequest,
   listEnquiries
 );
@@ -120,6 +135,76 @@ router.get(
   param("id").isMongoId(),
   validateRequest,
   getEnquiry
+);
+router.patch(
+  "/enquiries/:id",
+  param("id").isMongoId(),
+  body("name").optional().trim().isLength({ min: 2, max: 80 }),
+  body("phone")
+    .optional()
+    .custom((value) => /^[6-9]\d{9}$/.test(normalizePhone(value))),
+  body("email").optional({ values: "falsy" }).isEmail().normalizeEmail(),
+  body("from").optional().trim().isLength({ min: 2, max: 80 }),
+  body("fpin").optional().matches(/^[1-9]\d{5}$/),
+  body("to").optional().trim().isLength({ min: 2, max: 80 }),
+  body("tpin").optional().matches(/^[1-9]\d{5}$/),
+  body("date").optional().isISO8601(),
+  body("type").optional().trim().isLength({ min: 1, max: 80 }),
+  body("pack").optional().trim().isLength({ min: 1, max: 80 }),
+  body("floor").optional().isInt({ min: 0, max: 99 }),
+  body("lift").optional().isIn(["Yes", "No"]),
+  body("ex").optional().isObject(),
+  body("ex.ins").optional().isBoolean(),
+  body("ex.unp").optional().isBoolean(),
+  body("inv")
+    .optional()
+    .custom(
+      (value) =>
+        value &&
+        typeof value === "object" &&
+        !Array.isArray(value) &&
+        Object.entries(value).every(
+          ([item, quantity]) =>
+            /^[\p{L}\d _-]{1,60}$/u.test(item) &&
+            Number.isInteger(Number(quantity)) &&
+            Number(quantity) >= 0 &&
+            Number(quantity) <= 999
+        )
+    ),
+  body("notes").optional().isString().isLength({ max: 1000 }),
+  body().custom(
+    (value) =>
+      value &&
+      typeof value === "object" &&
+      !Array.isArray(value) &&
+      Object.keys(value).length > 0
+  ),
+  validateRequest,
+  updateEnquiry
+);
+router.patch(
+  "/enquiries/:id/status",
+  param("id").isMongoId(),
+  body("status").isIn([
+    "New",
+    "Contacted",
+    "Quotation Sent",
+    "Confirmed",
+    "In Progress",
+    "Completed",
+    "Cancelled",
+    "Quoted",
+    "Booked",
+  ]),
+  validateRequest,
+  updateEnquiryStatus
+);
+router.delete(
+  "/enquiries/:id",
+  param("id").isMongoId(),
+  body("confirm").equals("true"),
+  validateRequest,
+  deleteEnquiry
 );
 router.put(
   "/enquiries/:id/quotation",

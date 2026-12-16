@@ -44,7 +44,7 @@ router.post(
   "/enquiries",
   optionalAuthenticate,
   header("idempotency-key")
-    .optional()
+    .notEmpty()
     .isLength({ min: 16, max: 80 })
     .matches(/^[A-Za-z0-9_-]+$/),
   body("name").trim().isLength({ min: 2, max: 80 }),
@@ -59,10 +59,23 @@ router.post(
   body("pack").trim().notEmpty(),
   body("floor").isInt({ min: 0, max: 99 }),
   body("lift").isIn(["Yes", "No"]),
-  body("inv").isObject(),
+  body("inv").custom(
+    (value) =>
+      value &&
+      typeof value === "object" &&
+      !Array.isArray(value) &&
+      Object.entries(value).every(
+        ([item, quantity]) =>
+          /^[\p{L}\d _-]{1,60}$/u.test(item) &&
+          Number.isInteger(Number(quantity)) &&
+          Number(quantity) >= 0 &&
+          Number(quantity) <= 999
+      )
+  ),
   body("ex").optional().isObject(),
   body("notes").optional().isString().isLength({ max: 1000 }),
   body("files").optional().isArray({ max: 10 }),
+  body("files.*").optional().isString().isLength({ min: 1, max: 255 }),
   validateRequest,
   submitEnquiry
 );

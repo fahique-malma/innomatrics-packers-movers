@@ -57,8 +57,9 @@ async function seedAdmin() {
     admin.name = name;
     admin.email = email;
     admin.phone = phone;
-    admin.password = password;
-    admin.status = "active";
+    if (process.env.ADMIN_RESET_PASSWORD === "true") {
+      admin.password = password;
+    }
     await admin.save();
   } else {
     await User.create({
@@ -71,7 +72,13 @@ async function seedAdmin() {
     });
   }
 
-  console.log("Admin account created or updated.");
+  console.log(
+    admin
+      ? process.env.ADMIN_RESET_PASSWORD === "true"
+        ? "Admin account updated, including its password."
+        : "Admin account updated; its existing password was preserved."
+      : "Admin account created."
+  );
 }
 
 seedAdmin()

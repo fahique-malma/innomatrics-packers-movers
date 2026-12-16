@@ -20,6 +20,7 @@ import {
   clearAccessToken,
   createAdminInvoice,
   createAdminTracking,
+  deleteAdminEnquiry as deleteAdminEnquiryRequest,
   getAdminContacts,
   getAdminBookings,
   getAdminEnquiries,
@@ -31,6 +32,8 @@ import {
   refreshAdminSession,
   saveAdminQuotation as saveAdminQuotationRequest,
   updateAdminContact,
+  updateAdminEnquiry as updateAdminEnquiryRequest,
+  updateAdminEnquiryStatus as updateAdminEnquiryStatusRequest,
   updateAdminProfile,
   updateAdminSettings,
   updateAdminShipment,
@@ -137,6 +140,9 @@ function mapEnquiry(enquiry) {
     tpin: enquiry.destination?.pin || "",
     route: enquiry.route,
     date: formatDate(enquiry.movingDate),
+    dateInput: enquiry.movingDate
+      ? new Date(enquiry.movingDate).toISOString().slice(0, 10)
+      : "",
     submittedAt: formatDate(enquiry.createdAt),
     createdAt: enquiry.createdAt,
     type: enquiry.houseType,
@@ -174,6 +180,7 @@ function mapEnquiry(enquiry) {
         }
       : null,
     history: enquiry.history || [],
+    statusHistory: enquiry.statusHistory || [],
   };
 }
 
@@ -639,7 +646,7 @@ export function AdminProvider({ children }) {
         )
       );
       showToast(
-        `Quotation ${updatedEnquiry.quote?.id || ""} saved. Status: Quoted.`
+        `Quotation ${updatedEnquiry.quote?.id || ""} saved. Status: Quotation Sent.`
       );
       return "";
     } catch (error) {
@@ -647,6 +654,77 @@ export function AdminProvider({ children }) {
         ? error.message
         : "Quotation could not be saved.";
     }
+  };
+
+  const updateEnquiry = async (enquiryId, details) => {
+    try {
+      const payload = await updateAdminEnquiryRequest(enquiryId, details);
+      const updatedEnquiry = mapEnquiry(payload.data);
+      setEnquiries((previous) =>
+        previous.map((item) =>
+          item.mongoId === enquiryId ? updatedEnquiry : item
+        )
+      );
+      showToast("Enquiry details updated.");
+      return "";
+    } catch (error) {
+      return error instanceof Error
+        ? error.message
+        : "Enquiry details could not be updated.";
+    }
+  };
+
+  const updateEnquiryStatus = async (enquiryId, status) => {
+    try {
+      const payload = await updateAdminEnquiryStatusRequest(enquiryId, status);
+      const updatedEnquiry = mapEnquiry(payload.data);
+      setEnquiries((previous) =>
+        previous.map((item) =>
+          item.mongoId === enquiryId ? updatedEnquiry : item
+        )
+      );
+      showToast(`Enquiry status changed to ${status}.`);
+    } catch (error) {
+      showToast(
+        error instanceof Error
+          ? error.message
+          : "Enquiry status could not be updated."
+      );
+    }
+  };
+
+  const deleteEnquiry = (enquiryId) => {
+    const enquiry = enquiries.find((item) => item.mongoId === enquiryId);
+    if (!enquiry || enquiry.source === "Contact") return;
+    if (enquiry.bookingId) {
+      showToast("Booked enquiries cannot be deleted because they have operational records.");
+      return;
+    }
+
+    openConfirm({
+      title: "Delete this enquiry?",
+      body: `This permanently deletes enquiry ${enquiry.id} and cannot be undone.`,
+      okLabel: "Delete enquiry",
+      onConfirm: async () => {
+        try {
+          await deleteAdminEnquiryRequest(enquiryId);
+          setEnquiries((previous) =>
+            previous.filter((item) => item.mongoId !== enquiryId)
+          );
+          setSelectedEnquiryId((selectedId) =>
+            selectedId === enquiry.id ? "" : selectedId
+          );
+          await fetchEnquiries({ background: true });
+          showToast("Enquiry deleted.");
+        } catch (error) {
+          showToast(
+            error instanceof Error
+              ? error.message
+              : "Enquiry could not be deleted."
+          );
+        }
+      },
+    });
   };
 
   const convertToBooking = (enquiryId, onDone) => {
@@ -879,6 +957,9 @@ export function AdminProvider({ children }) {
     generateTrackingId,
     updateShipmentStatus,
     generateInvoice,
+    updateEnquiry,
+    updateEnquiryStatus,
+    deleteEnquiry,
     updateContactStatus,
     adminUser,
   };

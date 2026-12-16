@@ -86,6 +86,7 @@ const TrackShipment = () => {
           status: publicEnquiry.status,
           createdAt: publicEnquiry.createdAt,
           history: publicEnquiry.history || [],
+          statusHistory: publicEnquiry.statusHistory || [],
           quote: publicEnquiry.quotation
             ? {
                 id: publicEnquiry.quotation.id,
@@ -181,9 +182,18 @@ const TrackShipment = () => {
         .filter((value) => value && value !== "—")
         .join(" · "),
     }));
+  const enquiryStatusHistory = (selectedEnquiry?.statusHistory || []).map(
+    (event, index) => ({
+      stage: 3 + index,
+      title: `Status: ${event.status}`,
+      timestamp: event.timestamp,
+      description: event.description || "",
+    })
+  );
   const historyByEvent = new Map();
   [
     ...lifecycleHistory,
+    ...enquiryStatusHistory,
     ...shipmentUpdateHistory,
     ...(selectedEnquiry?.history || []),
   ].forEach((event) => {

@@ -8,6 +8,18 @@ import asyncHandler from "../utils/asyncHandler.js";
 import { normalizePhone } from "../utils/normalizers.js";
 import { createTrackingId } from "../utils/references.js";
 
+const ENQUIRY_STATUSES = [
+  "New",
+  "Contacted",
+  "Quotation Sent",
+  "Confirmed",
+  "In Progress",
+  "Completed",
+  "Cancelled",
+  "Quoted",
+  "Booked",
+];
+
 function escapeRegex(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -50,9 +62,34 @@ export const dashboard = asyncHandler(async (_request, response) => {
     ContactMessage.countDocuments({ status: "Closed" }),
     Enquiry.countDocuments(),
     Enquiry.countDocuments({ status: "New" }),
-    Enquiry.countDocuments({ status: { $in: ["New", "Quoted"] } }),
-    Enquiry.countDocuments({ status: "Quoted" }),
-    Enquiry.countDocuments({ status: "Booked" }),
+    Enquiry.countDocuments({
+      status: {
+        $in: [
+          "New",
+          "Contacted",
+          "Quoted",
+          "Quotation Sent",
+          "Confirmed",
+          "In Progress",
+          "Booked",
+        ],
+      },
+    }),
+    Enquiry.countDocuments({
+      status: {
+        $in: [
+          "Contacted",
+          "Quoted",
+          "Quotation Sent",
+          "Confirmed",
+          "In Progress",
+          "Booked",
+        ],
+      },
+    }),
+    Enquiry.countDocuments({
+      status: { $in: ["Completed", "Booked"] },
+    }),
     Booking.countDocuments(),
     Shipment.countDocuments({ stage: { $lt: 6 } }),
     Booking.aggregate([
@@ -263,7 +300,7 @@ export const listEnquiries = asyncHandler(async (request, response) => {
   const search = String(request.query.search || "").trim();
   const query = {};
 
-  if (["New", "Quoted", "Booked"].includes(status)) {
+  if (ENQUIRY_STATUSES.includes(status)) {
     query.status = status;
   }
   if (search) {
@@ -272,7 +309,10 @@ export const listEnquiries = asyncHandler(async (request, response) => {
       { reference: pattern },
       { name: pattern },
       { phone: pattern },
+      { email: pattern },
       { route: pattern },
+      { "pickup.city": pattern },
+      { "destination.city": pattern },
     ];
   }
 
@@ -312,6 +352,76 @@ export const getEnquiry = asyncHandler(async (request, response) => {
   response.json({ success: true, data: enquiry });
 });
 
+export const updateEnquiry = asyncHandler(async (request, response) => {
+  const enquiry = await Enquiry.findById(request.params.id);
+  if (!enquiry) {
+    throw new ApiError(404, "Enquiry not found.");
+  }
+
+  const body = request.body;
+  if (body.name !== undefined) enquiry.name = body.name;
+  if (body.phone !== undefined) enquiry.phone = normalizePhone(body.phone);
+  if (body.email !== undefined) enquiry.email = body.email.toLowerCase();
+  if (body.from !== undefined) enquiry.pickup.city = body.from;
+  if (body.fpin !== undefined) enquiry.pickup.pin = body.fpin;
+  if (body.to !== undefined) enquiry.destination.city = body.to;
+  if (body.tpin !== undefined) enquiry.destination.pin = body.tpin;
+  if (body.from !== undefined || body.to !== undefined) {
+    enquiry.route = `${enquiry.pickup.city} → ${enquiry.destination.city}`;
+  }
+  if (body.date !== undefined) enquiry.movingDate = body.date;
+  if (body.type !== undefined) enquiry.houseType = body.type;
+  if (body.pack !== undefined) enquiry.packing = body.pack;
+  if (body.floor !== undefined) enquiry.floor = body.floor;
+  if (body.lift !== undefined) enquiry.lift = body.lift === "Yes";
+  if (body.ex !== undefined) {
+    enquiry.extras = {
+      insurance: Boolean(body.ex.ins),
+      unpacking: Boolean(body.ex.unp),
+    };
+  }
+  if (body.notes !== undefined) enquiry.notes = body.notes;
+  if (body.inv !== undefined) enquiry.inventory = body.inv;
+
+  await enquiry.save();
+  response.json({ success: true, data: enquiry });
+});
+
+export const updateEnquiryStatus = asyncHandler(async (request, response) => {
+  const enquiry = await Enquiry.findById(request.params.id);
+  if (!enquiry) {
+    throw new ApiError(404, "Enquiry not found.");
+  }
+  if (enquiry.status !== request.body.status) {
+    enquiry.status = request.body.status;
+    enquiry.statusHistory.push({
+      status: request.body.status,
+      timestamp: new Date(),
+      description: "An administrator updated the enquiry status.",
+    });
+    await enquiry.save();
+  }
+  response.json({ success: true, data: enquiry });
+});
+
+export const deleteEnquiry = asyncHandler(async (request, response) => {
+  if (request.body.confirm !== true) {
+    throw new ApiError(400, "Set confirm to true to delete this enquiry.");
+  }
+  const enquiry = await Enquiry.findById(request.params.id);
+  if (!enquiry) {
+    throw new ApiError(404, "Enquiry not found.");
+  }
+  if (enquiry.booking) {
+    throw new ApiError(
+      409,
+      "A booked enquiry cannot be deleted because it has operational records."
+    );
+  }
+  await Enquiry.deleteOne({ _id: enquiry._id });
+  response.json({ success: true, data: { deleted: true } });
+});
+
 export const saveQuotation = asyncHandler(async (request, response) => {
   const enquiry = await Enquiry.findById(request.params.id);
   if (!enquiry) {
@@ -335,7 +445,12 @@ export const saveQuotation = asyncHandler(async (request, response) => {
     total,
     savedAt: new Date(),
   };
-  enquiry.status = "Quoted";
+  enquiry.status = "Quotation Sent";
+  enquiry.statusHistory.push({
+    status: "Quotation Sent",
+    timestamp: new Date(),
+    description: `Quotation ${quotationId} prepared.`,
+  });
   enquiry.history.push({
     stage: 1,
     title: "Quotation prepared",
@@ -373,7 +488,12 @@ export const approveBooking = asyncHandler(async (request, response) => {
 
   enquiry.quotation.approvedAt = new Date();
   enquiry.booking = booking._id;
-  enquiry.status = "Booked";
+  enquiry.status = "Confirmed";
+  enquiry.statusHistory.push({
+    status: "Confirmed",
+    timestamp: new Date(),
+    description: `Booking ${bookingReference} confirmed.`,
+  });
   enquiry.history.push({
     stage: 2,
     title: "Booking confirmed",

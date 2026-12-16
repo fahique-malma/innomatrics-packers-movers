@@ -49,12 +49,19 @@ The public API does not allow administrator registration. Configure the
 npm run seed:admin
 ```
 
-The seed creates or updates the configured administrator. It requires an
-administrator password of at least 12 characters. The password is hashed with
-bcrypt before it is stored. If an unrelated administrator already exists, the
-seed refuses to create another account. To bootstrap production, run this once
+The seed creates the configured administrator if none exists. It requires
+`ADMIN_EMAIL`, `ADMIN_PHONE`, and `ADMIN_PASSWORD`; the password must be at
+least 12 characters and is hashed with bcrypt before storage. If an unrelated
+administrator already exists, the seed refuses to create another account.
+When updating a matching administrator, it preserves the existing password by
+default. Set `ADMIN_RESET_PASSWORD=true` only when intentionally rotating that
+password, then unset it after seeding. To bootstrap production, run this once
 from the Render shell with temporary `ADMIN_*` values and the production
-`MONGODB_URI`; remove the temporary seed credentials after the seed succeeds.
+`MONGODB_URI`; remove temporary seed credentials after the seed succeeds.
+
+Customer login intentionally returns the same response for an unknown account
+and an incorrect password to prevent account enumeration. The frontend invites
+customers to sign up without disclosing whether a submitted email is registered.
 
 ## Run
 
@@ -73,9 +80,9 @@ The API is available at `http://localhost:5000/api`.
 ## Production environment
 
 Set `VITE_API_URL` in both Vercel projects to the same deployed backend API
-base URL, including `/api`. The frontend examples intentionally leave this
-value blank so a guessed backend host cannot silently become the production
-target.
+base URL, including `/api`. This URL is public configuration, not a secret.
+Never set database credentials, admin passwords, or JWT secrets in either
+frontend project.
 
 On the backend host, set `CLIENT_URL` and `ADMIN_URL` to the exact HTTPS origins
 of the two deployed frontends. For cross-site refresh cookies, use
@@ -83,6 +90,23 @@ of the two deployed frontends. For cross-site refresh cookies, use
 `JWT_SECRET` and `REFRESH_TOKEN_SECRET` values. Point `MONGODB_URI` at the
 existing production database and include its database name in the URI path.
 Do not copy local or example credentials into production settings.
+
+Required Vercel environment variable for each frontend:
+
+- `VITE_API_URL`: deployed backend URL ending in `/api`
+
+Required backend-host environment variables:
+
+- `MONGODB_URI`: production MongoDB connection string
+- `JWT_SECRET` and `REFRESH_TOKEN_SECRET`: independent, strong random secrets
+- `CLIENT_URL` and `ADMIN_URL`: exact deployed frontend origins
+- `NODE_ENV=production`
+- `COOKIE_SECURE=true` and `COOKIE_SAME_SITE=none`
+- `JWT_EXPIRES_IN=15m` and `REFRESH_TOKEN_EXPIRES_IN=7d` (or approved values)
+
+For initial administrator seeding, temporarily configure `ADMIN_NAME`,
+`ADMIN_EMAIL`, `ADMIN_PHONE`, and `ADMIN_PASSWORD` on the backend host. The
+seed script must be run manually; no public endpoint creates administrators.
 
 ## Test
 
@@ -152,6 +176,10 @@ shipments, invoices, and logout revocation, then removes the temporary database.
 - `PATCH /api/admin/admins/:id/status`
 - `GET /api/admin/enquiries`
 - `GET /api/admin/enquiries/:id`
+- `PATCH /api/admin/enquiries/:id`
+- `PATCH /api/admin/enquiries/:id/status`
+- `DELETE /api/admin/enquiries/:id` (requires `{ "confirm": true }`; booked
+  enquiries are retained alongside their operational records)
 - `PUT /api/admin/enquiries/:id/quotation`
 - `POST /api/admin/enquiries/:id/approve`
 - `GET /api/admin/bookings`
@@ -173,7 +201,9 @@ shipments, invoices, and logout revocation, then removes the temporary database.
 
 All `/api/admin` routes require an administrator JWT. User data is paginated
 and searchable through the `page`, `limit`, `search`, and `status` query
-parameters.
+parameters. Enquiry statuses are `New`, `Contacted`, `Quotation Sent`,
+`Confirmed`, `In Progress`, `Completed`, and `Cancelled`. Legacy `Quoted` and
+`Booked` records remain readable.
 
 ## Data model
 

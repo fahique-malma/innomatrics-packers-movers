@@ -1,3 +1,5 @@
+import { randomBytes } from "node:crypto";
+import bcrypt from "bcryptjs";
 import RefreshToken from "../models/RefreshToken.js";
 import TokenBlacklist from "../models/TokenBlacklist.js";
 import User from "../models/User.js";
@@ -15,6 +17,7 @@ const REFRESH_COOKIE_NAMES = {
   user: "user_refresh_token",
 };
 const LEGACY_REFRESH_COOKIE_NAME = "refresh_token";
+const dummyPasswordHash = bcrypt.hash(randomBytes(32).toString("hex"), 12);
 
 function refreshCookieOptions() {
   const production = process.env.NODE_ENV === "production";
@@ -120,6 +123,14 @@ async function ensureUniqueIdentity(email, phone) {
   }
 }
 
+async function passwordMatchesRole(user, password, role) {
+  if (!user || user.role !== role) {
+    await bcrypt.compare(password, await dummyPasswordHash);
+    return false;
+  }
+  return user.comparePassword(password);
+}
+
 export const register = asyncHandler(async (request, response) => {
   let stage = "identity_check";
   try {
@@ -162,17 +173,18 @@ export const login = asyncHandler(async (request, response) => {
       : { phone: normalizePhone(identifier) };
 
     const user = await User.findOne(query).select("+password");
-    if (!user || user.role !== "user") {
-      throw new ApiError(401, "Invalid credentials.");
+    const passwordMatches = await passwordMatchesRole(
+      user,
+      request.body.password,
+      "user"
+    );
+    if (!passwordMatches || user.status !== "active") {
+      throw new ApiError(
+        401,
+        "Invalid login details. If you don't have an account, please sign up."
+      );
     }
-    if (user.status !== "active") {
-      throw new ApiError(403, "This account is inactive.");
-    }
-
     stage = "verify_password";
-    if (!(await user.comparePassword(request.body.password))) {
-      throw new ApiError(401, "Invalid credentials.");
-    }
     const data = authData(user);
 
     stage = "create_refresh_session";
@@ -200,17 +212,15 @@ export const adminLogin = asyncHandler(async (request, response) => {
       : { phone: normalizePhone(identifier) };
 
     const user = await User.findOne(query).select("+password");
-    if (!user || user.role !== "admin") {
+    const passwordMatches = await passwordMatchesRole(
+      user,
+      request.body.password,
+      "admin"
+    );
+    if (!passwordMatches || user.status !== "active") {
       throw new ApiError(401, "Invalid administrator credentials.");
     }
-    if (user.status !== "active") {
-      throw new ApiError(403, "This administrator account is inactive.");
-    }
-
     stage = "verify_password";
-    if (!(await user.comparePassword(request.body.password))) {
-      throw new ApiError(401, "Invalid administrator credentials.");
-    }
     const data = authData(user);
 
     stage = "create_refresh_session";

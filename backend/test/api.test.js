@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import mongoose from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import request from "supertest";
+import Enquiry from "../models/Enquiry.js";
 import User from "../models/User.js";
 import { validateAuthConfiguration } from "../utils/tokens.js";
 
@@ -114,6 +115,50 @@ test("seed script creates a secure administrator explicitly", async () => {
   assert.equal(admin.role, "admin");
   assert.equal(admin.status, "active");
   assert.notEqual(admin.password, "seed_password_123");
+  assert.equal(await admin.comparePassword("seed_password_123"), true);
+
+  await execFileAsync(process.execPath, ["scripts/seedAdmin.js"], {
+    cwd: backendDirectory,
+    env: {
+      ...process.env,
+      MONGODB_URI: mongo.getUri(),
+      ADMIN_NAME: "Seed Admin",
+      ADMIN_EMAIL: "seed-admin@example.com",
+      ADMIN_PHONE: "9999900001",
+      ADMIN_PASSWORD: "replacement_password_123",
+      ADMIN_RESET_PASSWORD: "false",
+      NODE_ENV: "test",
+    },
+  });
+  const preservedAdmin = await User.findOne({
+    email: "seed-admin@example.com",
+  }).select("+password");
+  assert.equal(await preservedAdmin.comparePassword("seed_password_123"), true);
+  assert.equal(
+    await preservedAdmin.comparePassword("replacement_password_123"),
+    false
+  );
+
+  await execFileAsync(process.execPath, ["scripts/seedAdmin.js"], {
+    cwd: backendDirectory,
+    env: {
+      ...process.env,
+      MONGODB_URI: mongo.getUri(),
+      ADMIN_NAME: "Seed Admin",
+      ADMIN_EMAIL: "seed-admin@example.com",
+      ADMIN_PHONE: "9999900001",
+      ADMIN_PASSWORD: "replacement_password_123",
+      ADMIN_RESET_PASSWORD: "true",
+      NODE_ENV: "test",
+    },
+  });
+  const resetAdmin = await User.findOne({
+    email: "seed-admin@example.com",
+  }).select("+password");
+  assert.equal(
+    await resetAdmin.comparePassword("replacement_password_123"),
+    true
+  );
 });
 
 test("admin seed refuses to create a second unrelated administrator", async () => {
@@ -187,6 +232,19 @@ test("customer auth supports registration, both login identifiers, refresh, and 
     password: "incorrect_password",
   });
   assert.equal(wrongPassword.status, 401);
+  const unknownAccount = await request(app).post("/api/auth/login").send({
+    identifier: "not-registered@example.com",
+    password: "incorrect_password",
+  });
+  assert.equal(unknownAccount.status, 401);
+  assert.equal(
+    unknownAccount.body.error.message,
+    wrongPassword.body.error.message
+  );
+  assert.match(
+    unknownAccount.body.error.message,
+    /If you don't have an account, please sign up/
+  );
 
   const phoneLogin = await agent.post("/api/auth/login").send({
     identifier: "9876543210",
@@ -208,6 +266,17 @@ test("customer auth supports registration, both login identifiers, refresh, and 
     .get("/api/auth/me")
     .set("Authorization", `Bearer ${refreshed.body.data.accessToken}`);
   assert.equal(revokedAccess.status, 401);
+
+  await User.updateOne(
+    { email: "customer-auth@example.com" },
+    { $set: { status: "inactive" } }
+  );
+  const inactiveLogin = await request(app).post("/api/auth/login").send({
+    identifier: "customer-auth@example.com",
+    password: "password_123",
+  });
+  assert.equal(inactiveLogin.status, 401);
+  assert.equal(inactiveLogin.body.error.message, unknownAccount.body.error.message);
 });
 
 test("invalid and missing customer refresh cookies return 401 safely", async () => {
@@ -287,6 +356,25 @@ test("separates administrator login and protects admin routes", async () => {
       password: "password_123",
     });
   assert.equal(userAdminLogin.status, 401);
+
+  const wrongAdminPassword = await request(app)
+    .post("/api/auth/admin/login")
+    .send({
+      identifier: "admin@example.com",
+      password: "wrong_admin_password",
+    });
+  const unknownAdmin = await request(app)
+    .post("/api/auth/admin/login")
+    .send({
+      identifier: "unknown-admin@example.com",
+      password: "wrong_admin_password",
+    });
+  assert.equal(wrongAdminPassword.status, 401);
+  assert.equal(unknownAdmin.status, 401);
+  assert.equal(
+    unknownAdmin.body.error.message,
+    wrongAdminPassword.body.error.message
+  );
 
   const adminLogin = await adminAgent
     .post("/api/auth/admin/login")
@@ -732,18 +820,28 @@ test("creates enquiries, quotations, bookings, shipments, and invoices", async (
       ],
     });
   assert.equal(quotation.status, 200);
+  assert.equal(quotation.body.data.status, "Quotation Sent");
 
   const approve = await request(app)
     .post(`/api/admin/enquiries/${enquiryId}/approve`)
     .set("Authorization", `Bearer ${adminToken}`);
   assert.equal(approve.status, 201);
   const bookingId = approve.body.data._id;
+  const confirmedEnquiry = await request(app)
+    .get(`/api/admin/enquiries/${enquiryId}`)
+    .set("Authorization", `Bearer ${adminToken}`);
+  assert.equal(confirmedEnquiry.body.data.status, "Confirmed");
+  const blockedDelete = await request(app)
+    .delete(`/api/admin/enquiries/${enquiryId}`)
+    .set("Authorization", `Bearer ${adminToken}`)
+    .send({ confirm: true });
+  assert.equal(blockedDelete.status, 409);
 
   const publicEnquiry = await request(app).get(
     `/api/content/enquiries/${enquiry.body.data.reference}`
   );
   assert.equal(publicEnquiry.status, 200);
-  assert.equal(publicEnquiry.body.data.status, "Booked");
+  assert.equal(publicEnquiry.body.data.status, "Confirmed");
   assert.equal(publicEnquiry.body.data.booked, true);
   assert.equal(publicEnquiry.body.data.name, undefined);
 
@@ -806,4 +904,107 @@ test("creates enquiries, quotations, bookings, shipments, and invoices", async (
     .set("Authorization", `Bearer ${adminToken}`);
   assert.equal(invoice.status, 200);
   assert.match(invoice.body.data.invoiceId, /^INV-/);
+});
+
+test("admin can search, update, and delete enquiries while users are denied", async () => {
+  await createAdmin();
+  const adminLogin = await request(app)
+    .post("/api/admin/auth/login")
+    .send({
+      identifier: "admin@example.com",
+      password: "admin_password_123",
+    });
+  const adminToken = adminLogin.body.data.accessToken;
+  const registration = await request(app)
+    .post("/api/auth/register")
+    .send({
+      name: "Regular User",
+      email: "regular@example.com",
+      phone: "9876512346",
+      password: "password_123",
+    });
+  const userToken = registration.body.data.accessToken;
+
+  const enquiry = await request(app)
+    .post("/api/content/enquiries")
+    .set("Idempotency-Key", "admin-crud-enquiry-1234")
+    .send({
+      name: "Enquiry Customer",
+      phone: "9876512347",
+      email: "enquiry@example.com",
+      from: "Bengaluru",
+      fpin: "560001",
+      to: "Pune",
+      tpin: "411001",
+      date: "2027-01-15",
+      type: "2 BHK",
+      pack: "Full packing",
+      floor: 2,
+      lift: "Yes",
+      inv: { Sofa: 1 },
+      ex: { ins: true },
+      notes: "Handle with care",
+      files: [],
+    });
+  assert.equal(enquiry.status, 201);
+  const enquiryId = enquiry.body.data.id;
+
+  const search = await request(app)
+    .get("/api/admin/enquiries?status=New&search=enquiry%40example.com")
+    .set("Authorization", `Bearer ${adminToken}`);
+  assert.equal(search.status, 200);
+  assert.equal(search.body.data.pagination.total, 1);
+  assert.equal(
+    search.body.data.enquiries[0].reference,
+    enquiry.body.data.reference
+  );
+
+  const status = await request(app)
+    .patch(`/api/admin/enquiries/${enquiryId}/status`)
+    .set("Authorization", `Bearer ${adminToken}`)
+    .send({ status: "Contacted" });
+  assert.equal(status.status, 200);
+  assert.equal(status.body.data.status, "Contacted");
+  assert.equal(
+    status.body.data.statusHistory[status.body.data.statusHistory.length - 1]
+      .status,
+    "Contacted"
+  );
+
+  const publicProgress = await request(app).get(
+    `/api/content/enquiries/${enquiry.body.data.reference}`
+  );
+  assert.equal(publicProgress.status, 200);
+  assert.equal(publicProgress.body.data.status, "Contacted");
+  assert.equal(
+    publicProgress.body.data.history.some((entry) => entry.stage === 2),
+    false
+  );
+
+  const update = await request(app)
+    .patch(`/api/admin/enquiries/${enquiryId}`)
+    .set("Authorization", `Bearer ${adminToken}`)
+    .send({
+      name: "Updated Enquiry Customer",
+      from: "Mysuru",
+      notes: "Updated instructions",
+    });
+  assert.equal(update.status, 200);
+  assert.equal(update.body.data.name, "Updated Enquiry Customer");
+  assert.equal(update.body.data.route, "Mysuru → Pune");
+  assert.equal(update.body.data.notes, "Updated instructions");
+
+  const deniedUpdate = await request(app)
+    .patch(`/api/admin/enquiries/${enquiryId}/status`)
+    .set("Authorization", `Bearer ${userToken}`)
+    .send({ status: "Completed" });
+  assert.equal(deniedUpdate.status, 403);
+
+  const deletion = await request(app)
+    .delete(`/api/admin/enquiries/${enquiryId}`)
+    .set("Authorization", `Bearer ${adminToken}`)
+    .send({ confirm: true });
+  assert.equal(deletion.status, 200);
+  assert.equal(deletion.body.data.deleted, true);
+  assert.equal(await Enquiry.countDocuments(), 0);
 });
