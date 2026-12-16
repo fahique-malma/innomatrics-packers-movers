@@ -10,6 +10,9 @@ const lucideRoot = fileURLToPath(new URL('./node_modules/lucide-react', import.m
 
 // https://vite.dev/config/
 export default defineConfig({
+  define: {
+    'import.meta.env.VITE_ADMIN_APP': JSON.stringify('true'),
+  },
   resolve: {
     alias: [
       { find: '@shared', replacement: sharedRoot },

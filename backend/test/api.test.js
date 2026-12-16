@@ -390,15 +390,18 @@ test("separates administrator login and protects admin routes", async () => {
       password: "admin_password_123",
     });
   assert.equal(adminLogin.status, 200);
-  assert.ok(
-    adminLogin.headers["set-cookie"].some((cookie) =>
-      cookie.includes("HttpOnly")
-    )
+  const adminRefreshCookie = adminLogin.headers["set-cookie"].find((cookie) =>
+    cookie.startsWith("admin_refresh_token=")
   );
+  assert.ok(adminRefreshCookie?.includes("HttpOnly"));
+  assert.equal(/;\s*(?:Max-Age|Expires)=/i.test(adminRefreshCookie), false);
 
   const refreshed = await adminAgent.post("/api/auth/refresh");
   assert.equal(refreshed.status, 200);
   assert.ok(refreshed.body.data.accessToken);
+  const refreshedAgain = await adminAgent.post("/api/auth/refresh");
+  assert.equal(refreshedAgain.status, 200);
+  assert.ok(refreshedAgain.body.data.accessToken);
 
   const forbidden = await request(app)
     .get("/api/admin/dashboard")

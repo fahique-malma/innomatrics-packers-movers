@@ -80,9 +80,10 @@ The API is available at `http://localhost:5000/api`.
 
 Set the customer Vercel project's `VITE_API_URL` to the deployed backend API
 base URL, including `/api`. In the admin Vercel project, set `VITE_API_URL=/api`;
-its `vercel.json` proxies API requests to the backend on the admin site's own
-origin, so the browser can retain the HttpOnly refresh cookie without relying
-on third-party cookies. These URLs are public configuration, not secrets. Never
+the admin production build enforces this same-origin API path, and its
+`vercel.json` proxies API requests to the backend. This lets the browser retain
+the HttpOnly refresh cookie without relying on third-party cookies. These URLs
+are public configuration, not secrets. Never
 set database credentials, admin passwords, or JWT secrets in either frontend
 project.
 

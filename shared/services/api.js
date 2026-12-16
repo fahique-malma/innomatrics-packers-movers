@@ -1,4 +1,8 @@
-const configuredApiUrl = import.meta.env.VITE_API_URL?.trim();
+const isAdminProduction =
+  import.meta.env.PROD && import.meta.env.VITE_ADMIN_APP === "true";
+const configuredApiUrl = isAdminProduction
+  ? "/api"
+  : import.meta.env.VITE_API_URL?.trim();
 
 if (!configuredApiUrl && import.meta.env.PROD) {
   throw new Error(
