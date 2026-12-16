@@ -15,6 +15,11 @@ import {
   formatINR,
   isQuoteSavedMatch,
 } from "@shared/data/mockData";
+import {
+  calculateInventoryItemTotal,
+  calculateInventorySubtotal,
+  resolveInventorySubtotal,
+} from "@shared/data/pricing.js";
 import "../styles/admin.css";
 
 function EnquiriesTable({
@@ -1023,6 +1028,16 @@ const Admn = ({ section = "dashboard" }) => {
     previewInvoice?.invoice?.inventory?.length
       ? previewInvoice.invoice.inventory
       : previewInvoiceEnquiry?.quote?.inventory || [];
+  const previewInvoiceInventoryTotal = previewInvoice?.invoice
+    ? resolveInventorySubtotal(
+        previewInvoiceInventory,
+        previewInvoice.invoice.inventoryTotal ||
+          previewInvoiceEnquiry?.quote?.inventoryTotal
+      )
+    : null;
+  const previewInvoiceHasUnpricedInventory = previewInvoiceInventory.some(
+    (item) => calculateInventoryItemTotal(item) === null
+  );
   const invoiceDocument = () => ({
     title: "Invoice",
     brand: previewInvoice.invoice.company?.brand || brand,
@@ -1044,10 +1059,7 @@ const Admn = ({ section = "dashboard" }) => {
     movingDate: previewInvoice.date,
     bookingReference: previewInvoice.id,
     inventory: previewInvoiceInventory,
-    inventoryTotal:
-      previewInvoice.invoice.inventoryTotal ||
-      previewInvoiceEnquiry?.quote?.inventoryTotal ||
-      0,
+    inventoryTotal: previewInvoiceInventoryTotal,
     lines: previewInvoiceLines.map((line) => ({
       description: line.d,
       amount: line.a,
@@ -1581,12 +1593,19 @@ const Admn = ({ section = "dashboard" }) => {
           ? selectedEnquiry.quote.inventory || []
           : selectedEnquiry.inventorySnapshot || [];
         const isLocked = !!selectedEnquiry.bookingId;
+        const calculatedInventoryTotal =
+          calculateInventorySubtotal(quotationInventory);
         const inventoryTotal = isLocked
-          ? Number(selectedEnquiry.quote?.inventoryTotal) || 0
-          : quotationInventory.reduce(
-              (sum, item) => sum + (Number(item.totalPrice) || 0),
-              0
-            );
+          ? resolveInventorySubtotal(
+              quotationInventory,
+              selectedEnquiry.quote?.inventoryTotal
+            )
+          : calculatedInventoryTotal !== null
+            ? calculatedInventoryTotal
+            : selectedEnquiry.quote?.inventoryTotal ?? null;
+        const hasUnpricedQuotationInventory = quotationInventory.some(
+          (item) => calculateInventoryItemTotal(item) === null
+        );
         const distanceSnapshot = selectedEnquiry.distanceSnapshot;
         const routeRule = distancePricing.find(
           (rule) =>
@@ -1609,10 +1628,12 @@ const Admn = ({ section = "dashboard" }) => {
           (!Number.isFinite(verifiedDistance) || verifiedDistance <= 0);
         const quotationDistanceRate = Number(defaultRatePerKm) || 0;
         const transportTotal = isLocked
-          ? Number(selectedEnquiry.quote?.transportAmount) ||
-            lines
-              .filter((line) => /transport/i.test(line.d))
-              .reduce((sum, line) => sum + (Number(line.a) || 0), 0)
+          ? selectedEnquiry.quote?.transportAmount !== null &&
+            selectedEnquiry.quote?.transportAmount !== undefined
+            ? Number(selectedEnquiry.quote.transportAmount)
+            : lines
+                .filter((line) => /transport/i.test(line.d))
+                .reduce((sum, line) => sum + (Number(line.a) || 0), 0)
           : routeRule
             ? Math.round(
                 (Math.max(
@@ -1636,10 +1657,22 @@ const Admn = ({ section = "dashboard" }) => {
           (sum, line) => sum + (Number(line.a) || 0),
           0
         );
-        const subtotal = inventoryTotal + transportTotal + additionalTotal;
+        const transportPricingReady = isLocked
+          ? Number.isFinite(transportTotal)
+          : routeRule ||
+            (!distancePricingNeedsInput && quotationDistanceRate > 0);
+        const pricingReady =
+          !hasUnpricedQuotationInventory &&
+          inventoryTotal !== null &&
+          transportPricingReady;
+        const subtotal = pricingReady
+          ? inventoryTotal + transportTotal + additionalTotal
+          : null;
         const taxAmount =
-          Math.round(subtotal * (Number(quotationTaxRate) || 0)) / 100;
-        const total = subtotal + taxAmount;
+          subtotal === null
+            ? null
+            : Math.round(subtotal * (Number(quotationTaxRate) || 0)) / 100;
+        const total = subtotal === null ? null : subtotal + taxAmount;
         const staffEstimate = calculateEstimate({
           houseType: selectedEnquiry.type,
           fromCity: selectedEnquiry.from,
@@ -1880,6 +1913,24 @@ const Admn = ({ section = "dashboard" }) => {
                   Default-rate transportation: <b>{formatINR(transportTotal)}</b>
                 </p>
               )}
+              {hasUnpricedQuotationInventory && (
+                <p className="er" role="alert">
+                  Inventory pricing is incomplete. Configure a price for every
+                  item in Settings before saving or previewing this quotation.
+                </p>
+              )}
+              {!isLocked && !routeRule && distancePricingNeedsInput && (
+                <p className="er" role="alert">
+                  Add this route in Settings or enter its verified distance to
+                  calculate transportation at the default rate.
+                </p>
+              )}
+              {!isLocked && !routeRule && !distancePricingNeedsInput &&
+                quotationDistanceRate <= 0 && (
+                  <p className="er" role="alert">
+                    Configure a positive default rate per kilometre in Settings.
+                  </p>
+                )}
               <label htmlFor="quotation-tax-rate">Tax rate (%)</label>
               <input
                 id="quotation-tax-rate"
@@ -1895,7 +1946,10 @@ const Admn = ({ section = "dashboard" }) => {
                 }}
               />
               <p>
-                Tax: {formatINR(taxAmount)} · <b>Grand total: {formatINR(total)}</b>
+                Tax: {taxAmount === null ? "—" : formatINR(taxAmount)} ·{" "}
+                <b>
+                  Grand total: {total === null ? "—" : formatINR(total)}
+                </b>
                 {" "}·{" "}
                 <span>{statusText}</span>
               </p>
@@ -1911,6 +1965,7 @@ const Admn = ({ section = "dashboard" }) => {
                 <button
                   type="button"
                   className="b"
+                  disabled={!pricingReady || !(total > 0)}
                   onClick={() => {
                     saveQuotation(
                       selectedEnquiry.id,
@@ -1925,11 +1980,12 @@ const Admn = ({ section = "dashboard" }) => {
               <button
                 type="button"
                 className="b l"
+                disabled={!pricingReady || !(total > 0)}
                 onClick={() => setShowPreview((p) => !p)}
               >
                 {showPreview ? "Close quotation preview" : "Preview quotation"}
               </button>
-              {showPreview && (
+              {showPreview && pricingReady && total > 0 && (
                 <div className="admin-document-preview" style={{ marginTop: "14px" }}>
                   <div className="admin-document-header">
                     <div>
@@ -2003,7 +2059,13 @@ const Admn = ({ section = "dashboard" }) => {
                             ))}
                             <tr>
                               <td colSpan="3"><b>Inventory subtotal</b></td>
-                              <td><b>{formatINR(inventoryTotal)}</b></td>
+                              <td>
+                                <b>
+                                  {inventoryTotal === null
+                                    ? "—"
+                                    : formatINR(inventoryTotal)}
+                                </b>
+                              </td>
                             </tr>
                           </tbody>
                         </table>
@@ -2021,12 +2083,12 @@ const Admn = ({ section = "dashboard" }) => {
                             <td>{Number.isNaN(line.a) ? "—" : formatINR(line.a)}</td>
                           </tr>
                         ))}
-                        <tr><td>Transportation charges</td><td>{formatINR(transportTotal)}</td></tr>
+                        <tr><td>Transportation charges</td><td>{transportPricingReady ? formatINR(transportTotal) : "—"}</td></tr>
                         <tr><td>Additional charges</td><td>{formatINR(additionalTotal)}</td></tr>
-                        <tr><td>Inventory subtotal</td><td>{formatINR(inventoryTotal)}</td></tr>
-                        <tr><td>Subtotal</td><td>{formatINR(subtotal)}</td></tr>
-                        <tr><td>Taxes ({Number(quotationTaxRate) || 0}%)</td><td>{formatINR(taxAmount)}</td></tr>
-                        <tr><td><b>Grand total</b></td><td><b>{formatINR(total)}</b></td></tr>
+                        <tr><td>Inventory subtotal</td><td>{inventoryTotal === null ? "—" : formatINR(inventoryTotal)}</td></tr>
+                        <tr><td>Subtotal</td><td>{subtotal === null ? "—" : formatINR(subtotal)}</td></tr>
+                        <tr><td>Taxes ({Number(quotationTaxRate) || 0}%)</td><td>{taxAmount === null ? "—" : formatINR(taxAmount)}</td></tr>
+                        <tr><td><b>Grand total</b></td><td><b>{total === null ? "—" : formatINR(total)}</b></td></tr>
                       </tbody>
                     </table>
                   </div>
@@ -2605,12 +2667,11 @@ const Admn = ({ section = "dashboard" }) => {
                               <td colSpan="3"><b>Inventory total</b></td>
                               <td>
                                 <b>
-                                  {formatINR(
-                                    previewInvoice.invoice.inventoryTotal ||
-                                      previewInvoiceEnquiry?.quote
-                                        ?.inventoryTotal ||
-                                      0
-                                  )}
+                                  {previewInvoiceInventoryTotal === null
+                                    ? "—"
+                                    : formatINR(
+                                        previewInvoiceInventoryTotal
+                                      )}
                                 </b>
                               </td>
                             </tr>
@@ -2656,10 +2717,18 @@ const Admn = ({ section = "dashboard" }) => {
                       {previewInvoice.invoice.paymentInformation}
                     </p>
                   )}
+                  {previewInvoiceHasUnpricedInventory && (
+                    <p className="er" role="alert">
+                      This invoice is missing item-price snapshots. Its
+                      historical prices cannot be safely reconstructed from
+                      current settings.
+                    </p>
+                  )}
                   <div className="admin-document-actions">
                     <button
                       type="button"
                       className="b l s"
+                      disabled={previewInvoiceHasUnpricedInventory}
                       onClick={() => {
                         const opened = printBusinessDocument(invoiceDocument());
                         if (!opened) {
@@ -2672,6 +2741,7 @@ const Admn = ({ section = "dashboard" }) => {
                     <button
                       type="button"
                       className="b o s"
+                      disabled={previewInvoiceHasUnpricedInventory}
                       onClick={() => {
                         void downloadBusinessDocument(invoiceDocument()).catch(
                           (error) =>

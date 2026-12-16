@@ -233,9 +233,12 @@ quotation tax rate (0% by default). Changes are admin-only; the public
 catalogue exposes active, priced items only. Enquiry submissions keep their
 original item/route snapshots. When an administrator saves a quotation, item
 prices and transportation are recalculated from the current settings;
-approved quotations and generated invoices retain their saved amounts. For an
+pending quotations can be reopened and saved to refresh their snapshots.
+Approved quotations and generated invoices retain their saved amounts. For an
 unconfigured route, the quotation editor requires an administrator-entered
-verified distance before applying the default rate.
+verified distance before applying the default rate. An existing Settings
+document is not backfilled automatically; run the catalog migration after
+reviewing the starter prices.
 
 `POST /api/admin/bookings/:id/invoice/share` shares a generated invoice with
 the account linked by the booking/enquiry relationship. The customer receives

@@ -3,6 +3,7 @@ import Enquiry from "../models/Enquiry.js";
 import Invoice from "../models/Invoice.js";
 import Shipment from "../models/Shipment.js";
 import User from "../models/User.js";
+import { resolveInventorySubtotal } from "../../shared/data/pricing.js";
 import ApiError from "../utils/ApiError.js";
 import asyncHandler from "../utils/asyncHandler.js";
 import { normalizePhone } from "../utils/normalizers.js";
@@ -17,6 +18,36 @@ function safeUser(user) {
     status: user.status,
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,
+  };
+}
+
+function withCalculatedQuotationInventory(enquiry) {
+  if (!enquiry.quotation) return enquiry;
+  const inventory =
+    enquiry.quotation.inventory?.length > 0
+      ? enquiry.quotation.inventory
+      : enquiry.inventorySnapshot || [];
+  return {
+    ...enquiry,
+    quotation: {
+      ...enquiry.quotation,
+      inventory,
+      inventoryTotal: resolveInventorySubtotal(
+        inventory,
+        enquiry.quotation.inventoryTotal
+      ),
+    },
+  };
+}
+
+function withCalculatedInvoiceInventory(invoice) {
+  const inventory = invoice.inventory || [];
+  return {
+    ...invoice,
+    inventoryTotal: resolveInventorySubtotal(
+      inventory,
+      invoice.inventoryTotal
+    ),
   };
 }
 
@@ -80,7 +111,10 @@ export const listEnquiries = asyncHandler(async (request, response) => {
   const enquiries = await Enquiry.find({ user: request.user._id })
     .sort({ createdAt: -1 })
     .lean();
-  response.json({ success: true, data: enquiries });
+  response.json({
+    success: true,
+    data: enquiries.map(withCalculatedQuotationInventory),
+  });
 });
 
 export const getEnquiry = asyncHandler(async (request, response) => {
@@ -91,7 +125,10 @@ export const getEnquiry = asyncHandler(async (request, response) => {
   if (!enquiry) {
     throw new ApiError(404, "Enquiry not found.");
   }
-  response.json({ success: true, data: enquiry });
+  response.json({
+    success: true,
+    data: withCalculatedQuotationInventory(enquiry.toObject()),
+  });
 });
 
 export const acceptQuotation = asyncHandler(async (request, response) => {
@@ -121,7 +158,10 @@ export const acceptQuotation = asyncHandler(async (request, response) => {
   });
   await enquiry.save();
 
-  response.json({ success: true, data: enquiry });
+  response.json({
+    success: true,
+    data: withCalculatedQuotationInventory(enquiry.toObject()),
+  });
 });
 
 export const listBookings = asyncHandler(async (request, response) => {
@@ -150,7 +190,10 @@ export const listInvoices = asyncHandler(async (request, response) => {
     .populate("enquiry", "reference")
     .sort({ sharedAt: -1 })
     .lean();
-  response.json({ success: true, data: invoices });
+  response.json({
+    success: true,
+    data: invoices.map(withCalculatedInvoiceInventory),
+  });
 });
 
 export const getInvoice = asyncHandler(async (request, response) => {
@@ -162,7 +205,10 @@ export const getInvoice = asyncHandler(async (request, response) => {
   if (!invoice) {
     throw new ApiError(404, "Invoice not found.");
   }
-  response.json({ success: true, data: invoice });
+  response.json({
+    success: true,
+    data: withCalculatedInvoiceInventory(invoice.toObject()),
+  });
 });
 
 export const getShipment = asyncHandler(async (request, response) => {

@@ -12,6 +12,11 @@ import {
   validateQuoteStep,
 } from "@shared/data/mockData";
 import {
+  calculateInventoryItemTotal,
+  resolveInventorySubtotal,
+  resolveInventoryUnitPrice,
+} from "@shared/data/pricing.js";
+import {
   loadStoredObject,
   parseStoredObject,
 } from "@shared/services/storage";
@@ -122,8 +127,30 @@ function formatRecordDate(value) {
   });
 }
 
+function mapInventorySnapshot(items = []) {
+  return items.map((item) => {
+    const unitPrice = resolveInventoryUnitPrice(item, [], {
+      snapshotOnly: true,
+    });
+    const pricedItem = { ...item, unitPrice };
+    return {
+      ...pricedItem,
+      totalPrice: calculateInventoryItemTotal(pricedItem),
+    };
+  });
+}
+
 function mapUserEnquiry(enquiry, userId, invoice) {
   const quotation = enquiry.quotation;
+  const quotationInventory = mapInventorySnapshot(
+    quotation?.inventory?.length > 0
+      ? quotation.inventory
+      : enquiry.inventorySnapshot || []
+  );
+  const inventoryTotal = resolveInventorySubtotal(
+    quotationInventory,
+    quotation?.inventoryTotal
+  );
   const quoteLines = (quotation?.lines || []).map((line) => ({
     d: line.description,
     a: line.amount,
@@ -164,13 +191,12 @@ function mapUserEnquiry(enquiry, userId, invoice) {
       ? {
           id: quotation.id,
           lines: quoteLines,
-          inventory:
-            quotation.inventory?.length > 0
-              ? quotation.inventory
-              : enquiry.inventorySnapshot || [],
-          inventoryTotal: Number(quotation.inventoryTotal) || 0,
+          inventory: quotationInventory,
+          inventoryTotal,
           taxRate: Number(quotation.taxRate) || 0,
           taxAmount: Number(quotation.taxAmount) || 0,
+          transportAmount: quotation.transportAmount ?? null,
+          distanceKm: quotation.distanceKm ?? null,
           total: quotation.total,
           saved: formatRecordDate(quotation.savedAt),
           approved: Boolean(quotation.approvedAt),
@@ -189,6 +215,7 @@ function mapUserEnquiry(enquiry, userId, invoice) {
 }
 
 function mapUserInvoice(invoice) {
+  const inventory = mapInventorySnapshot(invoice.inventory || []);
   return {
     id: invoice._id,
     invoiceId: invoice.invoiceId,
@@ -205,8 +232,8 @@ function mapUserInvoice(invoice) {
       description: line.description,
       amount: line.amount,
     })),
-    inventory: invoice.inventory || [],
-    inventoryTotal: Number(invoice.inventoryTotal) || 0,
+    inventory,
+    inventoryTotal: resolveInventorySubtotal(inventory, invoice.inventoryTotal),
     taxRate: Number(invoice.taxRate) || 0,
     taxAmount: Number(invoice.taxAmount) || 0,
     total: invoice.total,

@@ -16,6 +16,13 @@ import {
   isQuoteSavedMatch,
 } from "@shared/data/mockData";
 import {
+  calculateInventoryItemTotal,
+  calculateInventorySubtotal,
+  findInventoryCatalogItem,
+  resolveInventorySubtotal,
+  resolveInventoryUnitPrice,
+} from "@shared/data/pricing.js";
+import {
   ApiRequestError,
   approveAdminEnquiry,
   changeAdminPassword as changeAdminPasswordRequest,
@@ -133,6 +140,16 @@ function formatDate(value) {
 
 function mapBooking(booking) {
   const invoice = booking.invoice;
+  const invoiceInventory = (invoice?.inventory || []).map((item) => {
+    const unitPrice = resolveInventoryUnitPrice(item, [], {
+      snapshotOnly: true,
+    });
+    const pricedItem = { ...item, unitPrice };
+    return {
+      ...pricedItem,
+      totalPrice: calculateInventoryItemTotal(pricedItem),
+    };
+  });
   return {
     id: booking.reference,
     mongoId: booking._id,
@@ -157,8 +174,11 @@ function mapBooking(booking) {
             d: line.description,
             a: line.amount,
           })),
-          inventory: invoice.inventory || [],
-          inventoryTotal: invoice.inventoryTotal || 0,
+          inventory: invoiceInventory,
+          inventoryTotal: resolveInventorySubtotal(
+           invoiceInventory,
+           invoice.inventoryTotal
+          ),
           taxAmount: invoice.taxAmount || 0,
           taxRate: invoice.taxRate || 0,
           total: invoice.total,
@@ -220,18 +240,9 @@ function mapEnquiry(enquiry, inventoryCatalog = DEFAULT_INVENTORY_ITEMS) {
         .filter(([, quantity]) => Number(quantity) > 0)
         .map(([name, quantity]) => ({ name, quantity }));
   const inventorySnapshot = rawInventorySnapshot.map((item) => {
-    const configuredItem = inventoryCatalog.find(
-      (candidate) =>
-        (item.itemId &&
-          String(candidate.id || candidate._id) === String(item.itemId)) ||
-        candidate.name?.toLowerCase() === item.name?.toLowerCase()
-    );
-    const unitPrice =
-      configuredItem?.price !== null && configuredItem?.price !== undefined
-        ? Number(configuredItem.price)
-        : item.unitPrice !== null && item.unitPrice !== undefined
-          ? Number(item.unitPrice)
-          : null;
+    const configuredItem = findInventoryCatalogItem(item, inventoryCatalog);
+    const unitPrice = resolveInventoryUnitPrice(item, inventoryCatalog);
+    const pricedItem = { ...item, unitPrice };
     return {
       itemId: item.itemId || "",
       name: item.name,
@@ -239,42 +250,36 @@ function mapEnquiry(enquiry, inventoryCatalog = DEFAULT_INVENTORY_ITEMS) {
       description: item.description || configuredItem?.description || "",
       quantity: item.quantity,
       unitPrice,
-      totalPrice:
-        unitPrice === null
-          ? item.totalPrice !== null && item.totalPrice !== undefined
-            ? Number(item.totalPrice)
-            : null
-          : Math.round(unitPrice * Number(item.quantity) * 100) / 100,
+        totalPrice: calculateInventoryItemTotal(pricedItem),
     };
   });
   const quotationInventorySource =
     quotation?.inventory?.length > 0 ? quotation.inventory : inventorySnapshot;
   const quotationInventory = quotationInventorySource.map((item) => {
-    const configuredItem = inventoryCatalog.find(
-      (candidate) =>
-        (item.itemId &&
-          String(candidate.id || candidate._id) === String(item.itemId)) ||
-        candidate.name?.toLowerCase() === item.name?.toLowerCase()
-    );
-    const snapshotPrice =
-      item.unitPrice === null || item.unitPrice === undefined
-        ? null
-        : Number(item.unitPrice);
-    const unitPrice = quotation?.approvedAt
-      ? snapshotPrice
-      : configuredItem?.price === null || configuredItem?.price === undefined
-        ? snapshotPrice
-        : Number(configuredItem.price);
-    const quantity = Number(item.quantity) || 0;
+    const unitPrice = resolveInventoryUnitPrice(item, inventoryCatalog, {
+      snapshotOnly: Boolean(quotation?.approvedAt),
+    });
+    const pricedItem = { ...item, unitPrice };
     return {
       ...item,
       unitPrice,
-      totalPrice:
-        unitPrice === null
-          ? item.totalPrice ?? null
-          : Math.round(unitPrice * quantity * 100) / 100,
+      totalPrice: calculateInventoryItemTotal(pricedItem),
     };
   });
+  const calculatedInventoryTotal =
+    calculateInventorySubtotal(quotationInventory);
+  const savedInventoryTotal = Number(quotation?.inventoryTotal);
+  const quotationInventoryTotal =
+    quotation?.approvedAt
+      ? resolveInventorySubtotal(
+          quotationInventory,
+          quotation.inventoryTotal
+        )
+      : calculatedInventoryTotal !== null
+        ? calculatedInventoryTotal
+        : Number.isFinite(savedInventoryTotal) && savedInventoryTotal > 0
+          ? savedInventoryTotal
+          : null;
   const initialLines = [
     ...(enquiry.distanceSnapshot?.transportAmount !== null &&
     enquiry.distanceSnapshot?.transportAmount !== undefined
@@ -351,12 +356,7 @@ function mapEnquiry(enquiry, inventoryCatalog = DEFAULT_INVENTORY_ITEMS) {
           id: quotation.id,
           lines: quoteLines,
           inventory: quotationInventory,
-          inventoryTotal: quotation.approvedAt
-            ? Number(quotation.inventoryTotal) || 0
-            : quotationInventory.reduce(
-                (sum, item) => sum + (Number(item.totalPrice) || 0),
-                0
-              ),
+          inventoryTotal: quotationInventoryTotal,
           taxRate: Number(quotation.taxRate) || 0,
           taxAmount: Number(quotation.taxAmount) || 0,
           distanceKm: quotation.distanceKm ?? null,
@@ -607,11 +607,14 @@ export function AdminProvider({ children }) {
   useEffect(() => {
     if (!auth) return undefined;
 
-    fetchEnquiries();
     getAdminSettings()
       .then((payload) => {
-        const settings = payload?.data?.settings;
-        if (!settings) return;
+        const settings = payload?.data?.settings ?? payload?.data;
+        if (!settings) {
+          inventoryCatalogRef.current = [];
+          void fetchEnquiries({ inventoryCatalog: [] });
+          return;
+        }
         const normalized = normalizeAdminSettings(settings);
         inventoryCatalogRef.current = normalized.inventoryItems;
         setBrand(normalized.brand);
@@ -623,14 +626,13 @@ export function AdminProvider({ children }) {
         setDistancePricing(normalized.distancePricing);
         setDefaultRatePerKm(normalized.defaultRatePerKm);
         setTaxRate(normalized.taxRate);
-        void fetchEnquiries({
-          background: true,
-          inventoryCatalog: normalized.inventoryItems,
-        });
+        void fetchEnquiries({ inventoryCatalog: normalized.inventoryItems });
       })
       .catch((error) => {
         console.error("Unable to load company settings.", error);
         showToast("Company settings could not be loaded.");
+        inventoryCatalogRef.current = [];
+        void fetchEnquiries({ inventoryCatalog: [] });
       });
 
     const refreshIfVisible = () => {

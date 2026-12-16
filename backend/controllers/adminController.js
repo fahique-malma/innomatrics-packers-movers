@@ -6,6 +6,11 @@ import Invoice from "../models/Invoice.js";
 import Settings from "../models/Settings.js";
 import Shipment from "../models/Shipment.js";
 import User from "../models/User.js";
+import {
+  findInventoryCatalogItem,
+  resolveInventorySubtotal,
+  resolveInventoryUnitPrice,
+} from "../../shared/data/pricing.js";
 import ApiError from "../utils/ApiError.js";
 import asyncHandler from "../utils/asyncHandler.js";
 import { normalizePhone } from "../utils/normalizers.js";
@@ -498,17 +503,8 @@ export const saveQuotation = asyncHandler(async (request, response) => {
         quantity,
       }));
   const inventory = sourceInventory.map((item) => {
-    const configuredItem = configuredItems.find(
-      (candidate) =>
-        (item.itemId && String(candidate._id) === String(item.itemId)) ||
-        candidate.name.toLowerCase() === item.name.toLowerCase()
-    );
-    const unitPrice =
-      configuredItem?.price !== null && configuredItem?.price !== undefined
-        ? Number(configuredItem.price)
-        : item.unitPrice === null || item.unitPrice === undefined
-          ? NaN
-          : Number(item.unitPrice);
+    const configuredItem = findInventoryCatalogItem(item, configuredItems);
+    const unitPrice = resolveInventoryUnitPrice(item, configuredItems);
     if (!Number.isFinite(unitPrice) || unitPrice < 0) {
       throw new ApiError(
         422,
@@ -841,6 +837,19 @@ export const createInvoice = asyncHandler(async (request, response) => {
   const invoiceId =
     booking.invoiceId ||
     `INV-${randomUUID()}`;
+  const invoiceInventory = enquiry.quotation?.inventory?.length
+    ? enquiry.quotation.inventory
+    : enquiry.inventorySnapshot || [];
+  const inventoryTotal = resolveInventorySubtotal(
+    invoiceInventory,
+    enquiry.quotation?.inventoryTotal
+  );
+  if (inventoryTotal === null) {
+    throw new ApiError(
+      409,
+      "The saved quotation is missing item prices, so an accurate invoice cannot be generated."
+    );
+  }
   invoice = await Invoice.create({
     invoiceId,
     booking: booking._id,
@@ -862,10 +871,8 @@ export const createInvoice = asyncHandler(async (request, response) => {
       description: line.description,
       amount: line.amount,
     })),
-    inventory: enquiry.quotation?.inventory?.length
-      ? enquiry.quotation.inventory
-      : enquiry.inventorySnapshot || [],
-    inventoryTotal: enquiry.quotation?.inventoryTotal || 0,
+    inventory: invoiceInventory,
+    inventoryTotal,
     taxRate: enquiry.quotation?.taxRate || 0,
     taxAmount: enquiry.quotation?.taxAmount || 0,
     total: booking.amount,

@@ -1058,6 +1058,14 @@ test("creates enquiries, quotations, bookings, shipments, and invoices", async (
     .set("Authorization", `Bearer ${adminToken}`);
   assert.equal(approve.status, 201);
   const bookingId = approve.body.data._id;
+  await Enquiry.updateOne(
+    { _id: enquiryId },
+    { $set: { "quotation.inventoryTotal": 0 } }
+  );
+  const legacyPricedEnquiry = await request(app)
+    .get("/api/user/enquiries")
+    .set("Authorization", `Bearer ${userToken}`);
+  assert.equal(legacyPricedEnquiry.body.data[0].quotation.inventoryTotal, 2000);
   const confirmedEnquiry = await request(app)
     .get(`/api/admin/enquiries/${enquiryId}`)
     .set("Authorization", `Bearer ${adminToken}`);

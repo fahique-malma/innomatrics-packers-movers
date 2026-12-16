@@ -1,6 +1,7 @@
 {
   "name": "innomatrics-packers-movers",
   "private": true,
+  "type": "module",
   "engines": {
     "node": ">=20"
   },
