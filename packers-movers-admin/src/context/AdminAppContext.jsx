@@ -168,7 +168,7 @@ function mapEnquiry(enquiry) {
       : "",
     requestType: "Quote request",
     source: "Quote",
-    lines: quoteLines,
+    lines: quoteLines.length ? quoteLines : [{ d: "", a: "" }],
     quote: quotation
       ? {
           id: quotation.id,
@@ -617,10 +617,19 @@ export function AdminProvider({ children }) {
     }
 
     const lines = enquiry.lines || [];
+    if (!lines.length) return "Add at least one quotation line.";
     if (lines.some((line) => !String(line.d).trim())) {
-      return "Every line needs a description.";
+      return "Enter a description for every quotation line.";
     }
-    if (lines.some((line) => !(Number(line.a) >= 0))) {
+    if (
+      lines.some(
+        (line) =>
+          line.a === "" ||
+          line.a === null ||
+          line.a === undefined ||
+          !(Number(line.a) >= 0)
+      )
+    ) {
       return "Every amount must be a number, 0 or more.";
     }
 
@@ -628,7 +637,9 @@ export function AdminProvider({ children }) {
       (sum, line) => sum + (Number(line.a) || 0),
       0
     );
-    if (total <= 0) return "The total must be more than ₹0.";
+    if (total <= 0) {
+      return "Quotation total must be greater than ₹0. Enter a positive amount.";
+    }
 
     const cleanLines = lines.map((line) => ({
       d: String(line.d).trim(),

@@ -1093,7 +1093,7 @@ const Admn = ({ section = "dashboard" }) => {
                   <input
                     disabled={isLocked}
                     value={line.d}
-                    placeholder="Description"
+                    placeholder="e.g. Packing and transport"
                     aria-label="Description"
                     onChange={(e) => {
                       setQuoteErr("");
@@ -1110,6 +1110,7 @@ const Admn = ({ section = "dashboard" }) => {
                       disabled={isLocked}
                       type="number"
                       min="0"
+                      placeholder="Amount (₹)"
                       value={Number.isNaN(line.a) ? "" : line.a}
                       aria-label="Amount"
                       onChange={(e) => {
@@ -1159,7 +1160,7 @@ const Admn = ({ section = "dashboard" }) => {
               </p>
 
               {quoteErr && (
-                <div className="er icon-label">
+                <div className="er icon-label" role="alert">
                   <UiIcon name="alert" size={16} />
                   {quoteErr}
                 </div>

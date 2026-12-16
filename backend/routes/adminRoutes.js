@@ -211,7 +211,7 @@ router.put(
   param("id").isMongoId(),
   body("lines").isArray({ min: 1 }),
   body("lines.*.description").trim().isLength({ min: 1, max: 200 }),
-  body("lines.*.amount").isFloat({ min: 0 }),
+  body("lines.*.amount").isFloat({ min: 0 }).toFloat(),
   validateRequest,
   saveQuotation
 );

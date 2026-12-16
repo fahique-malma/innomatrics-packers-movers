@@ -433,9 +433,12 @@ export const saveQuotation = asyncHandler(async (request, response) => {
 
   const lines = request.body.lines.map((line) => ({
     description: line.description,
-    amount: line.amount,
+    amount: Number(line.amount),
   }));
   const total = lines.reduce((sum, line) => sum + line.amount, 0);
+  if (total <= 0) {
+    throw new ApiError(422, "Quotation total must be greater than zero.");
+  }
   const quotationId =
     enquiry.quotation?.id || `Q-${Date.now()}-${Math.floor(Math.random() * 100)}`;
 

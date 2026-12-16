@@ -822,6 +822,14 @@ test("creates enquiries, quotations, bookings, shipments, and invoices", async (
   assert.equal(userEnquiries.status, 200);
   assert.equal(userEnquiries.body.data.length, 1);
 
+  const zeroTotalQuotation = await request(app)
+    .put(`/api/admin/enquiries/${enquiryId}/quotation`)
+    .set("Authorization", `Bearer ${adminToken}`)
+    .send({
+      lines: [{ description: "Transport", amount: 0 }],
+    });
+  assert.equal(zeroTotalQuotation.status, 422);
+
   const quotation = await request(app)
     .put(`/api/admin/enquiries/${enquiryId}/quotation`)
     .set("Authorization", `Bearer ${adminToken}`)
