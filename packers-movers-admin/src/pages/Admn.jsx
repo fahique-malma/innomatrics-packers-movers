@@ -849,6 +849,7 @@ function ShipmentUpdater({ shipId, shipment, onSave }) {
 const Admn = ({ section = "dashboard" }) => {
   const navigate = useNavigate();
   const { pathname } = useLocation();
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const {
     adminUser,
     brand,
@@ -939,6 +940,10 @@ const Admn = ({ section = "dashboard" }) => {
   const [passwordError, setPasswordError] = useState("");
   const [editingEnquiryId, setEditingEnquiryId] = useState("");
   const openInventoryAfterNavigationRef = useRef(false);
+
+  useEffect(() => {
+    setMobileNavOpen(false);
+  }, [pathname]);
 
   useEffect(() => {
     setSettingsDraft({
@@ -3156,8 +3161,20 @@ const Admn = ({ section = "dashboard" }) => {
 
   return (
     <div className="admin-app">
-      <aside className="admin-sidebar">
-        <Link className="admin-brand" to="/admin">
+      {mobileNavOpen && (
+        <button
+          type="button"
+          className="admin-nav-backdrop"
+          aria-label="Close navigation menu"
+          onClick={() => setMobileNavOpen(false)}
+        />
+      )}
+      <aside className={`admin-sidebar${mobileNavOpen ? " is-open" : ""}`}>
+        <Link
+          className="admin-brand"
+          to="/admin"
+          onClick={() => setMobileNavOpen(false)}
+        >
           <span className="admin-brand-mark">S</span>
           <span>
             <strong>{brand}</strong>
@@ -3165,12 +3182,17 @@ const Admn = ({ section = "dashboard" }) => {
           </span>
         </Link>
         <div className="admin-nav-label">WORKSPACE</div>
-        <nav className="admin-nav" aria-label="Admin navigation">
+        <nav
+          className="admin-nav"
+          id="admin-navigation"
+          aria-label="Admin navigation"
+        >
           {ADMIN_TABS.map((tab) => (
             <NavLink
               key={tab.path}
               to={tab.path}
               end={tab.end}
+              onClick={() => setMobileNavOpen(false)}
               className={({ isActive }) => (isActive ? "active" : undefined)}
             >
               <span className="admin-nav-icon" aria-hidden="true">
@@ -3194,10 +3216,30 @@ const Admn = ({ section = "dashboard" }) => {
 
       <div className="admin-workspace">
         <header className="admin-topbar">
-          <div className="admin-breadcrumb">
-            <span>Workspace</span>
-            <span aria-hidden="true">/</span>
-            <strong>{sectionTitle}</strong>
+          <div className="admin-topbar-start">
+            <button
+              type="button"
+              className="admin-menu-toggle"
+              aria-label={
+                mobileNavOpen
+                  ? "Close navigation menu"
+                  : "Open navigation menu"
+              }
+              aria-expanded={mobileNavOpen}
+              aria-controls="admin-navigation"
+              onClick={() => setMobileNavOpen((open) => !open)}
+            >
+              <span className="admin-menu-icon" aria-hidden="true">
+                <span />
+                <span />
+                <span />
+              </span>
+            </button>
+            <div className="admin-breadcrumb">
+              <span>Workspace</span>
+              <span aria-hidden="true">/</span>
+              <strong>{sectionTitle}</strong>
+            </div>
           </div>
           <div className="admin-topbar-actions">
             <Link className="admin-site-link" to="/">
