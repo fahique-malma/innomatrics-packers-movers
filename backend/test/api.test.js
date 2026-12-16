@@ -886,6 +886,26 @@ test("creates enquiries, quotations, bookings, shipments, and invoices", async (
     });
   const adminToken = adminLogin.body.data.token;
 
+  const configuredSettings = await request(app)
+    .put("/api/admin/content/settings")
+    .set("Authorization", `Bearer ${adminToken}`)
+    .send({
+      brand: "SwiftMove",
+      phone: "+91 95863 21047",
+      contactEmail: "support@example.com",
+      rates: {
+        "1 BHK": 8000,
+        "2 BHK": 12000,
+        "3 BHK": 18000,
+        "4 BHK": 25000,
+        Villa: 35000,
+      },
+      inventoryItems: [{ name: "Sofa", price: 2000, active: true }],
+      distancePricing: [],
+      defaultRatePerKm: 15,
+    });
+  assert.equal(configuredSettings.status, 200);
+
   const registration = await request(app)
     .post("/api/auth/register")
     .send({
@@ -958,13 +978,15 @@ test("creates enquiries, quotations, bookings, shipments, and invoices", async (
   assert.equal(userEnquiries.status, 200);
   assert.equal(userEnquiries.body.data.length, 1);
 
-  const zeroTotalQuotation = await request(app)
+  const inventoryOnlyQuotation = await request(app)
     .put(`/api/admin/enquiries/${enquiryId}/quotation`)
     .set("Authorization", `Bearer ${adminToken}`)
     .send({
       lines: [{ description: "Transport", amount: 0 }],
     });
-  assert.equal(zeroTotalQuotation.status, 422);
+  assert.equal(inventoryOnlyQuotation.status, 200);
+  assert.equal(inventoryOnlyQuotation.body.data.quotation.inventoryTotal, 2000);
+  assert.equal(inventoryOnlyQuotation.body.data.quotation.total, 2000);
 
   const quotation = await request(app)
     .put(`/api/admin/enquiries/${enquiryId}/quotation`)
@@ -977,6 +999,8 @@ test("creates enquiries, quotations, bookings, shipments, and invoices", async (
     });
   assert.equal(quotation.status, 200);
   assert.equal(quotation.body.data.status, "Quotation Sent");
+  assert.equal(quotation.body.data.quotation.inventoryTotal, 2000);
+  assert.equal(quotation.body.data.quotation.total, 18500);
 
   const approve = await request(app)
     .post(`/api/admin/enquiries/${enquiryId}/approve`)
@@ -1062,7 +1086,9 @@ test("creates enquiries, quotations, bookings, shipments, and invoices", async (
     .set("Authorization", `Bearer ${adminToken}`);
   assert.equal(invoice.status, 200);
   assert.match(invoice.body.data.invoiceId, /^INV-/);
-  assert.equal(invoice.body.data.invoice.total, 16500);
+  assert.equal(invoice.body.data.invoice.inventoryTotal, 2000);
+  assert.equal(invoice.body.data.invoice.inventory[0].unitPrice, 2000);
+  assert.equal(invoice.body.data.invoice.total, 18500);
 
   const unsharedInvoices = await request(app)
     .get("/api/user/invoices")

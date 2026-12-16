@@ -7,6 +7,8 @@ import React, {
 import { AdminAppContext } from "./useAdminApp";
 import {
   BRAND,
+  DEFAULT_INVENTORY_ITEMS,
+  DEFAULT_RATE_PER_KM,
   HOUSE_RATES,
   PHONE,
   SHIPMENT_STAGES,
@@ -42,7 +44,7 @@ import {
 } from "@shared/services/api";
 import { summarizeEnquiryStats } from "./adminStats.js";
 
-function normalizeAdminSettings(settings) {
+function normalizeAdminSettings(settings = {}) {
   const savedRates =
     settings.rates && typeof settings.rates === "object"
       ? settings.rates
@@ -74,14 +76,21 @@ function normalizeAdminSettings(settings) {
       typeof settings.contactEmail === "string" ? settings.contactEmail : "",
     logoUrl: typeof settings.logoUrl === "string" ? settings.logoUrl : "",
     rates,
-    inventoryItems: (settings.inventoryItems || []).map((item) => ({
+    inventoryItems: (Array.isArray(settings.inventoryItems)
+      ? settings.inventoryItems
+      : DEFAULT_INVENTORY_ITEMS
+    ).map((item) => ({
       id: item._id || item.id || "",
       name: item.name || "",
-      category: item.category || "",
+      category: item.category || "Other",
       description: item.description || "",
       price:
         item.price === null || item.price === undefined
-          ? ""
+          ? DEFAULT_INVENTORY_ITEMS.find(
+              (defaultItem) =>
+                defaultItem.name.toLowerCase() ===
+                String(item.name || "").toLowerCase()
+            )?.price ?? ""
           : Number(item.price),
       active: item.active !== false,
     })),
@@ -93,8 +102,17 @@ function normalizeAdminSettings(settings) {
       pricePerKm: Number(rule.pricePerKm) || 0,
       minimumCharge: Number(rule.minimumCharge) || 0,
       additionalCharge: Number(rule.additionalCharge) || 0,
+      routePrice:
+        Math.max(
+          Number(rule.minimumCharge || 0),
+          Number(rule.distanceKm) * Number(rule.pricePerKm)
+        ) + Number(rule.additionalCharge || 0),
     })),
-    defaultRatePerKm: Number(settings.defaultRatePerKm) || 0,
+    defaultRatePerKm:
+      settings.defaultRatePerKm === null ||
+      settings.defaultRatePerKm === undefined
+        ? DEFAULT_RATE_PER_KM
+        : Number(settings.defaultRatePerKm),
     quotationTerms: settings.quotationTerms || "",
     quotationValidityDays: Number(settings.quotationValidityDays) || 15,
     paymentInformation: settings.paymentInformation || "",
@@ -138,6 +156,8 @@ function mapBooking(booking) {
             d: line.description,
             a: line.amount,
           })),
+          inventory: invoice.inventory || [],
+          inventoryTotal: invoice.inventoryTotal || 0,
           taxAmount: invoice.taxAmount || 0,
           taxRate: invoice.taxRate || 0,
           total: invoice.total,
@@ -181,7 +201,7 @@ function mapShipment(shipment) {
   };
 }
 
-function mapEnquiry(enquiry) {
+function mapEnquiry(enquiry, inventoryCatalog = DEFAULT_INVENTORY_ITEMS) {
   const quotation = enquiry.quotation;
   const customer =
     enquiry.user && typeof enquiry.user === "object" ? enquiry.user : {};
@@ -189,22 +209,48 @@ function mapEnquiry(enquiry) {
     d: line.description,
     a: line.amount,
   }));
-  const inventorySnapshot = (enquiry.inventorySnapshot || []).map((item) => ({
-    itemId: item.itemId || "",
-    name: item.name,
-    category: item.category || "",
-    description: item.description || "",
-    quantity: item.quantity,
-    unitPrice: item.unitPrice,
-    totalPrice: item.totalPrice,
-  }));
+  const rawInventorySnapshot = enquiry.inventorySnapshot?.length
+    ? enquiry.inventorySnapshot
+    : Object.entries(
+        enquiry.inventory instanceof Map
+          ? Object.fromEntries(enquiry.inventory)
+          : enquiry.inventory || {}
+      )
+        .filter(([, quantity]) => Number(quantity) > 0)
+        .map(([name, quantity]) => ({ name, quantity }));
+  const inventorySnapshot = rawInventorySnapshot.map((item) => {
+    const configuredItem = inventoryCatalog.find(
+      (candidate) =>
+        (item.itemId &&
+          String(candidate.id || candidate._id) === String(item.itemId)) ||
+        candidate.name?.toLowerCase() === item.name?.toLowerCase()
+    );
+    const unitPrice =
+      item.unitPrice !== null && item.unitPrice !== undefined
+        ? Number(item.unitPrice)
+        : configuredItem?.price === null || configuredItem?.price === undefined
+          ? null
+          : Number(configuredItem.price);
+    return {
+      itemId: item.itemId || "",
+      name: item.name,
+      category: item.category || configuredItem?.category || "",
+      description: item.description || configuredItem?.description || "",
+      quantity: item.quantity,
+      unitPrice,
+      totalPrice:
+        item.totalPrice !== null && item.totalPrice !== undefined
+          ? Number(item.totalPrice)
+          : unitPrice === null
+            ? null
+            : Math.round(unitPrice * Number(item.quantity) * 100) / 100,
+    };
+  });
+  const quotationInventory =
+    quotation?.inventory?.length > 0
+      ? quotation.inventory
+      : rawInventorySnapshot;
   const initialLines = [
-    ...inventorySnapshot
-      .filter((item) => item.totalPrice !== null && item.totalPrice !== undefined)
-      .map((item) => ({
-        d: `${item.name} × ${item.quantity}`,
-        a: item.totalPrice,
-      })),
     ...(enquiry.distanceSnapshot?.transportAmount !== null &&
     enquiry.distanceSnapshot?.transportAmount !== undefined
       ? [
@@ -279,6 +325,8 @@ function mapEnquiry(enquiry) {
       ? {
           id: quotation.id,
           lines: quoteLines,
+          inventory: quotationInventory,
+          inventoryTotal: Number(quotation.inventoryTotal) || 0,
           taxRate: Number(quotation.taxRate) || 0,
           taxAmount: Number(quotation.taxAmount) || 0,
           distanceKm: quotation.distanceKm ?? null,
@@ -341,9 +389,13 @@ export function AdminProvider({ children }) {
   const [contactEmail, setContactEmail] = useState("");
   const [logoUrl, setLogoUrl] = useState("");
   const [rates, setRates] = useState(HOUSE_RATES);
-  const [inventoryItems, setInventoryItems] = useState([]);
+  const [inventoryItems, setInventoryItems] = useState(() =>
+    DEFAULT_INVENTORY_ITEMS.map((item) => ({ ...item, id: "" }))
+  );
   const [distancePricing, setDistancePricing] = useState([]);
-  const [defaultRatePerKm, setDefaultRatePerKm] = useState(0);
+  const [defaultRatePerKm, setDefaultRatePerKm] = useState(
+    DEFAULT_RATE_PER_KM
+  );
   const [quotationTerms, setQuotationTerms] = useState("");
   const [quotationValidityDays, setQuotationValidityDays] = useState(15);
   const [paymentInformation, setPaymentInformation] = useState("");
@@ -370,6 +422,7 @@ export function AdminProvider({ children }) {
 
   const toastTimer = useRef(null);
   const enquiryFetchRef = useRef(null);
+  const inventoryCatalogRef = useRef(DEFAULT_INVENTORY_ITEMS);
 
   const showToast = useCallback((message) => {
     setToast(message);
@@ -378,7 +431,10 @@ export function AdminProvider({ children }) {
   }, []);
 
   const fetchEnquiries = useCallback(
-    async ({ background = false } = {}) => {
+    async ({
+      background = false,
+      inventoryCatalog = inventoryCatalogRef.current,
+    } = {}) => {
       if (enquiryFetchRef.current) {
         return enquiryFetchRef.current;
       }
@@ -404,7 +460,9 @@ export function AdminProvider({ children }) {
             enquiryPayload?.data?.enquiries || [];
           const contactMessages = contactPayload?.data || [];
           setEnquiries([
-            ...databaseEnquiries.map(mapEnquiry),
+            ...databaseEnquiries.map((enquiry) =>
+              mapEnquiry(enquiry, inventoryCatalog)
+            ),
             ...contactMessages.map(mapContactMessage),
           ]);
           setBookings((bookingPayload?.data || []).map(mapBooking));
@@ -527,6 +585,7 @@ export function AdminProvider({ children }) {
         const settings = payload?.data?.settings;
         if (!settings) return;
         const normalized = normalizeAdminSettings(settings);
+        inventoryCatalogRef.current = normalized.inventoryItems;
         setBrand(normalized.brand);
         setPhone(normalized.phone);
         setContactEmail(normalized.contactEmail);
@@ -538,6 +597,10 @@ export function AdminProvider({ children }) {
         setQuotationTerms(normalized.quotationTerms);
         setQuotationValidityDays(normalized.quotationValidityDays);
         setPaymentInformation(normalized.paymentInformation);
+        void fetchEnquiries({
+          background: true,
+          inventoryCatalog: normalized.inventoryItems,
+        });
       })
       .catch((error) => {
         console.error("Unable to load company settings.", error);
@@ -670,8 +733,7 @@ export function AdminProvider({ children }) {
       const inventoryCatalog = (settings.inventoryItems || []).map((item) => ({
         ...(item.id ? { _id: item.id } : {}),
         name: String(item.name || "").trim(),
-        category: String(item.category || "").trim(),
-        description: String(item.description || "").trim(),
+        category: String(item.category || "Other").trim(),
         price:
           String(item.price ?? "").trim() === ""
             ? null
@@ -682,13 +744,12 @@ export function AdminProvider({ children }) {
         inventoryCatalog.some(
           (item) =>
             !item.name ||
-            !item.category ||
             (String(item.price ?? "").trim() === "" && !item.id) ||
             !Number.isFinite(item.price) ||
-            item.price < 0
+            item.price <= 0
         )
       ) {
-        return "Every inventory item needs a name, category, and valid price.";
+        return "Every inventory item needs a name and a positive price.";
       }
 
       const routes = (settings.distancePricing || []).map((rule) => ({
@@ -696,7 +757,11 @@ export function AdminProvider({ children }) {
         origin: String(rule.origin || "").trim(),
         destination: String(rule.destination || "").trim(),
         distanceKm: Number(rule.distanceKm),
-        pricePerKm: Number(rule.pricePerKm),
+        routePrice: Number(rule.routePrice),
+        pricePerKm:
+          (Number(rule.routePrice) -
+            Number(rule.additionalCharge || 0)) /
+          Number(rule.distanceKm),
         minimumCharge: Number(rule.minimumCharge),
         additionalCharge: Number(rule.additionalCharge),
       }));
@@ -706,26 +771,28 @@ export function AdminProvider({ children }) {
             !rule.origin ||
             !rule.destination ||
             String(rule.distanceKm ?? "").trim() === "" ||
-            String(rule.pricePerKm ?? "").trim() === "" ||
+            String(rule.routePrice ?? "").trim() === "" ||
             !Number.isFinite(rule.distanceKm) ||
-            rule.distanceKm < 0 ||
+            rule.distanceKm <= 0 ||
             !Number.isFinite(rule.pricePerKm) ||
             rule.pricePerKm < 0 ||
+            Number(rule.routePrice) <
+              rule.minimumCharge + rule.additionalCharge ||
             !Number.isFinite(rule.minimumCharge) ||
             rule.minimumCharge < 0 ||
             !Number.isFinite(rule.additionalCharge) ||
             rule.additionalCharge < 0
         )
       ) {
-        return "Every distance rule needs valid route and non-negative pricing values.";
+        return "Every route needs locations, a positive distance, and a route price that covers its existing charges.";
       }
       const defaultRate = Number(settings.defaultRatePerKm);
       if (
         String(settings.defaultRatePerKm ?? "").trim() === "" ||
         !Number.isFinite(defaultRate) ||
-        defaultRate < 0
+        defaultRate <= 0
       ) {
-        return "Enter a valid default rate per kilometre.";
+        return "Enter a positive default rate per kilometre.";
       }
       const validityDays = Number(settings.quotationValidityDays);
       if (
@@ -750,6 +817,7 @@ export function AdminProvider({ children }) {
         paymentInformation: String(settings.paymentInformation || "").trim(),
       });
       const nextSettings = normalizeAdminSettings(payload.data);
+      inventoryCatalogRef.current = nextSettings.inventoryItems;
       setBrand(nextSettings.brand);
       setPhone(nextSettings.phone);
       setContactEmail(nextSettings.contactEmail);
@@ -761,6 +829,10 @@ export function AdminProvider({ children }) {
       setQuotationTerms(nextSettings.quotationTerms);
       setQuotationValidityDays(nextSettings.quotationValidityDays);
       setPaymentInformation(nextSettings.paymentInformation);
+      void fetchEnquiries({
+        background: true,
+        inventoryCatalog: nextSettings.inventoryItems,
+      });
       showToast("Company settings saved.");
       return "";
     } catch (error) {
@@ -829,7 +901,28 @@ export function AdminProvider({ children }) {
     }
 
     const lines = enquiry.lines || [];
-    if (!lines.length) return "Add at least one quotation line.";
+    const inventory = enquiry.quote?.inventory || enquiry.inventorySnapshot || [];
+    if (
+      !enquiry.quote &&
+      inventory.some(
+        (item) =>
+          item.unitPrice === null ||
+          item.unitPrice === undefined ||
+          item.totalPrice === null ||
+          item.totalPrice === undefined
+      )
+    ) {
+      return "Configure a price for every inventory item before saving this quotation.";
+    }
+    const inventoryTotal = enquiry.quote
+      ? Number(enquiry.quote.inventoryTotal) || 0
+      : inventory.reduce(
+          (sum, item) => sum + (Number(item.totalPrice) || 0),
+          0
+        );
+    if (!lines.length && inventoryTotal <= 0) {
+      return "Add a quotation charge or record a priced inventory item.";
+    }
     if (lines.some((line) => !String(line.d).trim())) {
       return "Enter a description for every quotation line.";
     }
@@ -845,10 +938,12 @@ export function AdminProvider({ children }) {
       return "Every amount must be a number, 0 or more.";
     }
 
-    const subtotal = lines.reduce(
+    const subtotal =
+      inventoryTotal +
+      lines.reduce(
       (sum, line) => sum + (Number(line.a) || 0),
       0
-    );
+      );
     const rate = Number(taxRate);
     if (!Number.isFinite(rate) || rate < 0 || rate > 100) {
       return "Enter a tax rate between 0 and 100.";
@@ -877,7 +972,7 @@ export function AdminProvider({ children }) {
         rate,
         distanceKm
       );
-      const updatedEnquiry = mapEnquiry(payload.data);
+      const updatedEnquiry = mapEnquiry(payload.data, inventoryItems);
       setEnquiries((previous) =>
         previous.map((item) =>
           item.id === enquiryId ? updatedEnquiry : item
@@ -897,7 +992,7 @@ export function AdminProvider({ children }) {
   const updateEnquiry = async (enquiryId, details) => {
     try {
       const payload = await updateAdminEnquiryRequest(enquiryId, details);
-      const updatedEnquiry = mapEnquiry(payload.data);
+      const updatedEnquiry = mapEnquiry(payload.data, inventoryItems);
       setEnquiries((previous) =>
         previous.map((item) =>
           item.mongoId === enquiryId ? updatedEnquiry : item
@@ -915,7 +1010,7 @@ export function AdminProvider({ children }) {
   const updateEnquiryStatus = async (enquiryId, status) => {
     try {
       const payload = await updateAdminEnquiryStatusRequest(enquiryId, status);
-      const updatedEnquiry = mapEnquiry(payload.data);
+      const updatedEnquiry = mapEnquiry(payload.data, inventoryItems);
       setEnquiries((previous) =>
         previous.map((item) =>
           item.mongoId === enquiryId ? updatedEnquiry : item

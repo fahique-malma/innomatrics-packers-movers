@@ -445,6 +445,54 @@ export const saveQuotation = asyncHandler(async (request, response) => {
     amount: Number(line.amount),
   }));
   const settings = await Settings.findOne({ key: "website" }).lean();
+  const isNewQuotation = !enquiry.quotation;
+  const configuredItems = settings?.inventoryItems || [];
+  const legacyInventoryEntries =
+    enquiry.inventory instanceof Map
+      ? Array.from(enquiry.inventory.entries())
+      : Object.entries(enquiry.inventory || {});
+  const sourceInventory = enquiry.inventorySnapshot?.length
+    ? enquiry.inventorySnapshot
+    : legacyInventoryEntries.map(([name, quantity]) => ({
+        name,
+        quantity,
+      }));
+  const inventory = isNewQuotation
+    ? sourceInventory.map((item) => {
+        const configuredItem = configuredItems.find(
+          (candidate) =>
+            (item.itemId && String(candidate._id) === String(item.itemId)) ||
+            candidate.name.toLowerCase() === item.name.toLowerCase()
+        );
+        const configuredPrice = configuredItem?.price;
+        const unitPrice =
+          item.unitPrice !== null && item.unitPrice !== undefined
+            ? Number(item.unitPrice)
+            : configuredPrice === null || configuredPrice === undefined
+              ? NaN
+              : Number(configuredPrice);
+        if (!Number.isFinite(unitPrice) || unitPrice < 0) {
+          throw new ApiError(
+            422,
+            `Configure a price for ${item.name} before saving this quotation.`
+          );
+        }
+        return {
+          itemId: item.itemId || configuredItem?._id || null,
+          name: item.name,
+          category: item.category || configuredItem?.category || "",
+          description: item.description || configuredItem?.description || "",
+          quantity: item.quantity,
+          unitPrice,
+          totalPrice: Math.round(unitPrice * item.quantity * 100) / 100,
+        };
+      })
+    : enquiry.quotation.inventory?.length
+      ? enquiry.quotation.inventory
+      : sourceInventory;
+  const inventoryTotal = isNewQuotation
+    ? inventory.reduce((sum, item) => sum + item.totalPrice, 0)
+    : Number(enquiry.quotation.inventoryTotal) || 0;
   let distanceKm = enquiry.distanceSnapshot?.distanceKm ?? null;
   let distanceRatePerKm = enquiry.distanceSnapshot?.pricePerKm ?? null;
   let transportAmount = enquiry.distanceSnapshot?.transportAmount ?? null;
@@ -454,7 +502,13 @@ export const saveQuotation = asyncHandler(async (request, response) => {
     request.body.distanceKm !== null
   ) {
     distanceKm = Number(request.body.distanceKm);
-    distanceRatePerKm = Number(settings?.defaultRatePerKm) || 0;
+    distanceRatePerKm = Number(settings?.defaultRatePerKm);
+    if (!Number.isFinite(distanceRatePerKm) || distanceRatePerKm <= 0) {
+      throw new ApiError(
+        422,
+        "Configure a positive default rate per kilometre before pricing this route."
+      );
+    }
     transportAmount =
       Math.round(distanceKm * distanceRatePerKm * 100) / 100;
     const transportationLine = lines.find((line) =>
@@ -472,7 +526,8 @@ export const saveQuotation = asyncHandler(async (request, response) => {
       });
     }
   }
-  const subtotal = lines.reduce((sum, line) => sum + line.amount, 0);
+  const subtotal =
+    inventoryTotal + lines.reduce((sum, line) => sum + line.amount, 0);
   const taxRate = Number(request.body.taxRate || 0);
   const taxAmount = Math.round(subtotal * taxRate) / 100;
   const total = subtotal + taxAmount;
@@ -485,6 +540,8 @@ export const saveQuotation = asyncHandler(async (request, response) => {
   enquiry.quotation = {
     id: quotationId,
     lines,
+    inventory,
+    inventoryTotal,
     taxRate,
     taxAmount,
     distanceKm,
@@ -741,6 +798,10 @@ export const createInvoice = asyncHandler(async (request, response) => {
       description: line.description,
       amount: line.amount,
     })),
+    inventory: enquiry.quotation?.inventory?.length
+      ? enquiry.quotation.inventory
+      : enquiry.inventorySnapshot || [],
+    inventoryTotal: enquiry.quotation?.inventoryTotal || 0,
     taxRate: enquiry.quotation?.taxRate || 0,
     taxAmount: enquiry.quotation?.taxAmount || 0,
     total: booking.amount,

@@ -1,3 +1,5 @@
+import { jsPDF } from "jspdf";
+
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (character) => {
     const entities = {
@@ -19,18 +21,6 @@ function formatCurrency(value) {
   }).format(Number(value) || 0);
 }
 
-function renderRows(rows = []) {
-  return rows
-    .map(
-      (row) => `
-        <tr>
-          <td>${escapeHtml(row.description)}</td>
-          <td class="amount">${escapeHtml(formatCurrency(row.amount))}</td>
-        </tr>`
-    )
-    .join("");
-}
-
 function safeImageUrl(value) {
   try {
     const url = new URL(value);
@@ -42,6 +32,330 @@ function safeImageUrl(value) {
   }
 }
 
+function getTotals({
+  inventory = [],
+  inventoryTotal,
+  lines = [],
+  transportationTotal,
+  additionalTotal,
+  subtotal,
+}) {
+  const lineTotal = lines.reduce(
+    (sum, line) => sum + (Number(line.amount) || 0),
+    0
+  );
+  const transport = lines
+    .filter((line) => /transport/i.test(line.description || ""))
+    .reduce((sum, line) => sum + (Number(line.amount) || 0), 0);
+  const inventoryAmount =
+    inventoryTotal ??
+    inventory.reduce((sum, item) => sum + (Number(item.totalPrice) || 0), 0);
+  const result = {
+    inventory: Number(inventoryAmount) || 0,
+    transportation:
+      transportationTotal === undefined
+        ? transport
+        : Number(transportationTotal) || 0,
+    additional:
+      additionalTotal === undefined
+        ? lineTotal - transport
+        : Number(additionalTotal) || 0,
+  };
+  result.subtotal =
+    subtotal === undefined
+      ? result.inventory + lineTotal
+      : Number(subtotal) || 0;
+  return result;
+}
+
+function renderRows(rows = []) {
+  if (!rows.length) {
+    return '<tr><td colspan="2" class="muted">No additional charges</td></tr>';
+  }
+  return rows
+    .map(
+      (row) => `
+        <tr>
+          <td>${escapeHtml(row.description)}</td>
+          <td class="amount">${escapeHtml(formatCurrency(row.amount))}</td>
+        </tr>`
+    )
+    .join("");
+}
+
+function pdfText(value) {
+  return String(value ?? "—")
+    .replace(/₹/g, "INR ")
+    .replace(/[–—]/g, "-")
+    .replace(/→/g, " to ")
+    .replace(/×/g, " x ");
+}
+
+function pdfCurrency(value) {
+  return `INR ${new Intl.NumberFormat("en-IN", {
+    maximumFractionDigits: 2,
+  }).format(Number(value) || 0)}`;
+}
+
+function loadLogoData(urlValue) {
+  const url = safeImageUrl(urlValue);
+  if (!url) {
+    return Promise.reject(
+      new Error("The company logo must use a valid HTTP or HTTPS URL.")
+    );
+  }
+  return fetch(url)
+    .then((response) => {
+      if (!response.ok) {
+        throw new Error("The company logo could not be downloaded.");
+      }
+      return response.blob();
+    })
+    .then(
+      (blob) =>
+        new Promise((resolve, reject) => {
+          const objectUrl = URL.createObjectURL(blob);
+          const image = new Image();
+          image.onload = () => {
+            try {
+              const canvas = document.createElement("canvas");
+              canvas.width = image.naturalWidth;
+              canvas.height = image.naturalHeight;
+              const context = canvas.getContext("2d");
+              if (!context) {
+                throw new Error("The company logo could not be prepared.");
+              }
+              context.drawImage(image, 0, 0);
+              resolve(canvas.toDataURL("image/png"));
+            } catch (error) {
+              reject(error);
+            } finally {
+              URL.revokeObjectURL(objectUrl);
+            }
+          };
+          image.onerror = () => {
+            URL.revokeObjectURL(objectUrl);
+            reject(new Error("The company logo is not a supported image."));
+          };
+          image.src = objectUrl;
+        })
+    );
+}
+
+function pdfFilename(value) {
+  const safeName = String(value || "quotation")
+    .replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-")
+    .trim();
+  return `${safeName || "quotation"}.pdf`;
+}
+
+export async function downloadBusinessDocument(options) {
+  const {
+    title,
+    brand,
+    phone,
+    contactEmail,
+    logoUrl,
+    documentId,
+    enquiryId,
+    date,
+    customerName,
+    customerEmail,
+    customerPhone,
+    pickup,
+    destination,
+    route,
+    movingDate,
+    houseType,
+    packing,
+    bookingReference,
+    inventory = [],
+    lines = [],
+    taxRate = 0,
+    taxAmount = 0,
+    total,
+    terms,
+    validity,
+    paymentInformation,
+  } = options;
+  const totals = getTotals(options);
+  const logo = logoUrl ? await loadLogoData(logoUrl) : null;
+  const document = new jsPDF({ format: "a4", unit: "mm" });
+  const pageWidth = document.internal.pageSize.getWidth();
+  const pageHeight = document.internal.pageSize.getHeight();
+  const margin = 15;
+  const contentWidth = pageWidth - margin * 2;
+  let y = margin;
+
+  const ensureSpace = (height) => {
+    if (y + height > pageHeight - margin) {
+      document.addPage();
+      y = margin;
+    }
+  };
+  const addText = (value, { size = 10, bold = false, indent = 0 } = {}) => {
+    document.setFont("helvetica", bold ? "bold" : "normal");
+    document.setFontSize(size);
+    const linesToDraw = document.splitTextToSize(
+      pdfText(value),
+      contentWidth - indent
+    );
+    const lineHeight = size * 0.45;
+    const height = Math.max(lineHeight, linesToDraw.length * lineHeight);
+    ensureSpace(height + 2);
+    document.text(linesToDraw, margin + indent, y);
+    y += height + 2;
+  };
+  const addHeading = (value) => {
+    ensureSpace(10);
+    document.setFillColor(245, 247, 251);
+    document.rect(margin, y - 5, contentWidth, 9, "F");
+    addText(value, { size: 12, bold: true, indent: 2 });
+  };
+  const addTable = (headers, rows, widths) => {
+    const drawHeader = () => {
+      document.setFillColor(20, 40, 75);
+      document.setTextColor(255, 255, 255);
+      document.setFont("helvetica", "bold");
+      document.setFontSize(9);
+      let x = margin;
+      headers.forEach((header, index) => {
+        document.rect(x, y, widths[index], 8, "F");
+        document.text(pdfText(header), x + 2, y + 5.5);
+        x += widths[index];
+      });
+      y += 8;
+      document.setTextColor(23, 35, 60);
+    };
+    const drawRow = (cells) => {
+      document.setFont("helvetica", "normal");
+      document.setFontSize(9);
+      const wrapped = cells.map((cell, index) =>
+        document.splitTextToSize(pdfText(cell), widths[index] - 4)
+      );
+      const rowHeight =
+        Math.max(...wrapped.map((cellLines) => cellLines.length), 1) * 4.5 + 4;
+      if (y + rowHeight > pageHeight - margin) {
+        document.addPage();
+        y = margin;
+        drawHeader();
+      }
+      let x = margin;
+      wrapped.forEach((cellLines, index) => {
+        document.setDrawColor(217, 222, 234);
+        document.rect(x, y, widths[index], rowHeight);
+        document.text(cellLines, x + 2, y + 5);
+        x += widths[index];
+      });
+      y += rowHeight;
+    };
+    ensureSpace(10);
+    drawHeader();
+    (rows.length ? rows : [["No additional charges", ""]]).forEach(drawRow);
+    y += 4;
+  };
+
+  if (logo) {
+    document.addImage(logo, "PNG", margin, y, 34, 15);
+  }
+  document.setFont("helvetica", "bold");
+  document.setFontSize(17);
+  document.text(pdfText(brand || "Company"), margin + (logo ? 40 : 0), y + 6);
+  document.setFont("helvetica", "normal");
+  document.setFontSize(9);
+  document.text(
+    pdfText([phone, contactEmail].filter(Boolean).join(" · ")),
+    margin + (logo ? 40 : 0),
+    y + 12
+  );
+  document.setFont("helvetica", "bold");
+  document.setFontSize(16);
+  document.text(pdfText(title), pageWidth - margin, y + 6, { align: "right" });
+  document.setFont("helvetica", "normal");
+  document.setFontSize(9);
+  document.text(
+    pdfText(`${documentId || ""} · ${date || ""}`),
+    pageWidth - margin,
+    y + 12,
+    { align: "right" }
+  );
+  y += 23;
+  document.setDrawColor(240, 124, 26);
+  document.setLineWidth(0.8);
+  document.line(margin, y, pageWidth - margin, y);
+  y += 7;
+
+  addHeading("Customer and move details");
+  addText(`Customer: ${customerName || "—"}`, { bold: true });
+  addText([customerEmail, customerPhone].filter(Boolean).join(" · "));
+  addText(`Enquiry ID: ${enquiryId || "—"}`);
+  addText(`Pickup: ${pickup || route || "—"}`);
+  addText(`Destination: ${destination || "—"}`);
+  addText(`Moving date: ${movingDate || "—"}`);
+  if (houseType) addText(`House type: ${houseType}`);
+  if (packing) addText(`Packing: ${packing}`);
+  if (bookingReference) addText(`Booking ID: ${bookingReference}`);
+
+  if (inventory.length) {
+    addHeading("Inventory");
+    addTable(
+      ["Item", "Quantity", "Price per item", "Total"],
+      inventory.map((item) => [
+        item.name,
+        item.quantity,
+        item.unitPrice == null ? "—" : pdfCurrency(item.unitPrice),
+        item.totalPrice == null ? "—" : pdfCurrency(item.totalPrice),
+      ]),
+      [contentWidth * 0.4, contentWidth * 0.15, contentWidth * 0.22, contentWidth * 0.23]
+    );
+  }
+
+  addHeading(title === "Quotation" ? "Itemized charges" : "Charges");
+  addTable(
+    ["Description", "Amount"],
+    lines.map((line) => [
+      line.description,
+      pdfCurrency(line.amount),
+    ]),
+    [contentWidth * 0.72, contentWidth * 0.28]
+  );
+  addText(`Inventory subtotal: ${pdfCurrency(totals.inventory)}`, {
+    bold: true,
+    indent: contentWidth * 0.45,
+  });
+  addText(
+    `Transportation charges: ${pdfCurrency(totals.transportation)}`,
+    { indent: contentWidth * 0.45 }
+  );
+  addText(`Additional charges: ${pdfCurrency(totals.additional)}`, {
+    indent: contentWidth * 0.45,
+  });
+  addText(`Subtotal: ${pdfCurrency(totals.subtotal)}`, {
+    bold: true,
+    indent: contentWidth * 0.45,
+  });
+  addText(`Taxes (${Number(taxRate) || 0}%): ${pdfCurrency(taxAmount)}`, {
+    indent: contentWidth * 0.45,
+  });
+  addText(`Grand total: ${pdfCurrency(total)}`, {
+    size: 13,
+    bold: true,
+    indent: contentWidth * 0.45,
+  });
+  if (validity) addText(`Quotation validity: ${validity} days`);
+  if (terms) {
+    addHeading("Terms and conditions");
+    addText(terms);
+  }
+  if (paymentInformation) {
+    addHeading("Payment information");
+    addText(paymentInformation);
+  }
+
+  document.save(pdfFilename(documentId));
+  return true;
+}
+
 export function printBusinessDocument({
   title,
   brand,
@@ -49,6 +363,7 @@ export function printBusinessDocument({
   contactEmail,
   logoUrl,
   documentId,
+  enquiryId,
   date,
   customerName,
   customerEmail,
@@ -57,9 +372,14 @@ export function printBusinessDocument({
   destination,
   route,
   movingDate,
+  houseType,
+  packing,
   bookingReference,
   inventory = [],
   lines = [],
+  inventoryTotal,
+  transportationTotal,
+  additionalTotal,
   subtotal,
   taxRate = 0,
   taxAmount = 0,
@@ -71,27 +391,36 @@ export function printBusinessDocument({
   const popup = window.open("", "_blank");
   if (!popup) return false;
 
+  const totals = getTotals({
+    inventory,
+    inventoryTotal,
+    lines,
+    transportationTotal,
+    additionalTotal,
+    subtotal,
+  });
   const inventoryTable = inventory.length
     ? `
       <h2>Inventory</h2>
       <table>
-        <thead><tr><th>Item</th><th>Category</th><th>Quantity</th><th>Price / item</th><th>Total</th></tr></thead>
+        <thead><tr><th>Item</th><th>Quantity</th><th>Price / item</th><th>Total</th></tr></thead>
         <tbody>${inventory
           .map(
             (item) => `
               <tr>
                 <td>${escapeHtml(item.name)}</td>
-                <td>${escapeHtml(item.category || "—")}</td>
                 <td>${escapeHtml(item.quantity)}</td>
-                <td>${item.unitPrice === null || item.unitPrice === undefined ? "—" : escapeHtml(formatCurrency(item.unitPrice))}</td>
-                <td>${item.totalPrice === null || item.totalPrice === undefined ? "—" : escapeHtml(formatCurrency(item.totalPrice))}</td>
+                <td>${item.unitPrice == null ? "—" : escapeHtml(formatCurrency(item.unitPrice))}</td>
+                <td>${item.totalPrice == null ? "—" : escapeHtml(formatCurrency(item.totalPrice))}</td>
               </tr>`
           )
-          .join("")}</tbody>
+          .join("")}
+          <tr><td colspan="3"><b>Inventory subtotal</b></td><td><b>${escapeHtml(formatCurrency(totals.inventory))}</b></td></tr>
+        </tbody>
       </table>`
     : "";
-  const escapedTitle = escapeHtml(title);
   const safeLogoUrl = safeImageUrl(logoUrl);
+  const escapedTitle = escapeHtml(title);
   popup.document.open();
   popup.document.write(`<!doctype html>
     <html lang="en">
@@ -108,7 +437,7 @@ export function printBusinessDocument({
           table{width:100%;border-collapse:collapse;margin:12px 0 20px}
           th,td{border:1px solid #d9deea;padding:9px;text-align:left;vertical-align:top}
           th{background:#f5f7fb}.amount{text-align:right;white-space:nowrap}
-          .totals{margin-left:auto;width:min(360px,100%)}.totals div{display:flex;justify-content:space-between;padding:6px 0}
+          .totals{margin-left:auto;width:min(400px,100%)}.totals div{display:flex;justify-content:space-between;gap:16px;padding:6px 0}
           .grand{border-top:2px solid #17233c;font-size:17px;font-weight:bold;margin-top:5px;padding-top:10px!important}
           .terms{white-space:pre-wrap}.actions{margin:24px 0}.actions button{padding:10px 16px}
           @media print{body{margin:0 auto;padding:0 12px}.actions{display:none}header{break-inside:avoid}table{break-inside:auto}tr{break-inside:avoid}}
@@ -129,20 +458,23 @@ export function printBusinessDocument({
         </header>
         <section class="details">
           <div><b>Customer</b><br>${escapeHtml(customerName || "—")}<br>${escapeHtml(customerEmail || "")}<br>${escapeHtml(customerPhone || "")}</div>
-          <div><b>Move details</b><br>${escapeHtml(pickup || route || "—")} → ${escapeHtml(destination || "")}<br>Moving date: ${escapeHtml(movingDate || "—")}<br>${bookingReference ? `Booking: ${escapeHtml(bookingReference)}` : ""}</div>
+          <div><b>Move details</b><br>Enquiry: ${escapeHtml(enquiryId || "—")}<br>${escapeHtml(pickup || route || "—")} → ${escapeHtml(destination || "")}<br>Moving date: ${escapeHtml(movingDate || "—")}<br>House type: ${escapeHtml(houseType || "—")}<br>Packing: ${escapeHtml(packing || "—")}<br>${bookingReference ? `Booking: ${escapeHtml(bookingReference)}` : ""}</div>
         </section>
         ${inventoryTable}
-        <h2>${title === "Quotation" ? "Pricing" : "Charges"}</h2>
+        <h2>${title === "Quotation" ? "Itemized charges" : "Charges"}</h2>
         <table><thead><tr><th>Description</th><th class="amount">Amount</th></tr></thead><tbody>${renderRows(lines)}</tbody></table>
         <section class="totals">
-          <div><span>Subtotal</span><b>${escapeHtml(formatCurrency(subtotal ?? total))}</b></div>
+          <div><span>Inventory subtotal</span><b>${escapeHtml(formatCurrency(totals.inventory))}</b></div>
+          <div><span>Transportation charges</span><b>${escapeHtml(formatCurrency(totals.transportation))}</b></div>
+          <div><span>Additional charges</span><b>${escapeHtml(formatCurrency(totals.additional))}</b></div>
+          <div><span>Subtotal</span><b>${escapeHtml(formatCurrency(totals.subtotal))}</b></div>
           <div><span>Tax (${escapeHtml(taxRate)}%)</span><b>${escapeHtml(formatCurrency(taxAmount))}</b></div>
           <div class="grand"><span>Grand total</span><span>${escapeHtml(formatCurrency(total))}</span></div>
         </section>
         ${validity ? `<h2>Quotation validity</h2><p>Valid for ${escapeHtml(validity)} days from the quotation date.</p>` : ""}
         ${terms ? `<h2>Terms and conditions</h2><p class="terms">${escapeHtml(terms)}</p>` : ""}
         ${paymentInformation ? `<h2>Payment information</h2><p class="terms">${escapeHtml(paymentInformation)}</p>` : ""}
-        <div class="actions"><button type="button" onclick="window.print()">Print / Save as PDF</button></div>
+        <div class="actions"><button type="button" onclick="window.print()">Print</button></div>
         <script>window.addEventListener("load",()=>setTimeout(()=>window.print(),250));</script>
       </body>
     </html>`);

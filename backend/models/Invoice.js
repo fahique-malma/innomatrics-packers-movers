@@ -8,6 +8,19 @@ const invoiceLineSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const inventorySnapshotSchema = new mongoose.Schema(
+  {
+    itemId: { type: mongoose.Schema.Types.ObjectId, default: null },
+    name: { type: String, required: true },
+    category: { type: String, default: "" },
+    description: { type: String, default: "" },
+    quantity: { type: Number, required: true, min: 0 },
+    unitPrice: { type: Number, min: 0, default: null },
+    totalPrice: { type: Number, min: 0, default: null },
+  },
+  { _id: false }
+);
+
 const invoiceSchema = new mongoose.Schema(
   {
     invoiceId: { type: String, required: true, unique: true, index: true },
@@ -43,6 +56,8 @@ const invoiceSchema = new mongoose.Schema(
       logoUrl: { type: String, default: "" },
     },
     lines: { type: [invoiceLineSchema], default: [] },
+    inventory: { type: [inventorySnapshotSchema], default: [] },
+    inventoryTotal: { type: Number, min: 0, default: 0 },
     taxRate: { type: Number, min: 0, max: 100, default: 0 },
     taxAmount: { type: Number, min: 0, default: 0 },
     total: { type: Number, required: true, min: 0 },

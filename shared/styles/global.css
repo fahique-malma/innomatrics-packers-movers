@@ -910,6 +910,14 @@ tr:hover td {
     max-height: calc(100vh - 16px);
     padding: 16px;
   }
+
+  .quotation-title-row {
+    flex-direction: column;
+  }
+
+  .quotation-dialog .tw {
+    overflow-x: auto;
+  }
 }
 
 .invoice-dialog-header {
@@ -918,6 +926,52 @@ tr:hover td {
   justify-content: space-between;
   gap: 12px;
   overflow-wrap: anywhere;
+}
+
+.quotation-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 18px 0;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--bd);
+}
+
+.quotation-dialog h3,
+.quotation-dialog h4 {
+  margin: 16px 0 8px;
+}
+
+.quotation-dialog h4 {
+  font-size: 15px;
+}
+
+.quotation-dialog .quotation-table-wrap {
+  margin: 8px 0 18px;
+}
+
+.quotation-dialog table {
+  width: 100%;
+}
+
+.quotation-dialog th,
+.quotation-dialog td {
+  text-align: left;
+  padding: 9px;
+  border-bottom: 1px solid var(--bd);
+}
+
+.quotation-dialog tfoot th {
+  border-top: 1px solid var(--bd);
+}
+
+.admin-document-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 20px;
 }
 
 .invoice-company-logo {

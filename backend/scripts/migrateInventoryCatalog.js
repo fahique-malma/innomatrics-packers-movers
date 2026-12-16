@@ -1,7 +1,10 @@
 import dotenv from "dotenv";
 import { connectDB, disconnectDatabase } from "../config/db.js";
 import Settings from "../models/Settings.js";
-import { INVENTORY_CATEGORIES } from "../../shared/data/mockData.js";
+import {
+  DEFAULT_INVENTORY_ITEMS,
+  DEFAULT_RATE_PER_KM,
+} from "../../shared/data/mockData.js";
 
 dotenv.config();
 
@@ -14,28 +17,34 @@ try {
     );
   }
 
-  const knownNames = new Set(
-    settings.inventoryItems.map((item) => item.name.toLowerCase())
+  const existingByName = new Map(
+    settings.inventoryItems.map((item) => [item.name.toLowerCase(), item])
   );
-  let migratedCount = 0;
-  for (const [category, names] of Object.entries(INVENTORY_CATEGORIES)) {
-    for (const name of names) {
-      if (knownNames.has(name.toLowerCase())) continue;
-      settings.inventoryItems.push({
-        name,
-        category,
-        description: "",
-        price: null,
-        active: true,
-      });
-      knownNames.add(name.toLowerCase());
-      migratedCount += 1;
+  let addedCount = 0;
+  let pricedCount = 0;
+  for (const defaultItem of DEFAULT_INVENTORY_ITEMS) {
+    const existing = existingByName.get(defaultItem.name.toLowerCase());
+    if (!existing) {
+      settings.inventoryItems.push(defaultItem);
+      addedCount += 1;
+    } else {
+      if (existing.price === null || existing.price === undefined) {
+        existing.price = defaultItem.price;
+        pricedCount += 1;
+      }
+      if (!existing.category) existing.category = defaultItem.category;
     }
   }
 
+  if (
+    !Number.isFinite(settings.defaultRatePerKm) ||
+    settings.defaultRatePerKm <= 0
+  ) {
+    settings.defaultRatePerKm = DEFAULT_RATE_PER_KM;
+  }
   await settings.save();
   console.log(
-    `Migrated ${migratedCount} legacy inventory items without assigning prices. Set each price in Admin → Settings before making items available to customers.`
+    `Added ${addedCount} inventory items and set starter prices on ${pricedCount} unpriced items. Starter amounts come from the prototype estimate, not market-rate guidance; review them in Admin → Settings. Default rate: INR ${settings.defaultRatePerKm}/km.`
   );
 } finally {
   await disconnectDatabase();

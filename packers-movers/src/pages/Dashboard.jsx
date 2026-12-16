@@ -1,11 +1,12 @@
 import React, { useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import UiIcon from "@shared/components/UiIcon";
-import { printBusinessDocument } from "@shared/services/printDocument";
+import {
+  downloadBusinessDocument,
+  printBusinessDocument,
+} from "@shared/services/printDocument";
 import { useUserApp } from "../context/useUserApp";
-import { SHIPMENT_STAGES } from "@shared/data/mockData";
-
-const SAMPLE_DOC_MSG = "No downloadable file is attached to this record.";
+import { BRAND, PHONE, SHIPMENT_STAGES } from "@shared/data/mockData";
 
 const Dashboard = () => {
   const navigate = useNavigate();
@@ -21,6 +22,7 @@ const Dashboard = () => {
     showToast,
   } = useUserApp();
   const [previewInvoice, setPreviewInvoice] = React.useState(null);
+  const [previewQuotation, setPreviewQuotation] = React.useState(null);
 
   useEffect(() => {
     let active = true;
@@ -50,6 +52,53 @@ const Dashboard = () => {
     (booking) => booking.tid && shipments[booking.tid]
   );
   const customerQuotes = customerEnquiries.filter((e) => e.quote);
+  const quotationDocument = (enquiry) => ({
+    title: "Quotation",
+    brand: enquiry.quote.company?.brand || BRAND,
+    phone: enquiry.quote.company?.phone || PHONE,
+    contactEmail: enquiry.quote.company?.contactEmail || "",
+    logoUrl: enquiry.quote.company?.logoUrl || "",
+    documentId: enquiry.quote.id,
+    enquiryId: enquiry.id,
+    date: enquiry.quote.saved,
+    customerName: customer.name,
+    customerEmail: customer.email,
+    customerPhone: customer.phone,
+    pickup: `${enquiry.from} ${enquiry.fpin}`,
+    destination: `${enquiry.to} ${enquiry.tpin}`,
+    movingDate: enquiry.date,
+    houseType: enquiry.type,
+    packing: enquiry.pack,
+    inventory: enquiry.quote.inventory || [],
+    inventoryTotal: enquiry.quote.inventoryTotal || 0,
+    lines: enquiry.quote.lines || [],
+    transportationTotal: (enquiry.quote.lines || [])
+      .filter((line) => /transport/i.test(line.d))
+      .reduce((sum, line) => sum + (Number(line.a) || 0), 0),
+    additionalTotal: (enquiry.quote.lines || [])
+      .filter((line) => !/transport/i.test(line.d))
+      .reduce((sum, line) => sum + (Number(line.a) || 0), 0),
+    subtotal:
+      (Number(enquiry.quote.total) || 0) -
+      (Number(enquiry.quote.taxAmount) || 0),
+    taxRate: enquiry.quote.taxRate || 0,
+    taxAmount: enquiry.quote.taxAmount || 0,
+    total: enquiry.quote.total,
+    terms: enquiry.quote.terms || "",
+    validity: enquiry.quote.validityDays || 15,
+    paymentInformation: enquiry.quote.paymentInformation || "",
+  });
+  const downloadQuotation = async (enquiry) => {
+    try {
+      await downloadBusinessDocument(quotationDocument(enquiry));
+    } catch (error) {
+      showToast(error.message || "The quotation PDF could not be downloaded.");
+    }
+  };
+  const printQuotation = (enquiry) => {
+    const opened = printBusinessDocument(quotationDocument(enquiry));
+    if (!opened) showToast("Allow pop-ups to print this quotation.");
+  };
 
   return (
     <div>
@@ -244,16 +293,16 @@ const Dashboard = () => {
                     {e.quote.approved
                       ? "Booking approved"
                       : e.quote.accepted
-                      ? "Awaiting booking confirmation"
-                      : "Quotation ready"}
+                        ? "Awaiting booking confirmation"
+                        : "Quotation ready"}
                   </span>
                 </span>
                 <button
                   type="button"
                   className="b l s"
-                  onClick={() => showToast(SAMPLE_DOC_MSG)}
+                  onClick={() => setPreviewQuotation(e)}
                 >
-                  View
+                  View Details
                 </button>
               </div>
             ))
@@ -329,14 +378,14 @@ const Dashboard = () => {
                 <span>
                   Quotation {e.quote.id}
                   <br />
-                  <span className="mu">Sample, not downloadable</span>
+                  <span className="mu">Quotation {e.quote.id}</span>
                 </span>
                 <button
                   type="button"
-                  className="b l s"
-                  onClick={() => showToast(SAMPLE_DOC_MSG)}
+                  className="b o s"
+                  onClick={() => void downloadQuotation(e)}
                 >
-                  Download
+                  Download PDF
                 </button>
               </div>
             ))
@@ -499,6 +548,8 @@ const Dashboard = () => {
                   route: previewInvoice.route,
                   movingDate: previewInvoice.movingDate,
                   bookingReference: previewInvoice.bookingReference,
+                  inventory: previewInvoice.inventory || [],
+                  inventoryTotal: previewInvoice.inventoryTotal || 0,
                   lines: previewInvoice.lines,
                   subtotal:
                     (Number(previewInvoice.total) || 0) -
@@ -516,6 +567,226 @@ const Dashboard = () => {
             >
               Download / Print PDF
             </button>
+          </section>
+        </div>
+      )}
+      {previewQuotation && (
+        <div
+          className="invoice-modal-backdrop"
+          role="presentation"
+          onClick={() => setPreviewQuotation(null)}
+        >
+          <section
+            className="invoice-dialog quotation-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="customer-quotation-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="invoice-dialog-header">
+              <div>
+                {previewQuotation.quote.company?.logoUrl && (
+                  <img
+                    className="invoice-company-logo"
+                    src={previewQuotation.quote.company.logoUrl}
+                    alt={`${previewQuotation.quote.company.brand || BRAND} logo`}
+                  />
+                )}
+                <h2 id="customer-quotation-title">
+                  {previewQuotation.quote.company?.brand || BRAND}
+                </h2>
+                <p>
+                  {previewQuotation.quote.company?.phone || PHONE}
+                  {previewQuotation.quote.company?.contactEmail
+                    ? ` · ${previewQuotation.quote.company.contactEmail}`
+                    : ""}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="b l s"
+                onClick={() => setPreviewQuotation(null)}
+              >
+                Close
+              </button>
+            </div>
+            <div className="quotation-title-row">
+              <div>
+                <h3>Quotation {previewQuotation.quote.id}</h3>
+                <p className="mu">Issued {previewQuotation.quote.saved || "—"}</p>
+              </div>
+              <span
+                className={`tag ${
+                  previewQuotation.quote.approved
+                    ? "st-Booked"
+                    : previewQuotation.quote.accepted
+                      ? "st-Quoted"
+                      : "st-New"
+                }`}
+              >
+                {previewQuotation.quote.approved
+                  ? "Approved"
+                  : previewQuotation.quote.accepted
+                    ? "Accepted"
+                    : "Awaiting response"}
+              </span>
+            </div>
+            <h4>Customer and move details</h4>
+            <div className="bd">
+              <div><span>Customer</span><b>{customer.name}</b></div>
+              <div><span>Email</span><b>{customer.email || "—"}</b></div>
+              <div><span>Phone</span><b>{customer.phone || "—"}</b></div>
+              <div><span>Enquiry ID</span><b>{previewQuotation.id}</b></div>
+              <div><span>Quotation ID</span><b>{previewQuotation.quote.id}</b></div>
+              <div><span>Pickup location</span><b>{previewQuotation.from} {previewQuotation.fpin}</b></div>
+              <div><span>Destination</span><b>{previewQuotation.to} {previewQuotation.tpin}</b></div>
+              <div><span>Moving date</span><b>{previewQuotation.date || "—"}</b></div>
+              <div><span>House type</span><b>{previewQuotation.type || "—"}</b></div>
+              <div><span>Packing</span><b>{previewQuotation.pack || "—"}</b></div>
+            </div>
+            <h4>Inventory and item pricing</h4>
+            {previewQuotation.quote.inventory?.length ? (
+              <div className="tw quotation-table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Item</th>
+                      <th>Quantity</th>
+                      <th>Price per item</th>
+                      <th>Total</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {previewQuotation.quote.inventory.map((item, index) => (
+                      <tr key={`${item.name}-${index}`}>
+                        <td data-label="Item">{item.name}</td>
+                        <td data-label="Quantity">{item.quantity}</td>
+                        <td data-label="Price per item">
+                          {item.unitPrice == null
+                            ? "—"
+                            : new Intl.NumberFormat("en-IN", {
+                                style: "currency",
+                                currency: "INR",
+                                maximumFractionDigits: 2,
+                              }).format(Number(item.unitPrice))}
+                        </td>
+                        <td data-label="Total">
+                          {item.totalPrice == null
+                            ? "—"
+                            : new Intl.NumberFormat("en-IN", {
+                                style: "currency",
+                                currency: "INR",
+                                maximumFractionDigits: 2,
+                              }).format(Number(item.totalPrice))}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr>
+                      <th colSpan="3">Inventory total</th>
+                      <th>
+                        {new Intl.NumberFormat("en-IN", {
+                          style: "currency",
+                          currency: "INR",
+                          maximumFractionDigits: 2,
+                        }).format(Number(previewQuotation.quote.inventoryTotal) || 0)}
+                      </th>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            ) : (
+              <p className="mu">No inventory items were included.</p>
+            )}
+            <h4>Quotation charges</h4>
+            <div className="tw quotation-table-wrap">
+              <table>
+                <thead><tr><th>Description</th><th>Amount</th></tr></thead>
+                <tbody>
+                  {(previewQuotation.quote.lines || []).map((line, index) => (
+                    <tr key={`${line.d}-${index}`}>
+                      <td data-label="Description">{line.d}</td>
+                      <td data-label="Amount">{new Intl.NumberFormat("en-IN", {
+                        style: "currency",
+                        currency: "INR",
+                        maximumFractionDigits: 2,
+                      }).format(Number(line.a) || 0)}</td>
+                    </tr>
+                  ))}
+                  {!previewQuotation.quote.lines.length && (
+                    <tr><td colSpan="2">No additional charges</td></tr>
+                  )}
+                  <tr>
+                    <td data-label="Transportation charges">Transportation charges</td>
+                    <td data-label="Amount">{new Intl.NumberFormat("en-IN", {
+                      style: "currency",
+                      currency: "INR",
+                      maximumFractionDigits: 2,
+                    }).format((previewQuotation.quote.lines || [])
+                      .filter((line) => /transport/i.test(line.d))
+                      .reduce((sum, line) => sum + (Number(line.a) || 0), 0))}</td>
+                  </tr>
+                  <tr>
+                    <td data-label="Additional charges">Additional charges</td>
+                    <td data-label="Amount">{new Intl.NumberFormat("en-IN", {
+                      style: "currency",
+                      currency: "INR",
+                      maximumFractionDigits: 2,
+                    }).format((previewQuotation.quote.lines || [])
+                      .filter((line) => !/transport/i.test(line.d))
+                      .reduce((sum, line) => sum + (Number(line.a) || 0), 0))}</td>
+                  </tr>
+                  <tr>
+                    <td data-label="Subtotal">Subtotal</td>
+                    <td data-label="Amount">{new Intl.NumberFormat("en-IN", {
+                      style: "currency",
+                      currency: "INR",
+                      maximumFractionDigits: 2,
+                    }).format((Number(previewQuotation.quote.total) || 0) -
+                      (Number(previewQuotation.quote.taxAmount) || 0))}</td>
+                  </tr>
+                  <tr>
+                    <td data-label="Taxes">Taxes ({previewQuotation.quote.taxRate || 0}%)</td>
+                    <td data-label="Amount">{new Intl.NumberFormat("en-IN", {
+                      style: "currency",
+                      currency: "INR",
+                      maximumFractionDigits: 2,
+                    }).format(Number(previewQuotation.quote.taxAmount) || 0)}</td>
+                  </tr>
+                  <tr>
+                    <td data-label="Final quotation amount"><b>Final quotation amount</b></td>
+                    <td data-label="Amount"><b>{new Intl.NumberFormat("en-IN", {
+                      style: "currency",
+                      currency: "INR",
+                      maximumFractionDigits: 2,
+                    }).format(Number(previewQuotation.quote.total) || 0)}</b></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            {previewQuotation.quote.terms && (
+              <p className="admin-document-terms">
+                <b>Terms and conditions</b><br />
+                {previewQuotation.quote.terms}
+              </p>
+            )}
+            <div className="admin-document-actions">
+              <button
+                type="button"
+                className="b l s"
+                onClick={() => printQuotation(previewQuotation)}
+              >
+                Print
+              </button>
+              <button
+                type="button"
+                className="b o s"
+                onClick={() => void downloadQuotation(previewQuotation)}
+              >
+                Download PDF
+              </button>
+            </div>
           </section>
         </div>
       )}

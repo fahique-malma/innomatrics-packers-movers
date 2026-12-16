@@ -1,4 +1,145 @@
-import React from "react";
+import React, { useState } from "react";
+
+function getRoutePrice(rule) {
+  return (
+    Math.max(
+      Number(rule.minimumCharge || 0),
+      Number(rule.distanceKm || 0) * Number(rule.pricePerKm || 0)
+    ) +
+    Number(rule.additionalCharge || 0)
+  );
+}
+
+function RoutePricingRow({ rule, index, onChange, onDelete }) {
+  const [editing, setEditing] = useState(!rule.id);
+  const [draft, setDraft] = useState({
+    ...rule,
+    routePrice: rule.routePrice ?? getRoutePrice(rule),
+  });
+  const [error, setError] = useState("");
+
+  const update = (field, value) => {
+    setDraft((current) => ({ ...current, [field]: value }));
+    setError("");
+  };
+
+  const save = () => {
+    if (!draft.origin.trim() || !draft.destination.trim()) {
+      setError("Enter both route locations.");
+      return;
+    }
+    if (
+      !(Number(draft.distanceKm) > 0) ||
+      !(Number(draft.routePrice) > 0) ||
+      Number(draft.routePrice) <
+        Number(draft.minimumCharge || 0) +
+          Number(draft.additionalCharge || 0)
+    ) {
+      setError("Enter a positive distance and route price.");
+      return;
+    }
+    onChange(index, draft);
+    setEditing(false);
+  };
+
+  const cancel = () => {
+    if (!rule.id) {
+      onDelete(index);
+      return;
+    }
+    setDraft({ ...rule, routePrice: rule.routePrice ?? getRoutePrice(rule) });
+    setError("");
+    setEditing(false);
+  };
+
+  if (!editing) {
+    return (
+      <div className="admin-route-summary">
+        <div>
+          <strong>
+            {rule.origin} → {rule.destination}
+          </strong>
+          <span>
+            {rule.distanceKm} km · ₹
+            {Number(rule.routePrice ?? getRoutePrice(rule)).toLocaleString(
+              "en-IN"
+            )}
+          </span>
+        </div>
+        <div className="admin-route-actions">
+          <button
+            type="button"
+            className="b l s"
+            onClick={() => setEditing(true)}
+          >
+            Edit
+          </button>
+          <button
+            type="button"
+            className="b l s"
+            onClick={() => onDelete(index)}
+          >
+            Delete
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="admin-pricing-row admin-distance-row">
+      <label>
+        Starting location
+        <input
+          value={draft.origin}
+          maxLength={120}
+          onChange={(event) => update("origin", event.target.value)}
+        />
+      </label>
+      <label>
+        Destination
+        <input
+          value={draft.destination}
+          maxLength={120}
+          onChange={(event) => update("destination", event.target.value)}
+        />
+      </label>
+      <label>
+        Distance (km)
+        <input
+          type="number"
+          min="0.1"
+          step="0.1"
+          value={draft.distanceKm}
+          onChange={(event) => update("distanceKm", event.target.value)}
+        />
+      </label>
+      <label>
+        Route price (₹)
+        <input
+          type="number"
+          min="0.01"
+          step="0.01"
+          value={draft.routePrice}
+          onChange={(event) => update("routePrice", event.target.value)}
+        />
+      </label>
+      {error && (
+        <p className="er admin-route-error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="admin-route-actions">
+        <button type="button" className="b s" onClick={save}>
+          Save route
+        </button>
+        <button type="button" className="b l s" onClick={cancel}>
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+}
 
 const PricingSettings = ({ draft, onChange }) => {
   const updateItem = (index, field, value) => {
@@ -10,24 +151,16 @@ const PricingSettings = ({ draft, onChange }) => {
     });
   };
 
-  const updateRoute = (index, field, value) => {
-    onChange({
-      ...draft,
-      distancePricing: draft.distancePricing.map((rule, ruleIndex) =>
-        ruleIndex === index ? { ...rule, [field]: value } : rule
-      ),
-    });
-  };
-
   return (
     <div className="admin-pricing-settings">
       <section className="c w">
         <div className="admin-management-heading">
           <div>
-            <h3>Inventory item &amp; appliance pricing</h3>
+            <h3>Inventory items</h3>
             <p className="mu">
-              Active items are available for new customer enquiries. Saved
-              enquiries keep their recorded price snapshots.
+                Starter prices use the prototype estimate amounts. Update these
+                to your current prices; saved quotations keep their price
+                snapshots.
             </p>
           </div>
           <button
@@ -41,7 +174,7 @@ const PricingSettings = ({ draft, onChange }) => {
                   {
                     id: "",
                     name: "",
-                    category: "",
+                    category: "Other",
                     description: "",
                     price: "",
                     active: true,
@@ -50,7 +183,7 @@ const PricingSettings = ({ draft, onChange }) => {
               })
             }
           >
-            Add item
+            Add Item
           </button>
         </div>
         {draft.inventoryItems.length ? (
@@ -68,46 +201,16 @@ const PricingSettings = ({ draft, onChange }) => {
                   />
                 </label>
                 <label>
-                  Category
-                  <input
-                    value={item.category}
-                    maxLength={80}
-                    onChange={(event) =>
-                      updateItem(index, "category", event.target.value)
-                    }
-                  />
-                </label>
-                <label>
-                  Price per item (₹)
+                  Price (₹)
                   <input
                     type="number"
-                    min="0"
+                    min="0.01"
                     step="0.01"
                     value={item.price}
                     onChange={(event) =>
                       updateItem(index, "price", event.target.value)
                     }
                   />
-                </label>
-                <label className="admin-pricing-description">
-                  Description
-                  <input
-                    value={item.description}
-                    maxLength={500}
-                    onChange={(event) =>
-                      updateItem(index, "description", event.target.value)
-                    }
-                  />
-                </label>
-                <label className="admin-pricing-active">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(item.active)}
-                    onChange={(event) =>
-                      updateItem(index, "active", event.target.checked)
-                    }
-                  />
-                  Active
                 </label>
                 <button
                   type="button"
@@ -135,11 +238,11 @@ const PricingSettings = ({ draft, onChange }) => {
       <section className="c w">
         <div className="admin-management-heading">
           <div>
-            <h3>Distance pricing management</h3>
+            <h3>Route Pricing</h3>
             <p className="mu">
-              Only exact configured city routes have a known distance. Other
-              routes use the default rate and require a verified distance
-              before transport can be calculated.
+                Configure exact routes with a fixed route price. Unlisted routes
+                use the default rate per kilometre after an admin verifies the
+                distance.
             </p>
           </div>
           <button
@@ -155,7 +258,7 @@ const PricingSettings = ({ draft, onChange }) => {
                     origin: "",
                     destination: "",
                     distanceKm: "",
-                    pricePerKm: "",
+                    routePrice: "",
                     minimumCharge: 0,
                     additionalCharge: 0,
                   },
@@ -163,7 +266,7 @@ const PricingSettings = ({ draft, onChange }) => {
               })
             }
           >
-            Add route
+            Add Route
           </button>
         </div>
         <label htmlFor="default-rate-per-km">
@@ -181,93 +284,30 @@ const PricingSettings = ({ draft, onChange }) => {
         />
         {draft.distancePricing.length ? (
           <div className="admin-pricing-list">
-            {draft.distancePricing.map((rule, index) => (
-              <div className="admin-pricing-row admin-distance-row" key={rule.id || `route-${index}`}>
-                <label>
-                  Starting location
-                  <input
-                    value={rule.origin}
-                    maxLength={120}
-                    onChange={(event) =>
-                      updateRoute(index, "origin", event.target.value)
-                    }
-                  />
-                </label>
-                <label>
-                  Destination
-                  <input
-                    value={rule.destination}
-                    maxLength={120}
-                    onChange={(event) =>
-                      updateRoute(index, "destination", event.target.value)
-                    }
-                  />
-                </label>
-                <label>
-                  Distance (km)
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.1"
-                    value={rule.distanceKm}
-                    onChange={(event) =>
-                      updateRoute(index, "distanceKm", event.target.value)
-                    }
-                  />
-                </label>
-                <label>
-                  Rate / km (₹)
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={rule.pricePerKm}
-                    onChange={(event) =>
-                      updateRoute(index, "pricePerKm", event.target.value)
-                    }
-                  />
-                </label>
-                <label>
-                  Minimum (₹)
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={rule.minimumCharge}
-                    onChange={(event) =>
-                      updateRoute(index, "minimumCharge", event.target.value)
-                    }
-                  />
-                </label>
-                <label>
-                  Additional (₹)
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={rule.additionalCharge}
-                    onChange={(event) =>
-                      updateRoute(index, "additionalCharge", event.target.value)
-                    }
-                  />
-                </label>
-                <button
-                  type="button"
-                  className="b l s"
-                  aria-label={`Delete ${rule.origin || "route"} to ${rule.destination || "route"} pricing`}
-                  onClick={() =>
+              {draft.distancePricing.map((rule, index) => (
+                <RoutePricingRow
+                  key={rule.id || `route-${index}`}
+                  rule={rule}
+                  index={index}
+                  onChange={(routeIndex, updatedRule) =>
                     onChange({
                       ...draft,
-                      distancePricing: draft.distancePricing.filter(
-                        (_, ruleIndex) => ruleIndex !== index
+                      distancePricing: draft.distancePricing.map(
+                        (currentRule, currentIndex) =>
+                          currentIndex === routeIndex ? updatedRule : currentRule
                       ),
                     })
                   }
-                >
-                  Delete route
-                </button>
-              </div>
-            ))}
+                  onDelete={(routeIndex) =>
+                    onChange({
+                      ...draft,
+                      distancePricing: draft.distancePricing.filter(
+                        (_, currentIndex) => currentIndex !== routeIndex
+                      ),
+                    })
+                  }
+                />
+              ))}
           </div>
         ) : (
           <p className="mu">No route-specific pricing has been configured.</p>

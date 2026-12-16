@@ -43,6 +43,8 @@ export const APPLIANCES = [
   "Water purifier",
 ];
 
+export const DEFAULT_RATE_PER_KM = 15;
+
 export const INVENTORY_CATEGORIES = {
   "Living room": ["Sofa", "Television", "TV unit", "Centre table", "Chairs"],
   Bedroom: ["Cot", "Mattress", "Wardrobe", "Dressing table", "Side tables"],
@@ -55,6 +57,18 @@ export const INVENTORY_CATEGORIES = {
   ],
   Other: ["Cartons", "Books", "Personal belongings", "Other items"],
 };
+
+export const DEFAULT_INVENTORY_ITEMS = Object.entries(
+  INVENTORY_CATEGORIES
+).flatMap(([category, names]) =>
+  names.map((name) => ({
+    name,
+    category,
+    description: "",
+    price: APPLIANCES.includes(name) ? 400 : 150,
+    active: true,
+  }))
+);
 
 export const STEP_NAMES = [
   "Your details",

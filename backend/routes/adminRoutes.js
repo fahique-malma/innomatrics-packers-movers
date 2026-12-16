@@ -219,13 +219,13 @@ router.delete(
 router.put(
   "/enquiries/:id/quotation",
   param("id").isMongoId(),
-  body("lines").isArray({ min: 1 }),
+  body("lines").isArray({ min: 0 }),
   body("lines.*.description").trim().isLength({ min: 1, max: 200 }),
   body("lines.*.amount").isFloat({ min: 0 }).toFloat(),
   body("taxRate").optional().isFloat({ min: 0, max: 100 }).toFloat(),
   body("distanceKm")
-    .optional({ values: "falsy" })
-    .isFloat({ min: 0 })
+    .optional({ values: "null" })
+    .isFloat({ min: 0.1 })
     .toFloat(),
   validateRequest,
   saveQuotation
@@ -371,7 +371,7 @@ router.put(
     .isLength({ min: 1, max: 120 }),
   body("distancePricing.*.distanceKm")
     .optional()
-    .isFloat({ min: 0 })
+    .isFloat({ min: 0.1 })
     .toFloat(),
   body("distancePricing.*.pricePerKm")
     .optional()
@@ -385,7 +385,7 @@ router.put(
     .optional()
     .isFloat({ min: 0 })
     .toFloat(),
-  body("defaultRatePerKm").optional().isFloat({ min: 0 }).toFloat(),
+  body("defaultRatePerKm").optional().isFloat({ min: 0.01 }).toFloat(),
   body("quotationTerms").optional().isString().isLength({ max: 2000 }),
   body("quotationValidityDays")
     .optional()

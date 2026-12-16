@@ -1,9 +1,18 @@
 import mongoose from "mongoose";
+import {
+  DEFAULT_INVENTORY_ITEMS,
+  DEFAULT_RATE_PER_KM,
+} from "../../shared/data/mockData.js";
 
 const inventoryItemSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true, maxlength: 80 },
-    category: { type: String, required: true, trim: true, maxlength: 80 },
+    category: {
+      type: String,
+      trim: true,
+      default: "Other",
+      maxlength: 80,
+    },
     description: { type: String, trim: true, default: "", maxlength: 500 },
     price: { type: Number, min: 0, default: null },
     active: { type: Boolean, default: true },
@@ -51,9 +60,16 @@ const settingsSchema = new mongoose.Schema(
       of: Number,
       default: {},
     },
-    inventoryItems: { type: [inventoryItemSchema], default: [] },
+    inventoryItems: {
+      type: [inventoryItemSchema],
+      default: () => DEFAULT_INVENTORY_ITEMS.map((item) => ({ ...item })),
+    },
     distancePricing: { type: [distancePricingSchema], default: [] },
-    defaultRatePerKm: { type: Number, min: 0, default: 0 },
+    defaultRatePerKm: {
+      type: Number,
+      min: 0,
+      default: DEFAULT_RATE_PER_KM,
+    },
     quotationTerms: { type: String, trim: true, maxlength: 2000, default: "" },
     quotationValidityDays: { type: Number, min: 1, max: 365, default: 15 },
     paymentInformation: {

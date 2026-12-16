@@ -462,6 +462,11 @@ export const adminUpdateSettings = asyncHandler(async (request, response) => {
   });
 
   if (body.inventoryItems) {
+    set.inventoryItems = body.inventoryItems.map((item) => ({
+      ...item,
+      category: item.category || "Other",
+      description: item.description || "",
+    }));
     const names = body.inventoryItems.map((item) => item.name.toLowerCase());
     if (new Set(names).size !== names.length) {
       throw new ApiError(422, "Inventory item names must be unique.");

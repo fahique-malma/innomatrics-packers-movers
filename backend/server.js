@@ -62,7 +62,18 @@ app.use(
   cors({
     credentials: true,
     origin(origin, callback) {
-      if (!origin || allowedOrigins.has(origin)) {
+      let developmentOrigin = false;
+      if (process.env.NODE_ENV !== "production" && origin) {
+        try {
+          const url = new URL(origin);
+          developmentOrigin =
+            (url.hostname === "localhost" || url.hostname === "127.0.0.1") &&
+            ["http:"].includes(url.protocol);
+        } catch {
+          developmentOrigin = false;
+        }
+      }
+      if (!origin || allowedOrigins.has(origin) || developmentOrigin) {
         callback(null, true);
         return;
       }

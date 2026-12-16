@@ -2,7 +2,10 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import UiIcon from "@shared/components/UiIcon";
 import { getAdminEnquiryMedia } from "@shared/services/api";
-import { printBusinessDocument } from "@shared/services/printDocument";
+import {
+  downloadBusinessDocument,
+  printBusinessDocument,
+} from "@shared/services/printDocument";
 import { useAdminApp } from "../context/useAdminApp";
 import PricingSettings from "../components/PricingSettings";
 import {
@@ -1027,6 +1030,48 @@ const Admn = ({ section = "dashboard" }) => {
     : null;
   const previewInvoiceLines =
     previewInvoice?.invoice?.lines || previewInvoiceEnquiry?.quote?.lines || [];
+  const previewInvoiceInventory =
+    previewInvoice?.invoice?.inventory?.length
+      ? previewInvoice.invoice.inventory
+      : previewInvoiceEnquiry?.quote?.inventory || [];
+  const invoiceDocument = () => ({
+    title: "Invoice",
+    brand: previewInvoice.invoice.company?.brand || brand,
+    phone: previewInvoice.invoice.company?.phone || phone,
+    contactEmail:
+      previewInvoice.invoice.company?.contactEmail || contactEmail,
+    logoUrl: previewInvoice.invoice.company?.logoUrl || "",
+    documentId: previewInvoice.invoice.invoiceId,
+    date: previewInvoice.invoice.generatedAt
+      ? new Date(previewInvoice.invoice.generatedAt).toLocaleDateString("en-IN")
+      : "",
+    customerName:
+      previewInvoice.invoice.customerName || previewInvoice.cust,
+    customerEmail:
+      previewInvoice.invoice.customerEmail || previewInvoice.email,
+    customerPhone:
+      previewInvoice.invoice.customerPhone || previewInvoice.phone,
+    route: previewInvoice.route,
+    movingDate: previewInvoice.date,
+    bookingReference: previewInvoice.id,
+    inventory: previewInvoiceInventory,
+    inventoryTotal:
+      previewInvoice.invoice.inventoryTotal ||
+      previewInvoiceEnquiry?.quote?.inventoryTotal ||
+      0,
+    lines: previewInvoiceLines.map((line) => ({
+      description: line.d,
+      amount: line.a,
+    })),
+    subtotal:
+      (previewInvoice.invoice.total || 0) -
+      (previewInvoice.invoice.taxAmount || 0),
+    taxRate: previewInvoice.invoice.taxRate || 0,
+    taxAmount: previewInvoice.invoice.taxAmount || 0,
+    total: previewInvoice.invoice.total,
+    terms: previewInvoice.invoice.terms,
+    paymentInformation: previewInvoice.invoice.paymentInformation,
+  });
 
   const filteredEnquiries = useMemo(() => {
     const search = searchTerm.trim().toLowerCase();
@@ -1355,17 +1400,15 @@ const Admn = ({ section = "dashboard" }) => {
                 unitPrice: null,
                 totalPrice: null,
               }));
-        const pricedInventoryTotal = inventoryDetails.some(
-          (item) => item.totalPrice !== null && item.totalPrice !== undefined
-        )
-          ? inventoryDetails.reduce(
+        const hasUnpricedInventory = inventoryDetails.some(
+          (item) => item.totalPrice === null || item.totalPrice === undefined
+        );
+        const pricedInventoryTotal = hasUnpricedInventory
+          ? null
+          : inventoryDetails.reduce(
               (sum, item) => sum + (Number(item.totalPrice) || 0),
               0
-            )
-          : null;
-        const hasUnpricedInventory = inventoryDetails.some(
-            (item) => item.totalPrice === null || item.totalPrice === undefined
-        );
+            );
         const files = selectedEnquiry.files || [];
 
         return (
@@ -1458,7 +1501,6 @@ const Admn = ({ section = "dashboard" }) => {
                         <thead>
                           <tr>
                             <th>Item</th>
-                            <th>Category</th>
                             <th>Quantity</th>
                             <th>Price per item</th>
                             <th>Total price</th>
@@ -1468,32 +1510,27 @@ const Admn = ({ section = "dashboard" }) => {
                           {inventoryDetails.map((item, index) => (
                             <tr key={`${item.name}-${index}`}>
                               <td data-label="Item">{item.name}</td>
-                              <td data-label="Category">{item.category || "—"}</td>
                               <td data-label="Quantity">{item.quantity}</td>
                               <td data-label="Price per item">
                                 {item.unitPrice === null || item.unitPrice === undefined
-                                  ? "Not recorded"
+                                  ? "—"
                                   : formatINR(item.unitPrice)}
                               </td>
                               <td data-label="Total price">
                                 {item.totalPrice === null || item.totalPrice === undefined
-                                  ? "Not recorded"
+                                  ? "—"
                                   : formatINR(item.totalPrice)}
                               </td>
                             </tr>
                           ))}
                           <tr>
-                            <td colSpan="4">
-                              <b>
-                                {hasUnpricedInventory
-                                  ? "Priced-item subtotal"
-                                  : "Grand total"}
-                              </b>
+                            <td colSpan="3">
+                              <b>Grand total</b>
                             </td>
-                            <td data-label={hasUnpricedInventory ? "Priced-item subtotal" : "Grand total"}>
+                            <td data-label="Grand total">
                               <b>
                                 {pricedInventoryTotal === null
-                                  ? "Not recorded for this enquiry"
+                                  ? "—"
                                   : formatINR(pricedInventoryTotal)}
                               </b>
                             </td>
@@ -1503,6 +1540,12 @@ const Admn = ({ section = "dashboard" }) => {
                     </div>
                   ) : (
                     <p className="mu">No items recorded.</p>
+                  )}
+                  {hasUnpricedInventory && (
+                    <p className="mu">
+                      Configure a price for every item to calculate the grand
+                      total.
+                    </p>
                   )}
                 </div>
                 <InventoryMediaGallery
@@ -1536,6 +1579,15 @@ const Admn = ({ section = "dashboard" }) => {
         }
 
         const lines = selectedEnquiry.lines || [];
+        const quotationInventory = selectedEnquiry.quote
+          ? selectedEnquiry.quote.inventory || []
+          : selectedEnquiry.inventorySnapshot || [];
+        const inventoryTotal = selectedEnquiry.quote
+          ? Number(selectedEnquiry.quote.inventoryTotal) || 0
+          : (selectedEnquiry.inventorySnapshot || []).reduce(
+              (sum, item) => sum + (Number(item.totalPrice) || 0),
+              0
+            );
         const distanceSnapshot = selectedEnquiry.distanceSnapshot;
         const distancePricingNeedsInput =
           distanceSnapshot &&
@@ -1546,10 +1598,15 @@ const Admn = ({ section = "dashboard" }) => {
           selectedEnquiry.quote?.distanceRatePerKm ??
           distanceSnapshot?.pricePerKm ??
           defaultRatePerKm;
-        const subtotal = lines.reduce(
-          (sum, l) => sum + (Number(l.a) || 0),
+        const lineTotal = lines.reduce(
+          (sum, line) => sum + (Number(line.a) || 0),
           0
         );
+        const transportTotal = lines
+          .filter((line) => /transport/i.test(line.d))
+          .reduce((sum, line) => sum + (Number(line.a) || 0), 0);
+        const additionalTotal = lineTotal - transportTotal;
+        const subtotal = inventoryTotal + lineTotal;
         const taxAmount =
           Math.round(subtotal * (Number(quotationTaxRate) || 0)) / 100;
         const total = subtotal + taxAmount;
@@ -1898,7 +1955,7 @@ const Admn = ({ section = "dashboard" }) => {
                       <p>{selectedEnquiry.type} · {selectedEnquiry.pack}</p>
                     </div>
                   </div>
-                  {selectedEnquiry.inventorySnapshot?.length > 0 && (
+                  {quotationInventory.length > 0 && (
                     <>
                       <h3>Inventory</h3>
                       <div className="tw admin-table-wrap">
@@ -1906,22 +1963,34 @@ const Admn = ({ section = "dashboard" }) => {
                           <thead>
                             <tr>
                               <th>Item</th>
-                              <th>Category</th>
                               <th>Quantity</th>
                               <th>Price per item</th>
                               <th>Total</th>
                             </tr>
                           </thead>
                           <tbody>
-                            {selectedEnquiry.inventorySnapshot.map((item, index) => (
+                            {quotationInventory.map((item, index) => (
                               <tr key={`${item.name}-${index}`}>
                                 <td>{item.name}</td>
-                                <td>{item.category || "—"}</td>
                                 <td>{item.quantity}</td>
-                                <td>{item.unitPrice === null ? "—" : formatINR(item.unitPrice)}</td>
-                                <td>{item.totalPrice === null ? "—" : formatINR(item.totalPrice)}</td>
+                                <td>
+                                  {item.unitPrice === null ||
+                                  item.unitPrice === undefined
+                                    ? "—"
+                                    : formatINR(item.unitPrice)}
+                                </td>
+                                <td>
+                                  {item.totalPrice === null ||
+                                  item.totalPrice === undefined
+                                    ? "—"
+                                    : formatINR(item.totalPrice)}
+                                </td>
                               </tr>
                             ))}
+                            <tr>
+                              <td colSpan="3"><b>Inventory subtotal</b></td>
+                              <td colSpan="2"><b>{formatINR(inventoryTotal)}</b></td>
+                            </tr>
                           </tbody>
                         </table>
                       </div>
@@ -1938,6 +2007,9 @@ const Admn = ({ section = "dashboard" }) => {
                             <td>{Number.isNaN(line.a) ? "—" : formatINR(line.a)}</td>
                           </tr>
                         ))}
+                        <tr><td>Transportation charges</td><td>{formatINR(transportTotal)}</td></tr>
+                        <tr><td>Additional charges</td><td>{formatINR(additionalTotal)}</td></tr>
+                        <tr><td>Inventory subtotal</td><td>{formatINR(inventoryTotal)}</td></tr>
                         <tr><td>Subtotal</td><td>{formatINR(subtotal)}</td></tr>
                         <tr><td>Taxes ({Number(quotationTaxRate) || 0}%)</td><td>{formatINR(taxAmount)}</td></tr>
                         <tr><td><b>Grand total</b></td><td><b>{formatINR(total)}</b></td></tr>
@@ -1964,45 +2036,117 @@ const Admn = ({ section = "dashboard" }) => {
                       </p>
                     </div>
                   )}
-                  <button
-                    type="button"
-                    className="b o s"
-                    onClick={() => {
-                      const opened = printBusinessDocument({
-                        title: "Quotation",
-                        brand: selectedEnquiry.quote?.company?.brand || brand,
-                        phone: selectedEnquiry.quote?.company?.phone || phone,
-                        contactEmail: selectedEnquiry.quote?.company?.contactEmail || contactEmail,
-                        logoUrl: selectedEnquiry.quote?.company?.logoUrl || logoUrl,
-                        documentId: selectedEnquiry.quote?.id || selectedEnquiry.id,
-                        date: selectedEnquiry.quote?.saved || new Date().toLocaleDateString("en-IN"),
-                        customerName: selectedEnquiry.name,
-                        customerEmail: selectedEnquiry.email,
-                        customerPhone: selectedEnquiry.phone,
-                        pickup: `${selectedEnquiry.from} ${selectedEnquiry.fpin}`,
-                        destination: `${selectedEnquiry.to} ${selectedEnquiry.tpin}`,
-                        movingDate: selectedEnquiry.date,
-                        inventory: selectedEnquiry.inventorySnapshot || [],
-                        lines: lines.map((line) => ({
-                          description: line.d,
-                          amount: line.a,
-                        })),
-                        subtotal,
-                        taxRate: Number(quotationTaxRate) || 0,
-                        taxAmount,
-                        total,
-                        terms: selectedEnquiry.quote?.terms || quotationTerms,
-                        validity: selectedEnquiry.quote?.validityDays || quotationValidityDays,
-                        paymentInformation:
-                          selectedEnquiry.quote?.paymentInformation || paymentInformation,
-                      });
-                      if (!opened) {
-                        showToast("Allow pop-ups to print or save this quotation as a PDF.");
-                      }
-                    }}
-                  >
-                    Download / Print PDF
-                  </button>
+                  <div className="admin-document-actions">
+                    <button
+                      type="button"
+                      className="b l s"
+                      onClick={() => {
+                        const opened = printBusinessDocument({
+                          title: "Quotation",
+                          brand: selectedEnquiry.quote?.company?.brand || brand,
+                          phone: selectedEnquiry.quote?.company?.phone || phone,
+                          contactEmail:
+                            selectedEnquiry.quote?.company?.contactEmail ||
+                            contactEmail,
+                          logoUrl:
+                            selectedEnquiry.quote?.company?.logoUrl || logoUrl,
+                          documentId:
+                            selectedEnquiry.quote?.id || selectedEnquiry.id,
+                          enquiryId: selectedEnquiry.id,
+                          date:
+                            selectedEnquiry.quote?.saved ||
+                            new Date().toLocaleDateString("en-IN"),
+                          customerName: selectedEnquiry.name,
+                          customerEmail: selectedEnquiry.email,
+                          customerPhone: selectedEnquiry.phone,
+                          pickup: `${selectedEnquiry.from} ${selectedEnquiry.fpin}`,
+                          destination: `${selectedEnquiry.to} ${selectedEnquiry.tpin}`,
+                          movingDate: selectedEnquiry.date,
+                          houseType: selectedEnquiry.type,
+                          packing: selectedEnquiry.pack,
+                          inventory: quotationInventory,
+                          inventoryTotal,
+                          lines: lines.map((line) => ({
+                            description: line.d,
+                            amount: line.a,
+                          })),
+                          transportationTotal: transportTotal,
+                          additionalTotal,
+                          subtotal,
+                          taxRate: Number(quotationTaxRate) || 0,
+                          taxAmount,
+                          total,
+                          terms: selectedEnquiry.quote?.terms || quotationTerms,
+                          validity:
+                            selectedEnquiry.quote?.validityDays ||
+                            quotationValidityDays,
+                          paymentInformation:
+                            selectedEnquiry.quote?.paymentInformation ||
+                            paymentInformation,
+                        });
+                        if (!opened) {
+                          showToast("Allow pop-ups to print this quotation.");
+                        }
+                      }}
+                    >
+                      Print
+                    </button>
+                    <button
+                      type="button"
+                      className="b o s"
+                      onClick={() => {
+                        void downloadBusinessDocument({
+                          title: "Quotation",
+                          brand: selectedEnquiry.quote?.company?.brand || brand,
+                          phone: selectedEnquiry.quote?.company?.phone || phone,
+                          contactEmail:
+                            selectedEnquiry.quote?.company?.contactEmail ||
+                            contactEmail,
+                          logoUrl:
+                            selectedEnquiry.quote?.company?.logoUrl || logoUrl,
+                          documentId:
+                            selectedEnquiry.quote?.id || selectedEnquiry.id,
+                          enquiryId: selectedEnquiry.id,
+                          date:
+                            selectedEnquiry.quote?.saved ||
+                            new Date().toLocaleDateString("en-IN"),
+                          customerName: selectedEnquiry.name,
+                          customerEmail: selectedEnquiry.email,
+                          customerPhone: selectedEnquiry.phone,
+                          pickup: `${selectedEnquiry.from} ${selectedEnquiry.fpin}`,
+                          destination: `${selectedEnquiry.to} ${selectedEnquiry.tpin}`,
+                          movingDate: selectedEnquiry.date,
+                          houseType: selectedEnquiry.type,
+                          packing: selectedEnquiry.pack,
+                          inventory: quotationInventory,
+                          inventoryTotal,
+                          lines: lines.map((line) => ({
+                            description: line.d,
+                            amount: line.a,
+                          })),
+                          transportationTotal: transportTotal,
+                          additionalTotal,
+                          subtotal,
+                          taxRate: Number(quotationTaxRate) || 0,
+                          taxAmount,
+                          total,
+                          terms: selectedEnquiry.quote?.terms || quotationTerms,
+                          validity:
+                            selectedEnquiry.quote?.validityDays ||
+                            quotationValidityDays,
+                          paymentInformation:
+                            selectedEnquiry.quote?.paymentInformation ||
+                            paymentInformation,
+                        }).catch((error) => {
+                          showToast(
+                            error.message || "The quotation PDF could not be downloaded."
+                          );
+                        });
+                      }}
+                    >
+                      Download PDF
+                    </button>
+                  </div>
                 </div>
               )}
               {!isLocked && quotationSaved && (
@@ -2419,6 +2563,54 @@ const Admn = ({ section = "dashboard" }) => {
                       <p>Moving date: {previewInvoice.date}</p>
                     </div>
                   </div>
+                  {previewInvoiceInventory.length > 0 && (
+                    <>
+                      <h3>Inventory and item pricing</h3>
+                      <div className="tw admin-table-wrap">
+                        <table className="admin-data-table">
+                          <thead>
+                            <tr>
+                              <th>Item</th>
+                              <th>Quantity</th>
+                              <th>Price per item</th>
+                              <th>Total</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {previewInvoiceInventory.map((item, index) => (
+                              <tr key={`${item.name}-${index}`}>
+                                <td>{item.name}</td>
+                                <td>{item.quantity}</td>
+                                <td>
+                                  {item.unitPrice == null
+                                    ? "—"
+                                    : formatINR(item.unitPrice)}
+                                </td>
+                                <td>
+                                  {item.totalPrice == null
+                                    ? "—"
+                                    : formatINR(item.totalPrice)}
+                                </td>
+                              </tr>
+                            ))}
+                            <tr>
+                              <td colSpan="3"><b>Inventory total</b></td>
+                              <td>
+                                <b>
+                                  {formatINR(
+                                    previewInvoice.invoice.inventoryTotal ||
+                                      previewInvoiceEnquiry?.quote
+                                        ?.inventoryTotal ||
+                                      0
+                                  )}
+                                </b>
+                              </td>
+                            </tr>
+                          </tbody>
+                        </table>
+                      </div>
+                    </>
+                  )}
                   <div className="tw admin-table-wrap">
                     <table className="admin-data-table">
                       <thead><tr><th>Description</th><th>Amount</th></tr></thead>
@@ -2456,46 +2648,35 @@ const Admn = ({ section = "dashboard" }) => {
                       {previewInvoice.invoice.paymentInformation}
                     </p>
                   )}
-                  <button
-                    type="button"
-                    className="b o s"
-                    onClick={() => {
-                      const opened = printBusinessDocument({
-                        title: "Invoice",
-                        brand: previewInvoice.invoice.company?.brand || brand,
-                        phone: previewInvoice.invoice.company?.phone || phone,
-                        contactEmail: previewInvoice.invoice.company?.contactEmail || contactEmail,
-                        logoUrl: previewInvoice.invoice.company?.logoUrl,
-                        documentId: previewInvoice.invoice.invoiceId,
-                        date: previewInvoice.invoice.generatedAt
-                          ? new Date(previewInvoice.invoice.generatedAt).toLocaleDateString("en-IN")
-                          : "",
-                        customerName: previewInvoice.invoice.customerName || previewInvoice.cust,
-                        customerEmail: previewInvoice.invoice.customerEmail,
-                        customerPhone: previewInvoice.invoice.customerPhone,
-                        route: previewInvoice.route,
-                        movingDate: previewInvoice.date,
-                        bookingReference: previewInvoice.id,
-                        lines: previewInvoiceLines.map((line) => ({
-                          description: line.d,
-                          amount: line.a,
-                        })),
-                        subtotal:
-                          (previewInvoice.invoice.total || 0) -
-                          (previewInvoice.invoice.taxAmount || 0),
-                        taxRate: previewInvoice.invoice.taxRate || 0,
-                        taxAmount: previewInvoice.invoice.taxAmount || 0,
-                        total: previewInvoice.invoice.total,
-                        terms: previewInvoice.invoice.terms,
-                        paymentInformation: previewInvoice.invoice.paymentInformation,
-                      });
-                      if (!opened) {
-                        showToast("Allow pop-ups to print or save this invoice as a PDF.");
-                      }
-                    }}
-                  >
-                    Download / Print PDF
-                  </button>
+                  <div className="admin-document-actions">
+                    <button
+                      type="button"
+                      className="b l s"
+                      onClick={() => {
+                        const opened = printBusinessDocument(invoiceDocument());
+                        if (!opened) {
+                          showToast("Allow pop-ups to print this invoice.");
+                        }
+                      }}
+                    >
+                      Print
+                    </button>
+                    <button
+                      type="button"
+                      className="b o s"
+                      onClick={() => {
+                        void downloadBusinessDocument(invoiceDocument()).catch(
+                          (error) =>
+                            showToast(
+                              error.message ||
+                                "The invoice PDF could not be downloaded."
+                            )
+                        );
+                      }}
+                    >
+                      Download PDF
+                    </button>
+                  </div>
                 </div>
               </DetailsDialog>
             )}

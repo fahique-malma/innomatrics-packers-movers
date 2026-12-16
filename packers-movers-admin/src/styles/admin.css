@@ -13,7 +13,6 @@
   --admin-border: #e7ebf2;
   min-height: 100vh;
   min-width: 0;
-  overflow-x: clip;
   display: grid;
   grid-template-columns: 252px minmax(0, 1fr);
   background: var(--admin-bg);
@@ -169,6 +168,7 @@
 .admin-topbar {
   min-height: 74px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
@@ -614,7 +614,7 @@
 .admin-copy-value {
   justify-content: flex-start;
   flex-wrap: wrap;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .admin-copy-value .b {
@@ -746,10 +746,10 @@
 }
 
 .admin-media-item > div span {
-  overflow: hidden;
+  min-width: 0;
   flex: 1;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .admin-media-note {
@@ -895,9 +895,14 @@
     height: 36px;
   }
 
-  .admin-nav-label,
-  .admin-sidebar-footer {
+  .admin-nav-label {
     display: none;
+  }
+
+  .admin-sidebar-footer {
+    display: flex;
+    margin-top: 12px;
+    padding-top: 10px;
   }
 
   .admin-nav {
@@ -941,11 +946,13 @@
   }
 
   .admin-topbar-actions {
+    flex-wrap: wrap;
     gap: 8px;
   }
 
-  .admin-site-link {
-    display: none;
+  .admin-site-link,
+  .admin-logout {
+    font-size: 11px;
   }
 
   .admin-breadcrumb {

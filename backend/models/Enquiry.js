@@ -8,10 +8,25 @@ const quotationLineSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const inventorySnapshotSchema = new mongoose.Schema(
+  {
+    itemId: { type: mongoose.Schema.Types.ObjectId, default: null },
+    name: { type: String, required: true },
+    category: { type: String, default: "" },
+    description: { type: String, default: "" },
+    quantity: { type: Number, required: true, min: 0 },
+    unitPrice: { type: Number, min: 0, default: null },
+    totalPrice: { type: Number, min: 0, default: null },
+  },
+  { _id: false }
+);
+
 const quotationSchema = new mongoose.Schema(
   {
     id: { type: String, required: true },
     lines: { type: [quotationLineSchema], default: [] },
+    inventory: { type: [inventorySnapshotSchema], default: [] },
+    inventoryTotal: { type: Number, min: 0, default: 0 },
     taxRate: { type: Number, min: 0, max: 100, default: 0 },
     taxAmount: { type: Number, min: 0, default: 0 },
     distanceKm: { type: Number, min: 0, default: null },
@@ -30,19 +45,6 @@ const quotationSchema = new mongoose.Schema(
     paymentInformation: { type: String, default: "" },
     approvedAt: { type: Date },
     acceptedAt: { type: Date },
-  },
-  { _id: false }
-);
-
-const inventorySnapshotSchema = new mongoose.Schema(
-  {
-    itemId: { type: mongoose.Schema.Types.ObjectId, default: null },
-    name: { type: String, required: true },
-    category: { type: String, default: "" },
-    description: { type: String, default: "" },
-    quantity: { type: Number, required: true, min: 0 },
-    unitPrice: { type: Number, min: 0, default: null },
-    totalPrice: { type: Number, min: 0, default: null },
   },
   { _id: false }
 );

@@ -157,18 +157,30 @@ function mapUserEnquiry(enquiry, userId, invoice) {
         ? Array.from(enquiry.inventory.entries())
         : Object.entries(enquiry.inventory || {})
     ),
+    inventorySnapshot: enquiry.inventorySnapshot || [],
     invoice: invoice || null,
     status: enquiry.status,
     quote: quotation
       ? {
           id: quotation.id,
           lines: quoteLines,
+          inventory:
+            quotation.inventory?.length > 0
+              ? quotation.inventory
+              : enquiry.inventorySnapshot || [],
+          inventoryTotal: Number(quotation.inventoryTotal) || 0,
+          taxRate: Number(quotation.taxRate) || 0,
+          taxAmount: Number(quotation.taxAmount) || 0,
           total: quotation.total,
           saved: formatRecordDate(quotation.savedAt),
           approved: Boolean(quotation.approvedAt),
           accepted: quotation.acceptedAt
             ? formatRecordDate(quotation.acceptedAt)
             : "",
+          company: quotation.company || {},
+          terms: quotation.terms || "",
+          validityDays: quotation.validityDays || 15,
+          paymentInformation: quotation.paymentInformation || "",
         }
       : null,
     history: enquiry.history || [],
@@ -193,6 +205,8 @@ function mapUserInvoice(invoice) {
       description: line.description,
       amount: line.amount,
     })),
+    inventory: invoice.inventory || [],
+    inventoryTotal: Number(invoice.inventoryTotal) || 0,
     taxRate: Number(invoice.taxRate) || 0,
     taxAmount: Number(invoice.taxAmount) || 0,
     total: invoice.total,

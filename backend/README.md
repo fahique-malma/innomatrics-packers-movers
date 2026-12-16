@@ -239,17 +239,19 @@ administrator-entered verified distance before applying the default rate.
 `POST /api/admin/bookings/:id/invoice/share` shares a generated invoice with
 the account linked by the booking/enquiry relationship. The customer receives
 it only from the authenticated `/api/user/invoices` endpoints; name matching
-is not used. Users can print or save the invoice as PDF from the protected
-dashboard.
+is not used. Users can print or download a PDF from the protected dashboard.
 
 ## Pricing catalogue migration
 
-The legacy customer inventory list is copied into the database with unset
-prices by running `npm run migrate:catalog` from `backend/` after website
-settings are configured. The migration is idempotent and never assigns prices;
-set actual item prices in Admin → Settings before items become selectable on
-the customer website. New Mongoose fields use schema defaults and do not
-require destructive database migrations.
+After company settings are configured, run `npm run migrate:catalog` from
+`backend/` to add any missing household inventory items and initialize missing
+prices. The migration preserves existing positive item prices and configured
+route rates. Its starter item amounts (INR 400 for appliances and INR 150 for
+other inventory) and default rate (INR 15/km) come from the supplied prototype
+and should be reviewed in Admin → Settings; the prototype labels its estimate
+amounts as non-market sample figures. The migration is idempotent and does not
+change saved enquiry, quotation, or invoice snapshots. New Mongoose fields use
+schema defaults and do not require destructive database migrations.
 
 ## Data model
 
