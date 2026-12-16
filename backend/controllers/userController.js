@@ -1,5 +1,6 @@
 import Booking from "../models/Booking.js";
 import Enquiry from "../models/Enquiry.js";
+import Invoice from "../models/Invoice.js";
 import Shipment from "../models/Shipment.js";
 import User from "../models/User.js";
 import ApiError from "../utils/ApiError.js";
@@ -139,6 +140,29 @@ export const listShipments = asyncHandler(async (request, response) => {
     .sort({ createdAt: -1 })
     .lean();
   response.json({ success: true, data: shipments });
+});
+
+export const listInvoices = asyncHandler(async (request, response) => {
+  const invoices = await Invoice.find({
+    user: request.user._id,
+    sharedAt: { $ne: null },
+  })
+    .populate("enquiry", "reference")
+    .sort({ sharedAt: -1 })
+    .lean();
+  response.json({ success: true, data: invoices });
+});
+
+export const getInvoice = asyncHandler(async (request, response) => {
+  const invoice = await Invoice.findOne({
+    _id: request.params.id,
+    user: request.user._id,
+    sharedAt: { $ne: null },
+  }).populate("enquiry", "reference");
+  if (!invoice) {
+    throw new ApiError(404, "Invoice not found.");
+  }
+  response.json({ success: true, data: invoice });
 });
 
 export const getShipment = asyncHandler(async (request, response) => {

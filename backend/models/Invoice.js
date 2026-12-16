@@ -1,0 +1,57 @@
+import mongoose from "mongoose";
+
+const invoiceLineSchema = new mongoose.Schema(
+  {
+    description: { type: String, required: true, trim: true },
+    amount: { type: Number, required: true, min: 0 },
+  },
+  { _id: false }
+);
+
+const invoiceSchema = new mongoose.Schema(
+  {
+    invoiceId: { type: String, required: true, unique: true, index: true },
+    booking: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Booking",
+      required: true,
+      unique: true,
+      index: true,
+    },
+    enquiry: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Enquiry",
+      required: true,
+      index: true,
+    },
+    user: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
+      index: true,
+    },
+    customerName: { type: String, required: true },
+    customerEmail: { type: String, default: "" },
+    customerPhone: { type: String, default: "" },
+    bookingReference: { type: String, required: true },
+    route: { type: String, required: true },
+    movingDate: { type: Date, required: true },
+    company: {
+      brand: { type: String, default: "" },
+      phone: { type: String, default: "" },
+      contactEmail: { type: String, default: "" },
+      logoUrl: { type: String, default: "" },
+    },
+    lines: { type: [invoiceLineSchema], default: [] },
+    taxRate: { type: Number, min: 0, max: 100, default: 0 },
+    taxAmount: { type: Number, min: 0, default: 0 },
+    total: { type: Number, required: true, min: 0 },
+    terms: { type: String, default: "" },
+    paymentInformation: { type: String, default: "" },
+    generatedAt: { type: Date, required: true, default: Date.now },
+    sharedAt: { type: Date, default: null },
+  },
+  { timestamps: true }
+);
+
+export default mongoose.model("Invoice", invoiceSchema);

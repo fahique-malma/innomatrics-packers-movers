@@ -415,5 +415,8 @@ export function isQuoteSavedMatch(enquiry) {
     d: String(l.d).trim(),
     a: Number(l.a),
   }));
-  return JSON.stringify(enquiry.quote.lines) === JSON.stringify(currentLines);
+  return (
+    JSON.stringify(enquiry.quote.lines) === JSON.stringify(currentLines) &&
+    Number(enquiry.quote.taxRate || 0) === Number(enquiry.taxRate || 0)
+  );
 }

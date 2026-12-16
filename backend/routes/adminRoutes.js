@@ -16,6 +16,7 @@ import {
   listShipments,
   listUsers,
   saveQuotation,
+  shareInvoice,
   updateAdminStatus,
   updateAdminProfile,
   updateEnquiry,
@@ -30,6 +31,7 @@ import {
   adminDeleteFaq,
   adminDeleteService,
   getEnquiryMedia,
+  getAdminSettings,
   adminListContacts,
   adminListFaqs,
   adminListServices,
@@ -220,6 +222,11 @@ router.put(
   body("lines").isArray({ min: 1 }),
   body("lines.*.description").trim().isLength({ min: 1, max: 200 }),
   body("lines.*.amount").isFloat({ min: 0 }).toFloat(),
+  body("taxRate").optional().isFloat({ min: 0, max: 100 }).toFloat(),
+  body("distanceKm")
+    .optional({ values: "falsy" })
+    .isFloat({ min: 0 })
+    .toFloat(),
   validateRequest,
   saveQuotation
 );
@@ -243,6 +250,12 @@ router.post(
   param("id").isMongoId(),
   validateRequest,
   createInvoice
+);
+router.post(
+  "/bookings/:id/invoice/share",
+  param("id").isMongoId(),
+  validateRequest,
+  shareInvoice
 );
 router.patch(
   "/shipments/:trackingId",
@@ -324,11 +337,68 @@ router.put(
   body("brand").trim().isLength({ min: 2, max: 80 }),
   body("phone").custom((value) => /^[6-9]\d{9}$/.test(normalizePhone(value))),
   body("contactEmail").isEmail().normalizeEmail(),
+  body("logoUrl")
+    .optional({ values: "falsy" })
+    .isURL({ protocols: ["http", "https"], require_protocol: true }),
   body("rates").isObject(),
   body("rates.*").isFloat({ min: 0 }),
+  body("inventoryItems").optional().isArray({ max: 200 }),
+  body("inventoryItems.*.name")
+    .optional()
+    .trim()
+    .isLength({ min: 1, max: 80 }),
+  body("inventoryItems.*.category")
+    .optional()
+    .trim()
+    .isLength({ min: 1, max: 80 }),
+  body("inventoryItems.*.description")
+    .optional()
+    .isString()
+    .isLength({ max: 500 }),
+  body("inventoryItems.*.price")
+    .optional({ values: "null" })
+    .isFloat({ min: 0 })
+    .toFloat(),
+  body("inventoryItems.*.active").optional().isBoolean().toBoolean(),
+  body("distancePricing").optional().isArray({ max: 200 }),
+  body("distancePricing.*.origin")
+    .optional()
+    .trim()
+    .isLength({ min: 1, max: 120 }),
+  body("distancePricing.*.destination")
+    .optional()
+    .trim()
+    .isLength({ min: 1, max: 120 }),
+  body("distancePricing.*.distanceKm")
+    .optional()
+    .isFloat({ min: 0 })
+    .toFloat(),
+  body("distancePricing.*.pricePerKm")
+    .optional()
+    .isFloat({ min: 0 })
+    .toFloat(),
+  body("distancePricing.*.minimumCharge")
+    .optional()
+    .isFloat({ min: 0 })
+    .toFloat(),
+  body("distancePricing.*.additionalCharge")
+    .optional()
+    .isFloat({ min: 0 })
+    .toFloat(),
+  body("defaultRatePerKm").optional().isFloat({ min: 0 }).toFloat(),
+  body("quotationTerms").optional().isString().isLength({ max: 2000 }),
+  body("quotationValidityDays")
+    .optional()
+    .isInt({ min: 1, max: 365 })
+    .toInt(),
+  body("paymentInformation")
+    .optional()
+    .isString()
+    .isLength({ max: 1000 }),
   validateRequest,
   adminUpdateSettings
 );
+router.get("/content/settings", getAdminSettings);
 
 router.get(
   "/content/contacts",

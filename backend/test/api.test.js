@@ -60,6 +60,137 @@ test("public settings endpoint returns null when settings are unconfigured", asy
   assert.equal(response.body.data, null);
 });
 
+test("admin pricing settings publish active items and snapshot enquiry pricing", async () => {
+  await createAdmin();
+  const adminLogin = await request(app)
+    .post("/api/auth/admin/login")
+    .send({
+      identifier: "admin@example.com",
+      password: "admin_password_123",
+    });
+  const adminToken = adminLogin.body.data.token;
+  const userRegistration = await request(app)
+    .post("/api/auth/register")
+    .send({
+      name: "Catalog Customer",
+      email: "catalog@example.com",
+      phone: "9876512346",
+      password: "password_123",
+    });
+  const protectedSettings = await request(app).get(
+    "/api/admin/content/settings"
+  );
+  assert.equal(protectedSettings.status, 401);
+
+  const settings = await request(app)
+    .put("/api/admin/content/settings")
+    .set("Authorization", `Bearer ${adminToken}`)
+    .send({
+      brand: "Moving Company",
+      phone: "9586321047",
+      contactEmail: "support@example.com",
+      logoUrl: "https://example.com/logo.png",
+      rates: { "1 BHK": 8000, "2 BHK": 12000 },
+      inventoryItems: [
+        {
+          name: "Sofa",
+          category: "Furniture",
+          description: "Three-seat sofa",
+          price: 2000,
+          active: true,
+        },
+        {
+          name: "Old appliance",
+          category: "Appliances",
+          description: "",
+          price: 1000,
+          active: false,
+        },
+      ],
+      distancePricing: [
+        {
+          origin: "Bengaluru",
+          destination: "Pune",
+          distanceKm: 840,
+          pricePerKm: 20,
+          minimumCharge: 100,
+          additionalCharge: 500,
+        },
+      ],
+      defaultRatePerKm: 15,
+    });
+  assert.equal(settings.status, 200);
+  const adminSettings = await request(app)
+    .get("/api/admin/content/settings")
+    .set("Authorization", `Bearer ${adminToken}`);
+  assert.equal(adminSettings.status, 200);
+  assert.equal(adminSettings.body.data.defaultRatePerKm, 15);
+
+  const catalog = await request(app).get("/api/content/catalog");
+  assert.equal(catalog.status, 200);
+  assert.deepEqual(
+    catalog.body.data.map((item) => item.name),
+    ["Sofa"]
+  );
+
+  const enquiry = await request(app)
+    .post("/api/content/enquiries")
+    .set("Authorization", `Bearer ${userRegistration.body.data.token}`)
+    .set("Idempotency-Key", "catalog-enquiry-request-key-123")
+    .send({
+      name: "Catalog Customer",
+      phone: "9876512346",
+      email: "catalog@example.com",
+      from: "Bengaluru",
+      fpin: "560001",
+      to: "Pune",
+      tpin: "411001",
+      date: "2027-01-15",
+      type: "2 BHK",
+      pack: "Full packing",
+      floor: 2,
+      lift: "Yes",
+      inv: { Sofa: 2 },
+      files: [],
+    });
+  assert.equal(enquiry.status, 201);
+  const adminEnquiry = await request(app)
+    .get(`/api/admin/enquiries/${enquiry.body.data.id}`)
+    .set("Authorization", `Bearer ${adminToken}`);
+  assert.deepEqual(adminEnquiry.body.data.inventorySnapshot[0], {
+    name: "Sofa",
+    category: "Furniture",
+    description: "Three-seat sofa",
+    quantity: 2,
+    unitPrice: 2000,
+    totalPrice: 4000,
+    itemId: settings.body.data.inventoryItems[0]._id,
+  });
+  assert.equal(adminEnquiry.body.data.distanceSnapshot.transportAmount, 17300);
+
+  const inactiveItemEnquiry = await request(app)
+    .post("/api/content/enquiries")
+    .set("Authorization", `Bearer ${userRegistration.body.data.token}`)
+    .set("Idempotency-Key", "inactive-item-enquiry-key-123")
+    .send({
+      name: "Catalog Customer",
+      phone: "9876512346",
+      email: "catalog@example.com",
+      from: "Bengaluru",
+      fpin: "560001",
+      to: "Pune",
+      tpin: "411001",
+      date: "2027-01-15",
+      type: "2 BHK",
+      pack: "Full packing",
+      floor: 2,
+      lift: "Yes",
+      inv: { "Old appliance": 1 },
+      files: [],
+    });
+  assert.equal(inactiveItemEnquiry.status, 422);
+});
+
 test("auth startup configuration rejects missing secrets and invalid expiry values", () => {
   const originalEnvironment = {
     JWT_SECRET: process.env.JWT_SECRET,
@@ -931,6 +1062,39 @@ test("creates enquiries, quotations, bookings, shipments, and invoices", async (
     .set("Authorization", `Bearer ${adminToken}`);
   assert.equal(invoice.status, 200);
   assert.match(invoice.body.data.invoiceId, /^INV-/);
+  assert.equal(invoice.body.data.invoice.total, 16500);
+
+  const unsharedInvoices = await request(app)
+    .get("/api/user/invoices")
+    .set("Authorization", `Bearer ${userToken}`);
+  assert.equal(unsharedInvoices.status, 200);
+  assert.equal(unsharedInvoices.body.data.length, 0);
+
+  const sharedInvoice = await request(app)
+    .post(`/api/admin/bookings/${bookingId}/invoice/share`)
+    .set("Authorization", `Bearer ${adminToken}`);
+  assert.equal(sharedInvoice.status, 200);
+  assert.ok(sharedInvoice.body.data.sharedAt);
+
+  const userInvoices = await request(app)
+    .get("/api/user/invoices")
+    .set("Authorization", `Bearer ${userToken}`);
+  assert.equal(userInvoices.status, 200);
+  assert.equal(userInvoices.body.data.length, 1);
+  assert.equal(userInvoices.body.data[0].invoiceId, invoice.body.data.invoiceId);
+
+  const otherRegistration = await request(app)
+    .post("/api/auth/register")
+    .send({
+      name: "Other User",
+      email: "other@example.com",
+      phone: "9876512347",
+      password: "password_123",
+    });
+  const unauthorizedInvoice = await request(app)
+    .get(`/api/user/invoices/${invoice.body.data.invoice._id}`)
+    .set("Authorization", `Bearer ${otherRegistration.body.data.token}`);
+  assert.equal(unauthorizedInvoice.status, 404);
 });
 
 test("stores enquiry media in GridFS and serves it only to administrators", async () => {

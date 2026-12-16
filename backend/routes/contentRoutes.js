@@ -2,6 +2,7 @@ import { Router } from "express";
 import { body, header, param } from "express-validator";
 import {
   getPublicContent,
+  getPublicInventoryCatalog,
   getService,
   getSettings,
   listFaqs,
@@ -20,6 +21,7 @@ const router = Router();
 
 router.get("/", getPublicContent);
 router.get("/settings", getSettings);
+router.get("/catalog", getPublicInventoryCatalog);
 router.get("/services", listServices);
 router.get(
   "/services/:slug",

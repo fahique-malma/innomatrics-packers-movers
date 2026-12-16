@@ -158,11 +158,14 @@ the temporary database.
 - `GET /api/user/bookings`
 - `GET /api/user/shipments`
 - `GET /api/user/shipments/:trackingId`
+- `GET /api/user/invoices`
+- `GET /api/user/invoices/:id`
 
 ### Public website content
 
 - `GET /api/content`
 - `GET /api/content/settings`
+- `GET /api/content/catalog`
 - `GET /api/content/services`
 - `GET /api/content/services/:slug`
 - `GET /api/content/faqs`
@@ -203,6 +206,7 @@ been configured. The user website uses its built-in defaults in that case.
 - `GET /api/admin/shipments`
 - `POST /api/admin/bookings/:id/tracking`
 - `POST /api/admin/bookings/:id/invoice`
+- `POST /api/admin/bookings/:id/invoice/share`
 - `PATCH /api/admin/shipments/:trackingId`
 - `GET /api/admin/content/services`
 - `POST /api/admin/content/services`
@@ -223,14 +227,39 @@ parameters. Enquiry statuses are `New`, `Contacted`, `Quotation Sent`,
 `Confirmed`, `In Progress`, `Completed`, and `Cancelled`. Legacy `Quoted` and
 `Booked` records remain readable.
 
+`PUT /api/admin/content/settings` also stores the inventory catalogue,
+route-specific distance pricing, default per-kilometre rate, quotation
+validity/terms/payment information, and optional company logo URL. Changes
+are admin-only; the public catalogue exposes active, priced items only.
+Enquiry submissions save item and configured-route price snapshots so later
+catalogue edits do not rewrite submitted enquiries, saved quotations, or
+invoices. For an unconfigured route, the quotation editor requires an
+administrator-entered verified distance before applying the default rate.
+
+`POST /api/admin/bookings/:id/invoice/share` shares a generated invoice with
+the account linked by the booking/enquiry relationship. The customer receives
+it only from the authenticated `/api/user/invoices` endpoints; name matching
+is not used. Users can print or save the invoice as PDF from the protected
+dashboard.
+
+## Pricing catalogue migration
+
+The legacy customer inventory list is copied into the database with unset
+prices by running `npm run migrate:catalog` from `backend/` after website
+settings are configured. The migration is idempotent and never assigns prices;
+set actual item prices in Admin → Settings before items become selectable on
+the customer website. New Mongoose fields use schema defaults and do not
+require destructive database migrations.
+
 ## Data model
 
 - `User`: user/admin identity, bcrypt password, role, status
 - `TokenBlacklist`: revoked JWT identifiers with automatic expiry
-- `Enquiry`: quote request, inventory, GridFS media references, quotation, history
+- `Enquiry`: quote request, item/route price snapshots, GridFS references, quotation, history
 - `Booking`: approved enquiry and operational identifiers
+- `Invoice`: immutable generated invoice snapshot and authenticated sharing link
 - `Shipment`: tracking status and history
-- `Settings`: singleton website brand, phone, email, and house rates
+- `Settings`: company details, house rates, inventory catalogue, and distance pricing
 - `Service`: publishable service content
 - `Faq`: publishable FAQ content
 - `ContactMessage`: public contact-form submissions

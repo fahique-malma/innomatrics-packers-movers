@@ -1,6 +1,7 @@
 import React, { useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import UiIcon from "@shared/components/UiIcon";
+import { printBusinessDocument } from "@shared/services/printDocument";
 import { useUserApp } from "../context/useUserApp";
 import { SHIPMENT_STAGES } from "@shared/data/mockData";
 
@@ -19,10 +20,11 @@ const Dashboard = () => {
     logoutCustomer,
     showToast,
   } = useUserApp();
+  const [previewInvoice, setPreviewInvoice] = React.useState(null);
 
   useEffect(() => {
     let active = true;
-    ensureUserRecords().catch((error) => {
+    ensureUserRecords(true).catch((error) => {
       if (active) {
         showToast(error.message || "Unable to load your account records.");
       }
@@ -170,7 +172,20 @@ const Dashboard = () => {
         </div>
 
         <div className="c w" id="my-enquiries" tabIndex="-1">
-          <h3>My enquiries</h3>
+          <div className="fl" style={{ justifyContent: "space-between" }}>
+            <h3>My enquiries</h3>
+            <button
+              type="button"
+              className="b l s"
+              onClick={() =>
+                ensureUserRecords(true).catch((error) =>
+                  showToast(error.message || "Unable to refresh your records.")
+                )
+              }
+            >
+              Refresh records
+            </button>
+          </div>
           {customerEnquiries.length ? (
             customerEnquiries.map((e) => (
               <div className="it" key={e.id}>
@@ -197,6 +212,15 @@ const Dashboard = () => {
                   >
                     Track
                   </Link>
+                  {e.invoice && (
+                    <button
+                      type="button"
+                      className="b o s"
+                      onClick={() => setPreviewInvoice(e.invoice)}
+                    >
+                      View Invoice
+                    </button>
+                  )}
                 </div>
               </div>
             ))
@@ -357,6 +381,144 @@ const Dashboard = () => {
           </Link>
         </div>
       </div>
+      {previewInvoice && (
+        <div
+          className="invoice-modal-backdrop"
+          role="presentation"
+          onClick={() => setPreviewInvoice(null)}
+        >
+          <section
+            className="invoice-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="customer-invoice-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="invoice-dialog-header">
+              <div>
+                {previewInvoice.company?.logoUrl && (
+                  <img
+                    className="invoice-company-logo"
+                    src={previewInvoice.company.logoUrl}
+                    alt={`${previewInvoice.company.brand || "Company"} logo`}
+                  />
+                )}
+                <h2 id="customer-invoice-title">
+                  {previewInvoice.company?.brand || "Invoice"}
+                </h2>
+                <p>
+                  {previewInvoice.company?.phone || ""}
+                  {previewInvoice.company?.contactEmail
+                    ? ` · ${previewInvoice.company.contactEmail}`
+                    : ""}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="b l s"
+                onClick={() => setPreviewInvoice(null)}
+              >
+                Close
+              </button>
+            </div>
+            <h3>Invoice {previewInvoice.invoiceId}</h3>
+            <div className="bd">
+              <div><span>Enquiry</span><b>{previewInvoice.enquiryId}</b></div>
+              <div><span>Booking</span><b>{previewInvoice.bookingReference}</b></div>
+              <div><span>Customer</span><b>{previewInvoice.customerName}</b></div>
+              <div><span>Route</span><b>{previewInvoice.route}</b></div>
+              <div><span>Moving date</span><b>{previewInvoice.movingDate}</b></div>
+              <div><span>Invoice date</span><b>{previewInvoice.generatedAt}</b></div>
+            </div>
+            <div className="tw">
+              <table>
+                <thead><tr><th>Description</th><th>Amount</th></tr></thead>
+                <tbody>
+                  {previewInvoice.lines.map((line, index) => (
+                    <tr key={`${line.description}-${index}`}>
+                      <td data-label="Description">{line.description}</td>
+                      <td data-label="Amount">{new Intl.NumberFormat("en-IN", {
+                        style: "currency",
+                        currency: "INR",
+                        maximumFractionDigits: 2,
+                      }).format(Number(line.amount) || 0)}</td>
+                    </tr>
+                  ))}
+                  <tr>
+                    <td data-label="Subtotal">Subtotal</td>
+                    <td data-label="Amount">{new Intl.NumberFormat("en-IN", {
+                      style: "currency",
+                      currency: "INR",
+                      maximumFractionDigits: 2,
+                    }).format((Number(previewInvoice.total) || 0) - previewInvoice.taxAmount)}</td>
+                  </tr>
+                  <tr>
+                    <td data-label="Tax">Tax ({previewInvoice.taxRate}%)</td>
+                    <td data-label="Amount">{new Intl.NumberFormat("en-IN", {
+                      style: "currency",
+                      currency: "INR",
+                      maximumFractionDigits: 2,
+                    }).format(previewInvoice.taxAmount)}</td>
+                  </tr>
+                  <tr>
+                    <td data-label="Grand total"><b>Grand total</b></td>
+                    <td data-label="Amount"><b>{new Intl.NumberFormat("en-IN", {
+                      style: "currency",
+                      currency: "INR",
+                      maximumFractionDigits: 2,
+                    }).format(Number(previewInvoice.total) || 0)}</b></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            {previewInvoice.terms && (
+              <p className="admin-document-terms">
+                <b>Terms and conditions</b><br />{previewInvoice.terms}
+              </p>
+            )}
+            {previewInvoice.paymentInformation && (
+              <p className="admin-document-terms">
+                <b>Payment information</b><br />{previewInvoice.paymentInformation}
+              </p>
+            )}
+            <button
+              type="button"
+              className="b o"
+              onClick={() => {
+                const opened = printBusinessDocument({
+                  title: "Invoice",
+                  brand: previewInvoice.company?.brand,
+                  phone: previewInvoice.company?.phone,
+                  contactEmail: previewInvoice.company?.contactEmail,
+                  logoUrl: previewInvoice.company?.logoUrl,
+                  documentId: previewInvoice.invoiceId,
+                  date: previewInvoice.generatedAt,
+                  customerName: previewInvoice.customerName,
+                  customerEmail: previewInvoice.customerEmail,
+                  customerPhone: previewInvoice.customerPhone,
+                  route: previewInvoice.route,
+                  movingDate: previewInvoice.movingDate,
+                  bookingReference: previewInvoice.bookingReference,
+                  lines: previewInvoice.lines,
+                  subtotal:
+                    (Number(previewInvoice.total) || 0) -
+                    previewInvoice.taxAmount,
+                  taxRate: previewInvoice.taxRate,
+                  taxAmount: previewInvoice.taxAmount,
+                  total: previewInvoice.total,
+                  terms: previewInvoice.terms,
+                  paymentInformation: previewInvoice.paymentInformation,
+                });
+                if (!opened) {
+                  showToast("Allow pop-ups to print or save this invoice as a PDF.");
+                }
+              }}
+            >
+              Download / Print PDF
+            </button>
+          </section>
+        </div>
+      )}
     </div>
   );
 };

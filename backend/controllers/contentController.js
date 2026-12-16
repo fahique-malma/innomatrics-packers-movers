@@ -18,7 +18,9 @@ import {
 
 export const getPublicContent = asyncHandler(async (_request, response) => {
   const [settings, services, faqs] = await Promise.all([
-    Settings.findOne({ key: "website" }).lean(),
+    Settings.findOne({ key: "website" })
+      .select("brand phone contactEmail rates")
+      .lean(),
     Service.find({ published: true }).sort({ order: 1, title: 1 }).lean(),
     Faq.find({ published: true }).sort({ order: 1, createdAt: 1 }).lean(),
   ]);
@@ -34,9 +36,31 @@ export const getPublicContent = asyncHandler(async (_request, response) => {
 });
 
 export const getSettings = asyncHandler(async (_request, response) => {
+  const settings = await Settings.findOne({ key: "website" })
+    .select("brand phone contactEmail rates")
+    .lean();
+  response.json({ success: true, data: settings });
+});
+
+export const getAdminSettings = asyncHandler(async (_request, response) => {
   const settings = await Settings.findOne({ key: "website" }).lean();
   response.json({ success: true, data: settings });
 });
+
+export const getPublicInventoryCatalog = asyncHandler(
+  async (_request, response) => {
+    const settings = await Settings.findOne({ key: "website" })
+      .select("inventoryItems")
+      .lean();
+    response.json({
+      success: true,
+      data: (settings?.inventoryItems || []).filter(
+        (item) =>
+          item.active && item.price !== null && item.price !== undefined
+      ),
+    });
+  }
+);
 
 export const listServices = asyncHandler(async (_request, response) => {
   const services = await Service.find({ published: true })
@@ -83,6 +107,71 @@ export const submitEnquiry = asyncHandler(async (request, response) => {
   }
 
   const createdAt = new Date();
+  const settings = await Settings.findOne({ key: "website" })
+    .select("inventoryItems distancePricing defaultRatePerKm")
+    .lean();
+  const items = settings?.inventoryItems || [];
+  const inventory = Object.entries(body.inv || {})
+    .map(([name, quantity]) => {
+      const count = Number(quantity);
+      if (count <= 0) return null;
+      const item = items.find(
+        (candidate) =>
+          candidate.name.toLowerCase() === name.toLowerCase()
+      );
+      if (item && !item.active) {
+        throw new ApiError(
+          422,
+          `${item.name} is no longer available for new enquiries.`
+        );
+      }
+      const unitPrice =
+        item && item.price !== null && item.price !== undefined
+          ? Number(item.price)
+          : null;
+      return {
+        itemId: item?._id || null,
+        name: item?.name || name,
+        category: item?.category || "",
+        description: item?.description || "",
+        quantity: count,
+        unitPrice,
+        totalPrice:
+          unitPrice === null
+            ? null
+            : Math.round(unitPrice * count * 100) / 100,
+      };
+    })
+    .filter(Boolean);
+
+  const routeRule = (settings?.distancePricing || []).find(
+    (rule) =>
+      rule.origin.toLowerCase() === body.from.trim().toLowerCase() &&
+      rule.destination.toLowerCase() === body.to.trim().toLowerCase()
+  );
+  const distanceSnapshot = routeRule
+    ? {
+        origin: routeRule.origin,
+        destination: routeRule.destination,
+        distanceKm: routeRule.distanceKm,
+        pricePerKm: routeRule.pricePerKm,
+        minimumCharge: routeRule.minimumCharge,
+        additionalCharge: routeRule.additionalCharge,
+        transportAmount:
+          Math.max(
+            routeRule.minimumCharge,
+            routeRule.distanceKm * routeRule.pricePerKm
+          ) + routeRule.additionalCharge,
+      }
+    : {
+        origin: body.from,
+        destination: body.to,
+        distanceKm: null,
+        pricePerKm: settings?.defaultRatePerKm ?? null,
+        minimumCharge: 0,
+        additionalCharge: 0,
+        transportAmount: null,
+      };
 
   let enquiry;
   let created = false;
@@ -116,6 +205,8 @@ export const submitEnquiry = asyncHandler(async (request, response) => {
         ? request.files.map(createGridFsReference)
         : body.files || [],
       inventory: body.inv || {},
+      inventorySnapshot: inventory,
+      distanceSnapshot,
       history: [
         {
           stage: 0,
@@ -350,16 +441,45 @@ export const adminDeleteFaq = asyncHandler(async (request, response) => {
 });
 
 export const adminUpdateSettings = asyncHandler(async (request, response) => {
+  const body = request.body;
+  const set = {
+    brand: body.brand,
+    phone: body.phone,
+    contactEmail: body.contactEmail,
+    rates: body.rates,
+  };
+  const optionalSettings = [
+    "inventoryItems",
+    "distancePricing",
+    "defaultRatePerKm",
+    "quotationTerms",
+    "quotationValidityDays",
+    "paymentInformation",
+    "logoUrl",
+  ];
+  optionalSettings.forEach((key) => {
+    if (body[key] !== undefined) set[key] = body[key];
+  });
+
+  if (body.inventoryItems) {
+    const names = body.inventoryItems.map((item) => item.name.toLowerCase());
+    if (new Set(names).size !== names.length) {
+      throw new ApiError(422, "Inventory item names must be unique.");
+    }
+  }
+  if (body.distancePricing) {
+    const routes = body.distancePricing.map(
+      (rule) =>
+        `${rule.origin.trim().toLowerCase()}|${rule.destination.trim().toLowerCase()}`
+    );
+    if (new Set(routes).size !== routes.length) {
+      throw new ApiError(422, "Distance pricing routes must be unique.");
+    }
+  }
+
   const settings = await Settings.findOneAndUpdate(
     { key: "website" },
-    {
-      $set: {
-        brand: request.body.brand,
-        phone: request.body.phone,
-        contactEmail: request.body.contactEmail,
-        rates: request.body.rates,
-      },
-    },
+    { $set: set },
     {
       upsert: true,
       returnDocument: "after",

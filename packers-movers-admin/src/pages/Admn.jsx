@@ -2,7 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import UiIcon from "@shared/components/UiIcon";
 import { getAdminEnquiryMedia } from "@shared/services/api";
+import { printBusinessDocument } from "@shared/services/printDocument";
 import { useAdminApp } from "../context/useAdminApp";
+import PricingSettings from "../components/PricingSettings";
 import {
   ADMIN_TABS,
   SHIPMENT_STAGES,
@@ -844,7 +846,14 @@ const Admn = ({ section = "dashboard" }) => {
     brand,
     phone,
     contactEmail,
+    logoUrl,
     rates,
+    inventoryItems,
+    distancePricing,
+    defaultRatePerKm,
+    quotationTerms,
+    quotationValidityDays,
+    paymentInformation,
     saveAdminSettings,
     saveAdminProfile,
     changeAdminPassword,
@@ -882,6 +891,7 @@ const Admn = ({ section = "dashboard" }) => {
     generateTrackingId,
     updateShipmentStatus,
     generateInvoice,
+    shareInvoice,
     updateContactStatus,
   } = useAdminApp();
 
@@ -892,6 +902,8 @@ const Admn = ({ section = "dashboard" }) => {
   const [managementStatus, setManagementStatus] = useState("All");
   const [managementPage, setManagementPage] = useState(1);
   const [showPreview, setShowPreview] = useState(false);
+  const [quotationTaxRate, setQuotationTaxRate] = useState(0);
+  const [quotationDistanceKm, setQuotationDistanceKm] = useState("");
   const [inventoryDetailsOpen, setInventoryDetailsOpen] = useState(false);
   const [quotationDetailsOpen, setQuotationDetailsOpen] = useState(false);
   const [shipmentDetailsOpen, setShipmentDetailsOpen] = useState(false);
@@ -901,7 +913,14 @@ const Admn = ({ section = "dashboard" }) => {
     brand,
     phone,
     contactEmail,
+    logoUrl,
     rates: { ...rates },
+    inventoryItems: [...inventoryItems],
+    distancePricing: [...distancePricing],
+    defaultRatePerKm,
+    quotationTerms,
+    quotationValidityDays,
+    paymentInformation,
   }));
   const [settingsError, setSettingsError] = useState("");
   const [profileDraft, setProfileDraft] = useState({
@@ -923,9 +942,28 @@ const Admn = ({ section = "dashboard" }) => {
       brand,
       phone,
       contactEmail,
+      logoUrl,
       rates: { ...rates },
+      inventoryItems: [...inventoryItems],
+      distancePricing: [...distancePricing],
+      defaultRatePerKm,
+      quotationTerms,
+      quotationValidityDays,
+      paymentInformation,
     });
-  }, [brand, contactEmail, phone, rates]);
+  }, [
+    brand,
+    contactEmail,
+    logoUrl,
+    defaultRatePerKm,
+    distancePricing,
+    inventoryItems,
+    paymentInformation,
+    phone,
+    quotationTerms,
+    quotationValidityDays,
+    rates,
+  ]);
 
   useEffect(() => {
     setProfileDraft({
@@ -983,24 +1021,12 @@ const Admn = ({ section = "dashboard" }) => {
 
   const previewInvoice =
     bookings.find((booking) => booking.id === previewInvoiceId) ||
-    (previewInvoiceId === "sample"
-      ? {
-          id: "SAMPLE",
-          inv: "SAMPLE",
-          cust: "Customer name",
-          route: "Pickup city → Destination city",
-          date: "Move date",
-          amt: null,
-        }
-      : null);
+    null;
   const previewInvoiceEnquiry = previewInvoice
     ? enquiries.find((enquiry) => enquiry.id === previewInvoice.enq)
     : null;
   const previewInvoiceLines =
-    previewInvoiceEnquiry?.quote?.lines ||
-    (previewInvoiceId === "sample"
-      ? [{ d: "Moving and packing services", a: null }]
-      : []);
+    previewInvoice?.invoice?.lines || previewInvoiceEnquiry?.quote?.lines || [];
 
   const filteredEnquiries = useMemo(() => {
     const search = searchTerm.trim().toLowerCase();
@@ -1092,6 +1118,22 @@ const Admn = ({ section = "dashboard" }) => {
     quotationMatches.find((record) => record.id === selectedEnquiryId) ||
     quotationMatches[0] ||
     null;
+
+  useEffect(() => {
+    setQuotationTaxRate(Number(selectedQuotation?.quote?.taxRate) || 0);
+  }, [selectedQuotation?.id, selectedQuotation?.quote?.taxRate]);
+
+  useEffect(() => {
+    setQuotationDistanceKm(
+      selectedQuotation?.quote?.distanceKm ??
+        selectedQuotation?.distanceSnapshot?.distanceKm ??
+        ""
+    );
+  }, [
+    selectedQuotation?.id,
+    selectedQuotation?.quote?.distanceKm,
+    selectedQuotation?.distanceSnapshot?.distanceKm,
+  ]);
 
   const handleOpenEnquiry = (id, to) => {
     setSelectedEnquiryId(id);
@@ -1302,8 +1344,27 @@ const Admn = ({ section = "dashboard" }) => {
           );
         }
 
-        const items = Object.entries(selectedEnquiry.inv || {}).filter(
-          ([, qty]) => qty > 0
+        const inventoryDetails = selectedEnquiry.inventorySnapshot?.length
+          ? selectedEnquiry.inventorySnapshot
+          : Object.entries(selectedEnquiry.inv || {})
+              .filter(([, quantity]) => quantity > 0)
+              .map(([name, quantity]) => ({
+                name,
+                category: "",
+                quantity,
+                unitPrice: null,
+                totalPrice: null,
+              }));
+        const pricedInventoryTotal = inventoryDetails.some(
+          (item) => item.totalPrice !== null && item.totalPrice !== undefined
+        )
+          ? inventoryDetails.reduce(
+              (sum, item) => sum + (Number(item.totalPrice) || 0),
+              0
+            )
+          : null;
+        const hasUnpricedInventory = inventoryDetails.some(
+            (item) => item.totalPrice === null || item.totalPrice === undefined
         );
         const files = selectedEnquiry.files || [];
 
@@ -1391,22 +1452,52 @@ const Admn = ({ section = "dashboard" }) => {
                 )}
                 <div className="c w">
                   <h3>Inventory</h3>
-                  {items.length ? (
+                  {inventoryDetails.length ? (
                     <div className="tw">
                       <table>
                         <thead>
                           <tr>
                             <th>Item</th>
+                            <th>Category</th>
                             <th>Quantity</th>
+                            <th>Price per item</th>
+                            <th>Total price</th>
                           </tr>
                         </thead>
                         <tbody>
-                          {items.map(([item, qty]) => (
-                            <tr key={item}>
-                              <td data-label="Item">{item}</td>
-                              <td data-label="Quantity">{qty}</td>
+                          {inventoryDetails.map((item, index) => (
+                            <tr key={`${item.name}-${index}`}>
+                              <td data-label="Item">{item.name}</td>
+                              <td data-label="Category">{item.category || "—"}</td>
+                              <td data-label="Quantity">{item.quantity}</td>
+                              <td data-label="Price per item">
+                                {item.unitPrice === null || item.unitPrice === undefined
+                                  ? "Not recorded"
+                                  : formatINR(item.unitPrice)}
+                              </td>
+                              <td data-label="Total price">
+                                {item.totalPrice === null || item.totalPrice === undefined
+                                  ? "Not recorded"
+                                  : formatINR(item.totalPrice)}
+                              </td>
                             </tr>
                           ))}
+                          <tr>
+                            <td colSpan="4">
+                              <b>
+                                {hasUnpricedInventory
+                                  ? "Priced-item subtotal"
+                                  : "Grand total"}
+                              </b>
+                            </td>
+                            <td data-label={hasUnpricedInventory ? "Priced-item subtotal" : "Grand total"}>
+                              <b>
+                                {pricedInventoryTotal === null
+                                  ? "Not recorded for this enquiry"
+                                  : formatINR(pricedInventoryTotal)}
+                              </b>
+                            </td>
+                          </tr>
                         </tbody>
                       </table>
                     </div>
@@ -1445,10 +1536,23 @@ const Admn = ({ section = "dashboard" }) => {
         }
 
         const lines = selectedEnquiry.lines || [];
-        const total = lines.reduce(
+        const distanceSnapshot = selectedEnquiry.distanceSnapshot;
+        const distancePricingNeedsInput =
+          distanceSnapshot &&
+          (distanceSnapshot.transportAmount === null ||
+            distanceSnapshot.transportAmount === undefined) &&
+          Number(distanceSnapshot.pricePerKm) > 0;
+        const quotationDistanceRate =
+          selectedEnquiry.quote?.distanceRatePerKm ??
+          distanceSnapshot?.pricePerKm ??
+          defaultRatePerKm;
+        const subtotal = lines.reduce(
           (sum, l) => sum + (Number(l.a) || 0),
           0
         );
+        const taxAmount =
+          Math.round(subtotal * (Number(quotationTaxRate) || 0)) / 100;
+        const total = subtotal + taxAmount;
         const staffEstimate = calculateEstimate({
           houseType: selectedEnquiry.type,
           fromCity: selectedEnquiry.from,
@@ -1461,7 +1565,10 @@ const Admn = ({ section = "dashboard" }) => {
           rates,
         });
         const isLocked = !!selectedEnquiry.bookingId;
-        const quotationSaved = isQuoteSavedMatch(selectedEnquiry);
+        const quotationSaved = isQuoteSavedMatch({
+          ...selectedEnquiry,
+          taxRate: quotationTaxRate,
+        });
         const statusText =
           (isLocked
             ? `Booked as ${selectedEnquiry.bookingId} (locked)`
@@ -1650,7 +1757,73 @@ const Admn = ({ section = "dashboard" }) => {
               </button>
 
               <p>
-                <b>Total: {formatINR(total)}</b> (before tax) ·{" "}
+                <b>Subtotal: {formatINR(subtotal)}</b>
+              </p>
+              {distancePricingNeedsInput && (
+                <>
+                  <label htmlFor="quotation-distance-km">
+                    Verified distance (km) · default rate{" "}
+                    {formatINR(quotationDistanceRate)}/km
+                  </label>
+                  <input
+                    id="quotation-distance-km"
+                    type="number"
+                    min="0"
+                    step="0.1"
+                    disabled={isLocked}
+                    value={quotationDistanceKm}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      setQuoteErr("");
+                      setQuotationDistanceKm(value);
+                      const lineIndex = lines.findIndex((line) =>
+                        line.d.startsWith("Transportation · default rate")
+                      );
+                      const index = lineIndex < 0 ? lines.length : lineIndex;
+                      if (lineIndex < 0) {
+                        addQuotationLine(selectedEnquiry.id);
+                      }
+                      const distance = Number(value);
+                      const hasDistance =
+                        value.trim() !== "" && Number.isFinite(distance);
+                      updateQuotationLine(
+                        selectedEnquiry.id,
+                        index,
+                        "d",
+                        hasDistance
+                          ? `Transportation · default rate · ${distance} km × ${formatINR(quotationDistanceRate)}/km`
+                          : "Transportation · default rate · enter verified distance"
+                      );
+                      updateQuotationLine(
+                        selectedEnquiry.id,
+                        index,
+                        "a",
+                        hasDistance
+                          ? Math.round(distance * quotationDistanceRate * 100) /
+                              100
+                          : 0
+                      );
+                    }}
+                  />
+                </>
+              )}
+              <label htmlFor="quotation-tax-rate">Tax rate (%)</label>
+              <input
+                id="quotation-tax-rate"
+                type="number"
+                min="0"
+                max="100"
+                step="0.01"
+                disabled={isLocked}
+                value={quotationTaxRate}
+                onChange={(event) => {
+                  setQuoteErr("");
+                  setQuotationTaxRate(event.target.value);
+                }}
+              />
+              <p>
+                Tax: {formatINR(taxAmount)} · <b>Grand total: {formatINR(total)}</b>
+                {" "}·{" "}
                 <span>{statusText}</span>
               </p>
 
@@ -1666,7 +1839,13 @@ const Admn = ({ section = "dashboard" }) => {
                   type="button"
                   className="b"
                   onClick={() => {
-                    saveQuotation(selectedEnquiry.id).then(setQuoteErr);
+                    saveQuotation(
+                      selectedEnquiry.id,
+                      quotationTaxRate,
+                      distancePricingNeedsInput
+                        ? quotationDistanceKm
+                        : undefined
+                    ).then(setQuoteErr);
                   }}
                 >
                   Save quotation
@@ -1677,8 +1856,155 @@ const Admn = ({ section = "dashboard" }) => {
                 className="b l"
                 onClick={() => setShowPreview((p) => !p)}
               >
-                Preview sample quotation
+                {showPreview ? "Close quotation preview" : "Preview quotation"}
               </button>
+              {showPreview && (
+                <div className="admin-document-preview" style={{ marginTop: "14px" }}>
+                  <div className="admin-document-header">
+                    <div>
+                      {(selectedEnquiry.quote?.company?.logoUrl || logoUrl) && (
+                        <img
+                          className="admin-document-logo"
+                          src={selectedEnquiry.quote?.company?.logoUrl || logoUrl}
+                          alt={`${selectedEnquiry.quote?.company?.brand || brand} logo`}
+                        />
+                      )}
+                      <h2>{selectedEnquiry.quote?.company?.brand || brand}</h2>
+                      <p>
+                        {selectedEnquiry.quote?.company?.phone || phone}
+                        {selectedEnquiry.quote?.company?.contactEmail || contactEmail
+                          ? ` · ${selectedEnquiry.quote?.company?.contactEmail || contactEmail}`
+                          : ""}
+                      </p>
+                    </div>
+                    <div>
+                      <h2>Quotation</h2>
+                      <b>{selectedEnquiry.quote?.id || "Draft quotation"}</b>
+                      <p>{selectedEnquiry.quote?.saved || new Date().toLocaleDateString("en-IN")}</p>
+                    </div>
+                  </div>
+                  <div className="admin-document-details">
+                    <div>
+                      <b>Customer</b>
+                      <p>{selectedEnquiry.name}</p>
+                      <p>{selectedEnquiry.phone}</p>
+                      <p>{selectedEnquiry.email || "—"}</p>
+                    </div>
+                    <div>
+                      <b>Move details</b>
+                      <p>Pickup: {selectedEnquiry.from} {selectedEnquiry.fpin}</p>
+                      <p>Destination: {selectedEnquiry.to} {selectedEnquiry.tpin}</p>
+                      <p>Moving date: {selectedEnquiry.date}</p>
+                      <p>{selectedEnquiry.type} · {selectedEnquiry.pack}</p>
+                    </div>
+                  </div>
+                  {selectedEnquiry.inventorySnapshot?.length > 0 && (
+                    <>
+                      <h3>Inventory</h3>
+                      <div className="tw admin-table-wrap">
+                        <table className="admin-data-table">
+                          <thead>
+                            <tr>
+                              <th>Item</th>
+                              <th>Category</th>
+                              <th>Quantity</th>
+                              <th>Price per item</th>
+                              <th>Total</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {selectedEnquiry.inventorySnapshot.map((item, index) => (
+                              <tr key={`${item.name}-${index}`}>
+                                <td>{item.name}</td>
+                                <td>{item.category || "—"}</td>
+                                <td>{item.quantity}</td>
+                                <td>{item.unitPrice === null ? "—" : formatINR(item.unitPrice)}</td>
+                                <td>{item.totalPrice === null ? "—" : formatINR(item.totalPrice)}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </>
+                  )}
+                  <h3>Pricing</h3>
+                  <div className="tw admin-table-wrap">
+                    <table className="admin-data-table">
+                      <thead><tr><th>Description</th><th>Amount</th></tr></thead>
+                      <tbody>
+                        {lines.map((line, index) => (
+                          <tr key={`${line.d}-${index}`}>
+                            <td>{line.d || "—"}</td>
+                            <td>{Number.isNaN(line.a) ? "—" : formatINR(line.a)}</td>
+                          </tr>
+                        ))}
+                        <tr><td>Subtotal</td><td>{formatINR(subtotal)}</td></tr>
+                        <tr><td>Taxes ({Number(quotationTaxRate) || 0}%)</td><td>{formatINR(taxAmount)}</td></tr>
+                        <tr><td><b>Grand total</b></td><td><b>{formatINR(total)}</b></td></tr>
+                      </tbody>
+                    </table>
+                  </div>
+                  <p>
+                    <b>Validity:</b>{" "}
+                    {selectedEnquiry.quote?.validityDays || quotationValidityDays} days
+                  </p>
+                  {(selectedEnquiry.quote?.terms || quotationTerms) && (
+                    <div>
+                      <b>Terms and conditions</b>
+                      <p className="admin-document-terms">
+                        {selectedEnquiry.quote?.terms || quotationTerms}
+                      </p>
+                    </div>
+                  )}
+                  {(selectedEnquiry.quote?.paymentInformation || paymentInformation) && (
+                    <div>
+                      <b>Payment information</b>
+                      <p className="admin-document-terms">
+                        {selectedEnquiry.quote?.paymentInformation || paymentInformation}
+                      </p>
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    className="b o s"
+                    onClick={() => {
+                      const opened = printBusinessDocument({
+                        title: "Quotation",
+                        brand: selectedEnquiry.quote?.company?.brand || brand,
+                        phone: selectedEnquiry.quote?.company?.phone || phone,
+                        contactEmail: selectedEnquiry.quote?.company?.contactEmail || contactEmail,
+                        logoUrl: selectedEnquiry.quote?.company?.logoUrl || logoUrl,
+                        documentId: selectedEnquiry.quote?.id || selectedEnquiry.id,
+                        date: selectedEnquiry.quote?.saved || new Date().toLocaleDateString("en-IN"),
+                        customerName: selectedEnquiry.name,
+                        customerEmail: selectedEnquiry.email,
+                        customerPhone: selectedEnquiry.phone,
+                        pickup: `${selectedEnquiry.from} ${selectedEnquiry.fpin}`,
+                        destination: `${selectedEnquiry.to} ${selectedEnquiry.tpin}`,
+                        movingDate: selectedEnquiry.date,
+                        inventory: selectedEnquiry.inventorySnapshot || [],
+                        lines: lines.map((line) => ({
+                          description: line.d,
+                          amount: line.a,
+                        })),
+                        subtotal,
+                        taxRate: Number(quotationTaxRate) || 0,
+                        taxAmount,
+                        total,
+                        terms: selectedEnquiry.quote?.terms || quotationTerms,
+                        validity: selectedEnquiry.quote?.validityDays || quotationValidityDays,
+                        paymentInformation:
+                          selectedEnquiry.quote?.paymentInformation || paymentInformation,
+                      });
+                      if (!opened) {
+                        showToast("Allow pop-ups to print or save this quotation as a PDF.");
+                      }
+                    }}
+                  >
+                    Download / Print PDF
+                  </button>
+                </div>
+              )}
               {!isLocked && quotationSaved && (
                 <button
                   type="button"
@@ -1960,25 +2286,18 @@ const Admn = ({ section = "dashboard" }) => {
       case "invoices":
         return (
           <>
-            <div className="fl" style={{ justifyContent: "flex-end" }}>
-              <button
-                type="button"
-                className="b l s"
-                onClick={() => setPreviewInvoiceId("sample")}
-              >
-                View sample invoice
-              </button>
-            </div>
             <h1>Invoices</h1>
             {bookings.length ? (
-              <div className="tw">
-                <table>
+              <div className="tw admin-table-wrap">
+                <table className="admin-data-table">
                   <thead>
                     <tr>
                       <th>Booking</th>
                       <th>Customer</th>
                       <th>Amount</th>
                       <th>Invoice</th>
+                      <th>Sharing</th>
+                      <th>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1988,27 +2307,59 @@ const Admn = ({ section = "dashboard" }) => {
                         <td data-label="Customer">{b.cust}</td>
                         <td data-label="Amount">{formatINR(b.amt || 0)}</td>
                         <td data-label="Invoice">
-                          {b.inv ? (
-                            <>
-                              <b>{b.inv}</b>{" "}
-                              <span className="tag">Sample</span>
-                            </>
+                          {b.invoice ? (
+                            <b>{b.invoice.invoiceId}</b>
+                          ) : b.inv ? (
+                            <span>{b.inv} · record not linked</span>
                           ) : (
+                            <span>Not generated</span>
+                          )}
+                        </td>
+                        <td data-label="Sharing">
+                          {b.invoice?.sharedAt ? (
+                            <span className="tag st-Completed">Shared</span>
+                          ) : b.invoice ? (
+                            <span className="tag">Not shared</span>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
+                        <td data-label="Actions">
+                          {!b.invoice && (
                             <button
                               type="button"
                               className="b s"
                               onClick={() => generateInvoice(b.id)}
                             >
-                              Generate invoice
+                              {b.inv ? "Complete invoice record" : "Generate invoice"}
                             </button>
                           )}
-                          <button
-                            type="button"
-                            className="b l s"
-                            onClick={() => setPreviewInvoiceId(b.id)}
-                          >
-                            View sample invoice
-                          </button>
+                          {b.invoice && (
+                            <>
+                              <button
+                                type="button"
+                                className="b l s"
+                                onClick={() => setPreviewInvoiceId(b.id)}
+                              >
+                                View invoice
+                              </button>{" "}
+                              {!b.invoice.sharedAt && (
+                                <button
+                                  type="button"
+                                  className="b o s"
+                                  disabled={!b.cid}
+                                  title={
+                                    b.cid
+                                      ? "Share in the customer's authenticated account"
+                                      : "This booking is not linked to a customer account"
+                                  }
+                                  onClick={() => shareInvoice(b.id)}
+                                >
+                                  Share invoice
+                                </button>
+                              )}
+                            </>
+                          )}
                         </td>
                       </tr>
                     ))}
@@ -2020,84 +2371,134 @@ const Admn = ({ section = "dashboard" }) => {
                 No bookings yet. Invoices are created from bookings.
               </p>
             )}
-            {previewInvoice && (
-              <div
-                className="sheet"
-                style={{ marginTop: "14px" }}
-                aria-live="polite"
+            {previewInvoice?.invoice && (
+              <DetailsDialog
+                title={`Invoice · ${previewInvoice.invoice.invoiceId}`}
+                onClose={() => setPreviewInvoiceId("")}
               >
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "start",
-                    gap: "12px",
-                    flexWrap: "wrap",
-                  }}
-                >
-                  <div>
-                    <h2 style={{ color: "#14284b" }}>{brand} · Invoice</h2>
-                    <p>
-                      {previewInvoice.inv || "SAMPLE"} · Booking{" "}
-                      {previewInvoice.id}
-                    </p>
+                <div className="admin-document-preview">
+                  <div className="admin-document-header">
+                    <div>
+                      {previewInvoice.invoice.company?.logoUrl && (
+                        <img
+                          className="admin-document-logo"
+                          src={previewInvoice.invoice.company.logoUrl}
+                          alt={`${previewInvoice.invoice.company.brand || brand} logo`}
+                        />
+                      )}
+                      <h2>{previewInvoice.invoice.company?.brand || brand}</h2>
+                      <p>
+                        {previewInvoice.invoice.company?.phone || phone}
+                        {previewInvoice.invoice.company?.contactEmail || contactEmail
+                          ? ` · ${previewInvoice.invoice.company?.contactEmail || contactEmail}`
+                          : ""}
+                      </p>
+                    </div>
+                    <div>
+                      <h2>Invoice</h2>
+                      <b>{previewInvoice.invoice.invoiceId}</b>
+                      <p>
+                        {previewInvoice.invoice.generatedAt
+                          ? new Date(previewInvoice.invoice.generatedAt).toLocaleDateString("en-IN")
+                          : "—"}
+                      </p>
+                    </div>
                   </div>
+                  <div className="admin-document-details">
+                    <div>
+                      <b>Customer</b>
+                      <p>{previewInvoice.invoice.customerName || previewInvoice.cust}</p>
+                      <p>{previewInvoice.invoice.customerPhone || previewInvoice.phone || "—"}</p>
+                      <p>{previewInvoice.invoice.customerEmail || previewInvoice.email || "—"}</p>
+                    </div>
+                    <div>
+                      <b>Booking details</b>
+                      <p>Booking: {previewInvoice.id}</p>
+                      <p>Enquiry: {previewInvoice.enq || "—"}</p>
+                      <p>Route: {previewInvoice.route}</p>
+                      <p>Moving date: {previewInvoice.date}</p>
+                    </div>
+                  </div>
+                  <div className="tw admin-table-wrap">
+                    <table className="admin-data-table">
+                      <thead><tr><th>Description</th><th>Amount</th></tr></thead>
+                      <tbody>
+                        {previewInvoiceLines.map((line, index) => (
+                          <tr key={`${line.d}-${index}`}>
+                            <td>{line.d}</td>
+                            <td>{formatINR(line.a)}</td>
+                          </tr>
+                        ))}
+                        <tr>
+                          <td>Subtotal</td>
+                          <td>{formatINR((previewInvoice.invoice.total || 0) - (previewInvoice.invoice.taxAmount || 0))}</td>
+                        </tr>
+                        <tr>
+                          <td>Tax ({previewInvoice.invoice.taxRate || 0}%)</td>
+                          <td>{formatINR(previewInvoice.invoice.taxAmount || 0)}</td>
+                        </tr>
+                        <tr>
+                          <td><b>Grand total</b></td>
+                          <td><b>{formatINR(previewInvoice.invoice.total)}</b></td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                  {previewInvoice.invoice.terms && (
+                    <p className="admin-document-terms">
+                      <b>Terms and conditions</b><br />
+                      {previewInvoice.invoice.terms}
+                    </p>
+                  )}
+                  {previewInvoice.invoice.paymentInformation && (
+                    <p className="admin-document-terms">
+                      <b>Payment information</b><br />
+                      {previewInvoice.invoice.paymentInformation}
+                    </p>
+                  )}
                   <button
                     type="button"
-                    className="b l s"
-                    onClick={() => setPreviewInvoiceId("")}
+                    className="b o s"
+                    onClick={() => {
+                      const opened = printBusinessDocument({
+                        title: "Invoice",
+                        brand: previewInvoice.invoice.company?.brand || brand,
+                        phone: previewInvoice.invoice.company?.phone || phone,
+                        contactEmail: previewInvoice.invoice.company?.contactEmail || contactEmail,
+                        logoUrl: previewInvoice.invoice.company?.logoUrl,
+                        documentId: previewInvoice.invoice.invoiceId,
+                        date: previewInvoice.invoice.generatedAt
+                          ? new Date(previewInvoice.invoice.generatedAt).toLocaleDateString("en-IN")
+                          : "",
+                        customerName: previewInvoice.invoice.customerName || previewInvoice.cust,
+                        customerEmail: previewInvoice.invoice.customerEmail,
+                        customerPhone: previewInvoice.invoice.customerPhone,
+                        route: previewInvoice.route,
+                        movingDate: previewInvoice.date,
+                        bookingReference: previewInvoice.id,
+                        lines: previewInvoiceLines.map((line) => ({
+                          description: line.d,
+                          amount: line.a,
+                        })),
+                        subtotal:
+                          (previewInvoice.invoice.total || 0) -
+                          (previewInvoice.invoice.taxAmount || 0),
+                        taxRate: previewInvoice.invoice.taxRate || 0,
+                        taxAmount: previewInvoice.invoice.taxAmount || 0,
+                        total: previewInvoice.invoice.total,
+                        terms: previewInvoice.invoice.terms,
+                        paymentInformation: previewInvoice.invoice.paymentInformation,
+                      });
+                      if (!opened) {
+                        showToast("Allow pop-ups to print or save this invoice as a PDF.");
+                      }
+                    }}
                   >
-                    Close preview
+                    Download / Print PDF
                   </button>
                 </div>
-                <p>
-                  Bill to <b>{previewInvoice.cust}</b>
-                  <br />
-                  Route: {previewInvoice.route}
-                  <br />
-                  Move date: {previewInvoice.date}
-                </p>
-                <div className="tw">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Item</th>
-                        <th>Amount</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {previewInvoiceLines.map((line, index) => (
-                        <tr key={`${line.d}-${index}`}>
-                          <td data-label="Item">{line.d}</td>
-                          <td data-label="Amount">
-                            {line.a === null ? "—" : formatINR(line.a)}
-                          </td>
-                        </tr>
-                      ))}
-                      <tr>
-                        <td data-label="Item">
-                          <b>Total before tax</b>
-                        </td>
-                        <td data-label="Amount">
-                          <b>
-                            {previewInvoice.amt === null
-                              ? "—"
-                              : formatINR(previewInvoice.amt || 0)}
-                          </b>
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-                <p className="mu">
-                  Sample invoice preview only. It is not a tax invoice and no
-                  downloadable file is generated.
-                </p>
-              </div>
+              </DetailsDialog>
             )}
-            <p className="mu">
-              No invoice file is created, emailed or downloadable.
-            </p>
           </>
         );
 
@@ -2149,6 +2550,21 @@ const Admn = ({ section = "dashboard" }) => {
                 }));
               }}
             />
+            <label htmlFor="cfg-logo-url">Company logo URL (optional)</label>
+            <input
+              id="cfg-logo-url"
+              type="url"
+              maxLength={500}
+              placeholder="https://..."
+              value={settingsDraft.logoUrl}
+              onChange={(event) => {
+                setSettingsError("");
+                setSettingsDraft((previous) => ({
+                  ...previous,
+                  logoUrl: event.target.value,
+                }));
+              }}
+            />
 
             <h3 style={{ marginTop: "16px" }}>
               Staff planning rates by house type (₹)
@@ -2179,6 +2595,63 @@ const Admn = ({ section = "dashboard" }) => {
             <p className="mu">
               These rates are used for internal planning estimates only.
             </p>
+            <PricingSettings
+              draft={settingsDraft}
+              onChange={(draft) => {
+                setSettingsError("");
+                setSettingsDraft(draft);
+              }}
+            />
+            <section className="c w">
+              <h3>Quotation details</h3>
+              <label htmlFor="quotation-validity-days">
+                Quotation validity (days)
+              </label>
+              <input
+                id="quotation-validity-days"
+                type="number"
+                min="1"
+                max="365"
+                value={settingsDraft.quotationValidityDays}
+                onChange={(event) => {
+                  setSettingsError("");
+                  setSettingsDraft((previous) => ({
+                    ...previous,
+                    quotationValidityDays: event.target.value,
+                  }));
+                }}
+              />
+              <label htmlFor="quotation-terms">Terms and conditions</label>
+              <textarea
+                id="quotation-terms"
+                rows="4"
+                maxLength={2000}
+                value={settingsDraft.quotationTerms}
+                onChange={(event) => {
+                  setSettingsError("");
+                  setSettingsDraft((previous) => ({
+                    ...previous,
+                    quotationTerms: event.target.value,
+                  }));
+                }}
+              />
+              <label htmlFor="quotation-payment-information">
+                Payment information (optional)
+              </label>
+              <textarea
+                id="quotation-payment-information"
+                rows="3"
+                maxLength={1000}
+                value={settingsDraft.paymentInformation}
+                onChange={(event) => {
+                  setSettingsError("");
+                  setSettingsDraft((previous) => ({
+                    ...previous,
+                    paymentInformation: event.target.value,
+                  }));
+                }}
+              />
+            </section>
             {settingsError && (
               <div className="er" role="alert">
                 {settingsError}

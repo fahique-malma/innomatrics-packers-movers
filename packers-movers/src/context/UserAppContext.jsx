@@ -20,7 +20,9 @@ import {
   createIdempotencyKey,
   getUserBookings,
   getUserEnquiries,
+  getUserInvoices,
   getUserShipments,
+  getPublicInventoryCatalog,
   getPublicSettings,
   getApiErrorMessage,
   loginUser,
@@ -120,7 +122,7 @@ function formatRecordDate(value) {
   });
 }
 
-function mapUserEnquiry(enquiry, userId) {
+function mapUserEnquiry(enquiry, userId, invoice) {
   const quotation = enquiry.quotation;
   const quoteLines = (quotation?.lines || []).map((line) => ({
     d: line.description,
@@ -155,6 +157,7 @@ function mapUserEnquiry(enquiry, userId) {
         ? Array.from(enquiry.inventory.entries())
         : Object.entries(enquiry.inventory || {})
     ),
+    invoice: invoice || null,
     status: enquiry.status,
     quote: quotation
       ? {
@@ -170,6 +173,31 @@ function mapUserEnquiry(enquiry, userId) {
       : null,
     history: enquiry.history || [],
     statusHistory: enquiry.statusHistory || [],
+  };
+}
+
+function mapUserInvoice(invoice) {
+  return {
+    id: invoice._id,
+    invoiceId: invoice.invoiceId,
+    enquiryId: invoice.enquiry?.reference || "",
+    bookingReference: invoice.bookingReference,
+    customerName: invoice.customerName,
+    customerEmail: invoice.customerEmail || "",
+    customerPhone: invoice.customerPhone || "",
+    route: invoice.route,
+    movingDate: formatRecordDate(invoice.movingDate),
+    generatedAt: formatRecordDate(invoice.generatedAt),
+    company: invoice.company || {},
+    lines: (invoice.lines || []).map((line) => ({
+      description: line.description,
+      amount: line.amount,
+    })),
+    taxRate: Number(invoice.taxRate) || 0,
+    taxAmount: Number(invoice.taxAmount) || 0,
+    total: invoice.total,
+    terms: invoice.terms || "",
+    paymentInformation: invoice.paymentInformation || "",
   };
 }
 
@@ -220,6 +248,10 @@ export function UserProvider({ children }) {
   const [enquiries, setEnquiries] = useState([]);
   const [bookings, setBookings] = useState([]);
   const [shipments, setShipments] = useState({});
+  const [userInvoices, setUserInvoices] = useState([]);
+  const [inventoryCatalog, setInventoryCatalog] = useState([]);
+  const [inventoryCatalogLoading, setInventoryCatalogLoading] = useState(true);
+  const [inventoryCatalogError, setInventoryCatalogError] = useState("");
   const [recordsLoading, setRecordsLoading] = useState(false);
   const [auth, setAuth] = useState(false);
   const [authChecking, setAuthChecking] = useState(true);
@@ -243,6 +275,21 @@ export function UserProvider({ children }) {
     setToast(message);
     if (toastTimer.current) clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToast(""), 2800);
+  }, []);
+
+  const refreshInventoryCatalog = useCallback(async () => {
+    try {
+      const payload = await getPublicInventoryCatalog();
+      const catalog = payload?.data || [];
+      setInventoryCatalog(catalog);
+      setInventoryCatalogError("");
+      return catalog;
+    } catch (error) {
+      setInventoryCatalogError(
+        "The inventory list could not be loaded. Please try again later."
+      );
+      throw error;
+    }
   }, []);
 
   useEffect(
@@ -281,36 +328,65 @@ export function UserProvider({ children }) {
   useEffect(() => {
     let active = true;
     getPublicSettings()
-      .then((payload) => {
-        if (!active || !payload?.data) return;
-        const settings = normalizeSettings(payload.data);
-        setBrand(settings.brand);
-        setPhone(settings.phone);
-        setContactEmail(settings.contactEmail);
-        setRates(settings.rates);
+      .then((settingsPayload) => {
+        if (!active) return;
+        if (settingsPayload?.data) {
+          const settings = normalizeSettings(settingsPayload.data);
+          setBrand(settings.brand);
+          setPhone(settings.phone);
+          setContactEmail(settings.contactEmail);
+          setRates(settings.rates);
+        }
       })
       .catch((error) => {
+        if (!active) return;
         console.error("Unable to load public company settings.", error);
+      });
+
+    refreshInventoryCatalog()
+      .catch((error) => {
+        if (active) {
+          console.error("Unable to load the public inventory catalogue.", error);
+        }
+      })
+      .finally(() => {
+        if (active) setInventoryCatalogLoading(false);
       });
 
     return () => {
       active = false;
     };
-  }, []);
+  }, [refreshInventoryCatalog]);
 
   const fetchUserRecords = useCallback(async (userId) => {
-    const [enquiryPayload, bookingPayload, shipmentPayload] = await Promise.all([
+    const [
+      enquiryPayload,
+      bookingPayload,
+      shipmentPayload,
+      invoicePayload,
+    ] = await Promise.all([
       getUserEnquiries(),
       getUserBookings(),
       getUserShipments(),
+      getUserInvoices(),
     ]);
     if (currentCustomerIdRef.current !== userId) return;
 
-    setEnquiries(
-      (enquiryPayload?.data || []).map((item) =>
-        mapUserEnquiry(item, userId)
-      )
+    const invoices = (invoicePayload?.data || []).map(mapUserInvoice);
+    const invoicesByEnquiry = new Map(
+      (invoicePayload?.data || []).map((invoice, index) => [
+        String(invoice.enquiry?._id || invoice.enquiry || ""),
+        invoices[index],
+      ])
     );
+    setUserInvoices(invoices);
+    setEnquiries((enquiryPayload?.data || []).map((item) =>
+      mapUserEnquiry(
+        item,
+        userId,
+        invoicesByEnquiry.get(String(item._id))
+      )
+    ));
     setBookings(
       (bookingPayload?.data || []).map((item) =>
         mapUserBooking(item, userId)
@@ -327,9 +403,9 @@ export function UserProvider({ children }) {
     recordsOwnerRef.current = userId;
   }, []);
 
-  const ensureUserRecords = useCallback(() => {
+  const ensureUserRecords = useCallback((forceRefresh = false) => {
     if (!auth || !currentCustomerId) return Promise.resolve();
-    if (recordsOwnerRef.current === currentCustomerId) {
+    if (!forceRefresh && recordsOwnerRef.current === currentCustomerId) {
       return Promise.resolve();
     }
 
@@ -653,6 +729,7 @@ export function UserProvider({ children }) {
     setEnquiries([]);
     setBookings([]);
     setShipments({});
+    setUserInvoices([]);
     setUser(signedInUser);
     setAuth(true);
     setAuthChecking(false);
@@ -693,6 +770,7 @@ export function UserProvider({ children }) {
     setEnquiries([]);
     setBookings([]);
     setShipments({});
+    setUserInvoices([]);
     setRecordsLoading(false);
     setAuth(false);
     showToast("You have logged out.");
@@ -718,7 +796,11 @@ export function UserProvider({ children }) {
       onConfirm: async () => {
         try {
           const payload = await acceptUserQuotation(enquiry.mongoId);
-          const updatedEnquiry = mapUserEnquiry(payload.data, user.id);
+          const updatedEnquiry = mapUserEnquiry(
+            payload.data,
+            user.id,
+            enquiry.invoice
+          );
           setEnquiries((previous) =>
             previous.map((item) =>
               item.id === enquiryId ? updatedEnquiry : item
@@ -740,6 +822,11 @@ export function UserProvider({ children }) {
     contactEmail,
     rates,
     user,
+    userInvoices,
+    inventoryCatalog,
+    inventoryCatalogLoading,
+    inventoryCatalogError,
+    refreshInventoryCatalog,
     enquiries,
     bookings,
     shipments,

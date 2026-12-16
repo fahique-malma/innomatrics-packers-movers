@@ -1,6 +1,9 @@
+import { randomUUID } from "node:crypto";
 import Booking from "../models/Booking.js";
 import ContactMessage from "../models/ContactMessage.js";
 import Enquiry from "../models/Enquiry.js";
+import Invoice from "../models/Invoice.js";
+import Settings from "../models/Settings.js";
 import Shipment from "../models/Shipment.js";
 import User from "../models/User.js";
 import ApiError from "../utils/ApiError.js";
@@ -441,18 +444,63 @@ export const saveQuotation = asyncHandler(async (request, response) => {
     description: line.description,
     amount: Number(line.amount),
   }));
-  const total = lines.reduce((sum, line) => sum + line.amount, 0);
+  const settings = await Settings.findOne({ key: "website" }).lean();
+  let distanceKm = enquiry.distanceSnapshot?.distanceKm ?? null;
+  let distanceRatePerKm = enquiry.distanceSnapshot?.pricePerKm ?? null;
+  let transportAmount = enquiry.distanceSnapshot?.transportAmount ?? null;
+  if (
+    transportAmount === null &&
+    request.body.distanceKm !== undefined &&
+    request.body.distanceKm !== null
+  ) {
+    distanceKm = Number(request.body.distanceKm);
+    distanceRatePerKm = Number(settings?.defaultRatePerKm) || 0;
+    transportAmount =
+      Math.round(distanceKm * distanceRatePerKm * 100) / 100;
+    const transportationLine = lines.find((line) =>
+      line.description.startsWith("Transportation · default rate")
+    );
+    if (transportationLine) {
+      transportationLine.description =
+        `Transportation · default rate · ${distanceKm} km × ₹${distanceRatePerKm}/km`;
+      transportationLine.amount = transportAmount;
+    } else {
+      lines.push({
+        description:
+          `Transportation · default rate · ${distanceKm} km × ₹${distanceRatePerKm}/km`,
+        amount: transportAmount,
+      });
+    }
+  }
+  const subtotal = lines.reduce((sum, line) => sum + line.amount, 0);
+  const taxRate = Number(request.body.taxRate || 0);
+  const taxAmount = Math.round(subtotal * taxRate) / 100;
+  const total = subtotal + taxAmount;
   if (total <= 0) {
     throw new ApiError(422, "Quotation total must be greater than zero.");
   }
   const quotationId =
-    enquiry.quotation?.id || `Q-${Date.now()}-${Math.floor(Math.random() * 100)}`;
+    enquiry.quotation?.id || `Q-${randomUUID()}`;
 
   enquiry.quotation = {
     id: quotationId,
     lines,
+    taxRate,
+    taxAmount,
+    distanceKm,
+    distanceRatePerKm,
+    transportAmount,
     total,
     savedAt: new Date(),
+    company: {
+      brand: settings?.brand || "",
+      phone: settings?.phone || "",
+      contactEmail: settings?.contactEmail || "",
+      logoUrl: settings?.logoUrl || "",
+    },
+    terms: settings?.quotationTerms || "",
+    validityDays: settings?.quotationValidityDays || 15,
+    paymentInformation: settings?.paymentInformation || "",
   };
   enquiry.status = "Quotation Sent";
   enquiry.statusHistory.push({
@@ -525,8 +573,20 @@ export const listBookings = asyncHandler(async (_request, response) => {
     .populate("enquiry", "reference")
     .populate("user", "name email phone")
     .sort({ createdAt: -1 })
-    .lean();
-  response.json({ success: true, data: bookings });
+    .exec();
+  const invoices = await Invoice.find({
+    booking: { $in: bookings.map((booking) => booking._id) },
+  }).lean();
+  const invoicesByBooking = new Map(
+    invoices.map((invoice) => [String(invoice.booking), invoice])
+  );
+  response.json({
+    success: true,
+    data: bookings.map((booking) => ({
+      ...booking.toObject(),
+      invoice: invoicesByBooking.get(String(booking._id)) || null,
+    })),
+  });
 });
 
 export const listShipments = asyncHandler(async (_request, response) => {
@@ -636,11 +696,92 @@ export const createInvoice = asyncHandler(async (request, response) => {
   if (!booking) {
     throw new ApiError(404, "Booking not found.");
   }
-  if (booking.invoiceId) {
-    throw new ApiError(409, "This booking already has an invoice.");
+  let invoice = await Invoice.findOne({ booking: booking._id });
+  if (invoice) {
+    if (booking.invoiceId !== invoice.invoiceId) {
+      booking.invoiceId = invoice.invoiceId;
+      await booking.save();
+    }
+    response.json({
+      success: true,
+      data: { ...booking.toObject(), invoice: invoice.toObject() },
+    });
+    return;
   }
 
-  booking.invoiceId = `INV-${Date.now()}-${Math.floor(Math.random() * 100)}`;
+  const [enquiry, user, settings] = await Promise.all([
+    Enquiry.findById(booking.enquiry).lean(),
+    booking.user ? User.findById(booking.user).lean() : null,
+    Settings.findOne({ key: "website" }).lean(),
+  ]);
+  if (!enquiry) {
+    throw new ApiError(409, "The booking's enquiry could not be found.");
+  }
+  const invoiceId =
+    booking.invoiceId ||
+    `INV-${randomUUID()}`;
+  invoice = await Invoice.create({
+    invoiceId,
+    booking: booking._id,
+    enquiry: enquiry._id,
+    user: booking.user,
+    customerName: user?.name || booking.customerName,
+    customerEmail: user?.email || enquiry.email || "",
+    customerPhone: user?.phone || enquiry.phone || "",
+    bookingReference: booking.reference,
+    route: booking.route,
+    movingDate: booking.movingDate,
+    company: {
+      brand: settings?.brand || "",
+      phone: settings?.phone || "",
+      contactEmail: settings?.contactEmail || "",
+      logoUrl: settings?.logoUrl || "",
+    },
+    lines: (enquiry.quotation?.lines || []).map((line) => ({
+      description: line.description,
+      amount: line.amount,
+    })),
+    taxRate: enquiry.quotation?.taxRate || 0,
+    taxAmount: enquiry.quotation?.taxAmount || 0,
+    total: booking.amount,
+    terms: enquiry.quotation?.terms || settings?.quotationTerms || "",
+    paymentInformation:
+      enquiry.quotation?.paymentInformation ||
+      settings?.paymentInformation ||
+      "",
+  });
+
+  booking.invoiceId = invoiceId;
   await booking.save();
-  response.json({ success: true, data: booking });
+  response.json({
+    success: true,
+    data: { ...booking.toObject(), invoice: invoice.toObject() },
+  });
+});
+
+export const shareInvoice = asyncHandler(async (request, response) => {
+  const booking = await Booking.findById(request.params.id);
+  if (!booking) {
+    throw new ApiError(404, "Booking not found.");
+  }
+  const invoice = await Invoice.findOne({ booking: booking._id });
+  if (!invoice) {
+    throw new ApiError(409, "Generate an invoice before sharing it.");
+  }
+  const enquiry = await Enquiry.findById(booking.enquiry).select("user");
+  if (
+    !booking.user ||
+    !enquiry?.user ||
+    String(booking.user) !== String(enquiry.user) ||
+    String(invoice.user) !== String(booking.user)
+  ) {
+    throw new ApiError(
+      409,
+      "This booking is not linked to a customer account for secure sharing."
+    );
+  }
+
+  invoice.sharedAt = new Date();
+  await invoice.save();
+  response.json({ success: true, data: invoice });
 });

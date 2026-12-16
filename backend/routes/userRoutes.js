@@ -4,10 +4,12 @@ import {
   acceptQuotation,
   getDashboard,
   getEnquiry,
+  getInvoice,
   getProfile,
   getShipment,
   listBookings,
   listEnquiries,
+  listInvoices,
   listShipments,
   updateProfile,
 } from "../controllers/userController.js";
@@ -47,6 +49,13 @@ router.patch(
 );
 router.get("/bookings", listBookings);
 router.get("/shipments", listShipments);
+router.get("/invoices", listInvoices);
+router.get(
+  "/invoices/:id",
+  param("id").isMongoId(),
+  validateRequest,
+  getInvoice
+);
 router.get(
   "/shipments/:trackingId",
   param("trackingId").matches(/^SM-[A-Z0-9]{6}$/),

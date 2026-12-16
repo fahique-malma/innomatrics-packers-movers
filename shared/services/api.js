@@ -232,6 +232,14 @@ export async function getUserShipments() {
   return request("/user/shipments");
 }
 
+export async function getUserInvoices() {
+  return request("/user/invoices");
+}
+
+export async function getUserInvoice(invoiceId) {
+  return request(`/user/invoices/${encodeURIComponent(invoiceId)}`);
+}
+
 export async function getPublicShipment(trackingId) {
   return request(`/content/track/${encodeURIComponent(trackingId)}`, {
     auth: false,
@@ -252,6 +260,10 @@ export async function getPublicContent() {
 
 export async function getPublicSettings() {
   return request("/content/settings", { auth: false, skipRefresh: true });
+}
+
+export async function getPublicInventoryCatalog() {
+  return request("/content/catalog", { auth: false, skipRefresh: true });
 }
 
 export async function acceptUserQuotation(enquiryId) {
@@ -360,10 +372,23 @@ export async function updateAdminSettings(settings) {
   });
 }
 
-export async function saveAdminQuotation(enquiryId, lines) {
+export async function getAdminSettings() {
+  return request("/admin/content/settings");
+}
+
+export async function saveAdminQuotation(
+  enquiryId,
+  lines,
+  taxRate = 0,
+  distanceKm
+) {
   return request(`/admin/enquiries/${enquiryId}/quotation`, {
     method: "PUT",
     body: {
+      taxRate: Number(taxRate),
+      ...(String(distanceKm ?? "").trim() !== ""
+        ? { distanceKm: Number(distanceKm) }
+        : {}),
       lines: lines.map((line) => ({
         description: line.d,
         amount: Number(line.a),
@@ -398,6 +423,12 @@ export async function updateAdminShipment(trackingId, shipment) {
 
 export async function createAdminInvoice(bookingId) {
   return request(`/admin/bookings/${bookingId}/invoice`, {
+    method: "POST",
+  });
+}
+
+export async function shareAdminInvoice(bookingId) {
+  return request(`/admin/bookings/${bookingId}/invoice/share`, {
     method: "POST",
   });
 }

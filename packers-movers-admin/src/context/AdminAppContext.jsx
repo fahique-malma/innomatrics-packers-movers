@@ -24,13 +24,14 @@ import {
   getAdminContacts,
   getAdminBookings,
   getAdminEnquiries,
+  getAdminSettings,
   getAdminShipments,
   getAdminUsers,
-  getPublicContent,
   loginAdmin,
   logoutAdminSession,
   refreshAdminSession,
   saveAdminQuotation as saveAdminQuotationRequest,
+  shareAdminInvoice as shareAdminInvoiceRequest,
   updateAdminContact,
   updateAdminEnquiry as updateAdminEnquiryRequest,
   updateAdminEnquiryStatus as updateAdminEnquiryStatusRequest,
@@ -71,7 +72,32 @@ function normalizeAdminSettings(settings) {
         : PHONE,
     contactEmail:
       typeof settings.contactEmail === "string" ? settings.contactEmail : "",
+    logoUrl: typeof settings.logoUrl === "string" ? settings.logoUrl : "",
     rates,
+    inventoryItems: (settings.inventoryItems || []).map((item) => ({
+      id: item._id || item.id || "",
+      name: item.name || "",
+      category: item.category || "",
+      description: item.description || "",
+      price:
+        item.price === null || item.price === undefined
+          ? ""
+          : Number(item.price),
+      active: item.active !== false,
+    })),
+    distancePricing: (settings.distancePricing || []).map((rule) => ({
+      id: rule._id || rule.id || "",
+      origin: rule.origin || "",
+      destination: rule.destination || "",
+      distanceKm: Number(rule.distanceKm) || 0,
+      pricePerKm: Number(rule.pricePerKm) || 0,
+      minimumCharge: Number(rule.minimumCharge) || 0,
+      additionalCharge: Number(rule.additionalCharge) || 0,
+    })),
+    defaultRatePerKm: Number(settings.defaultRatePerKm) || 0,
+    quotationTerms: settings.quotationTerms || "",
+    quotationValidityDays: Number(settings.quotationValidityDays) || 15,
+    paymentInformation: settings.paymentInformation || "",
   };
 }
 
@@ -87,6 +113,7 @@ function formatDate(value) {
 }
 
 function mapBooking(booking) {
+  const invoice = booking.invoice;
   return {
     id: booking.reference,
     mongoId: booking._id,
@@ -102,6 +129,27 @@ function mapBooking(booking) {
     qid: booking.quotationId,
     amt: booking.amount,
     inv: booking.invoiceId || "",
+    invoice: invoice
+      ? {
+          id: invoice._id,
+          invoiceId: invoice.invoiceId,
+          sharedAt: invoice.sharedAt || "",
+          lines: (invoice.lines || []).map((line) => ({
+            d: line.description,
+            a: line.amount,
+          })),
+          taxAmount: invoice.taxAmount || 0,
+          taxRate: invoice.taxRate || 0,
+          total: invoice.total,
+          customerEmail: invoice.customerEmail || "",
+          customerPhone: invoice.customerPhone || "",
+          customerName: invoice.customerName || "",
+          generatedAt: invoice.generatedAt || "",
+          company: invoice.company || {},
+          terms: invoice.terms || "",
+          paymentInformation: invoice.paymentInformation || "",
+        }
+      : null,
   };
 }
 
@@ -141,6 +189,43 @@ function mapEnquiry(enquiry) {
     d: line.description,
     a: line.amount,
   }));
+  const inventorySnapshot = (enquiry.inventorySnapshot || []).map((item) => ({
+    itemId: item.itemId || "",
+    name: item.name,
+    category: item.category || "",
+    description: item.description || "",
+    quantity: item.quantity,
+    unitPrice: item.unitPrice,
+    totalPrice: item.totalPrice,
+  }));
+  const initialLines = [
+    ...inventorySnapshot
+      .filter((item) => item.totalPrice !== null && item.totalPrice !== undefined)
+      .map((item) => ({
+        d: `${item.name} × ${item.quantity}`,
+        a: item.totalPrice,
+      })),
+    ...(enquiry.distanceSnapshot?.transportAmount !== null &&
+    enquiry.distanceSnapshot?.transportAmount !== undefined
+      ? [
+          {
+            d: `Transport · ${enquiry.distanceSnapshot.distanceKm} km`,
+            a: enquiry.distanceSnapshot.transportAmount,
+          },
+        ]
+      : []),
+    ...((enquiry.distanceSnapshot?.transportAmount === null ||
+    enquiry.distanceSnapshot?.transportAmount === undefined) &&
+    enquiry.distanceSnapshot?.pricePerKm != null &&
+    Number(enquiry.distanceSnapshot.pricePerKm) > 0
+      ? [
+          {
+            d: "Transportation · default rate · enter verified distance",
+            a: 0,
+          },
+        ]
+      : []),
+  ];
 
   return {
     id: enquiry.reference || enquiry._id,
@@ -175,6 +260,8 @@ function mapEnquiry(enquiry) {
         ? Array.from(enquiry.inventory.entries())
         : Object.entries(enquiry.inventory || {})
     ),
+    inventorySnapshot,
+    distanceSnapshot: enquiry.distanceSnapshot || null,
     status: enquiry.status,
     bookingId: enquiry.booking
       ? typeof enquiry.booking === "object"
@@ -183,15 +270,28 @@ function mapEnquiry(enquiry) {
       : "",
     requestType: "Quote request",
     source: "Quote",
-    lines: quoteLines.length ? quoteLines : [{ d: "", a: "" }],
+    lines: quoteLines.length
+      ? quoteLines
+      : initialLines.length
+        ? initialLines
+        : [{ d: "", a: "" }],
     quote: quotation
       ? {
           id: quotation.id,
           lines: quoteLines,
+          taxRate: Number(quotation.taxRate) || 0,
+          taxAmount: Number(quotation.taxAmount) || 0,
+          distanceKm: quotation.distanceKm ?? null,
+          distanceRatePerKm: quotation.distanceRatePerKm ?? null,
+          transportAmount: quotation.transportAmount ?? null,
           total: quotation.total,
           saved: formatDate(quotation.savedAt),
           approved: Boolean(quotation.approvedAt),
           accepted: Boolean(quotation.acceptedAt),
+          company: quotation.company || {},
+          terms: quotation.terms || "",
+          validityDays: quotation.validityDays || 15,
+          paymentInformation: quotation.paymentInformation || "",
         }
       : null,
     history: enquiry.history || [],
@@ -239,7 +339,14 @@ export function AdminProvider({ children }) {
   const [brand, setBrand] = useState(BRAND);
   const [phone, setPhone] = useState(PHONE);
   const [contactEmail, setContactEmail] = useState("");
+  const [logoUrl, setLogoUrl] = useState("");
   const [rates, setRates] = useState(HOUSE_RATES);
+  const [inventoryItems, setInventoryItems] = useState([]);
+  const [distancePricing, setDistancePricing] = useState([]);
+  const [defaultRatePerKm, setDefaultRatePerKm] = useState(0);
+  const [quotationTerms, setQuotationTerms] = useState("");
+  const [quotationValidityDays, setQuotationValidityDays] = useState(15);
+  const [paymentInformation, setPaymentInformation] = useState("");
   const [enquiries, setEnquiries] = useState([]);
   const [customers, setCustomers] = useState([]);
   const [customersPagination, setCustomersPagination] = useState(null);
@@ -415,7 +522,7 @@ export function AdminProvider({ children }) {
     if (!auth) return undefined;
 
     fetchEnquiries();
-    getPublicContent()
+    getAdminSettings()
       .then((payload) => {
         const settings = payload?.data?.settings;
         if (!settings) return;
@@ -423,7 +530,14 @@ export function AdminProvider({ children }) {
         setBrand(normalized.brand);
         setPhone(normalized.phone);
         setContactEmail(normalized.contactEmail);
+        setLogoUrl(normalized.logoUrl);
         setRates(normalized.rates);
+        setInventoryItems(normalized.inventoryItems);
+        setDistancePricing(normalized.distancePricing);
+        setDefaultRatePerKm(normalized.defaultRatePerKm);
+        setQuotationTerms(normalized.quotationTerms);
+        setQuotationValidityDays(normalized.quotationValidityDays);
+        setPaymentInformation(normalized.paymentInformation);
       })
       .catch((error) => {
         console.error("Unable to load company settings.", error);
@@ -553,17 +667,100 @@ export function AdminProvider({ children }) {
     }
 
     try {
+      const inventoryCatalog = (settings.inventoryItems || []).map((item) => ({
+        ...(item.id ? { _id: item.id } : {}),
+        name: String(item.name || "").trim(),
+        category: String(item.category || "").trim(),
+        description: String(item.description || "").trim(),
+        price:
+          String(item.price ?? "").trim() === ""
+            ? null
+            : Number(item.price),
+        active: Boolean(item.active),
+      }));
+      if (
+        inventoryCatalog.some(
+          (item) =>
+            !item.name ||
+            !item.category ||
+            (String(item.price ?? "").trim() === "" && !item.id) ||
+            !Number.isFinite(item.price) ||
+            item.price < 0
+        )
+      ) {
+        return "Every inventory item needs a name, category, and valid price.";
+      }
+
+      const routes = (settings.distancePricing || []).map((rule) => ({
+        ...(rule.id ? { _id: rule.id } : {}),
+        origin: String(rule.origin || "").trim(),
+        destination: String(rule.destination || "").trim(),
+        distanceKm: Number(rule.distanceKm),
+        pricePerKm: Number(rule.pricePerKm),
+        minimumCharge: Number(rule.minimumCharge),
+        additionalCharge: Number(rule.additionalCharge),
+      }));
+      if (
+        routes.some(
+          (rule) =>
+            !rule.origin ||
+            !rule.destination ||
+            String(rule.distanceKm ?? "").trim() === "" ||
+            String(rule.pricePerKm ?? "").trim() === "" ||
+            !Number.isFinite(rule.distanceKm) ||
+            rule.distanceKm < 0 ||
+            !Number.isFinite(rule.pricePerKm) ||
+            rule.pricePerKm < 0 ||
+            !Number.isFinite(rule.minimumCharge) ||
+            rule.minimumCharge < 0 ||
+            !Number.isFinite(rule.additionalCharge) ||
+            rule.additionalCharge < 0
+        )
+      ) {
+        return "Every distance rule needs valid route and non-negative pricing values.";
+      }
+      const defaultRate = Number(settings.defaultRatePerKm);
+      if (
+        String(settings.defaultRatePerKm ?? "").trim() === "" ||
+        !Number.isFinite(defaultRate) ||
+        defaultRate < 0
+      ) {
+        return "Enter a valid default rate per kilometre.";
+      }
+      const validityDays = Number(settings.quotationValidityDays);
+      if (
+        !Number.isInteger(validityDays) ||
+        validityDays < 1 ||
+        validityDays > 365
+      ) {
+        return "Quotation validity must be between 1 and 365 days.";
+      }
+
       const payload = await updateAdminSettings({
         brand: nextBrand,
         phone: nextPhone,
         contactEmail: nextContactEmail,
+        logoUrl: String(settings.logoUrl || "").trim(),
         rates: nextRates,
+        inventoryItems: inventoryCatalog,
+        distancePricing: routes,
+        defaultRatePerKm: defaultRate,
+        quotationTerms: String(settings.quotationTerms || "").trim(),
+        quotationValidityDays: validityDays,
+        paymentInformation: String(settings.paymentInformation || "").trim(),
       });
       const nextSettings = normalizeAdminSettings(payload.data);
       setBrand(nextSettings.brand);
       setPhone(nextSettings.phone);
       setContactEmail(nextSettings.contactEmail);
+      setLogoUrl(nextSettings.logoUrl);
       setRates(nextSettings.rates);
+      setInventoryItems(nextSettings.inventoryItems);
+      setDistancePricing(nextSettings.distancePricing);
+      setDefaultRatePerKm(nextSettings.defaultRatePerKm);
+      setQuotationTerms(nextSettings.quotationTerms);
+      setQuotationValidityDays(nextSettings.quotationValidityDays);
+      setPaymentInformation(nextSettings.paymentInformation);
       showToast("Company settings saved.");
       return "";
     } catch (error) {
@@ -624,7 +821,7 @@ export function AdminProvider({ children }) {
     return "";
   };
 
-  const saveQuotation = async (enquiryId) => {
+  const saveQuotation = async (enquiryId, taxRate = 0, distanceKm) => {
     const enquiry = enquiries.find((item) => item.id === enquiryId);
     if (!enquiry) return "Enquiry not found.";
     if (enquiry.bookingId) {
@@ -648,10 +845,23 @@ export function AdminProvider({ children }) {
       return "Every amount must be a number, 0 or more.";
     }
 
-    const total = lines.reduce(
+    const subtotal = lines.reduce(
       (sum, line) => sum + (Number(line.a) || 0),
       0
     );
+    const rate = Number(taxRate);
+    if (!Number.isFinite(rate) || rate < 0 || rate > 100) {
+      return "Enter a tax rate between 0 and 100.";
+    }
+    if (
+      distanceKm !== undefined &&
+      String(distanceKm).trim() !== "" &&
+      (!Number.isFinite(Number(distanceKm)) || Number(distanceKm) < 0)
+    ) {
+      return "Enter a valid verified distance in kilometres.";
+    }
+    const taxAmount = Math.round(subtotal * rate) / 100;
+    const total = subtotal + taxAmount;
     if (total <= 0) {
       return "Quotation total must be greater than ₹0. Enter a positive amount.";
     }
@@ -663,7 +873,9 @@ export function AdminProvider({ children }) {
     try {
       const payload = await saveAdminQuotationRequest(
         enquiry.mongoId,
-        cleanLines
+        cleanLines,
+        rate,
+        distanceKm
       );
       const updatedEnquiry = mapEnquiry(payload.data);
       setEnquiries((previous) =>
@@ -885,16 +1097,16 @@ export function AdminProvider({ children }) {
 
   const generateInvoice = (bookingId) => {
     const booking = bookings.find((item) => item.id === bookingId);
-    if (!booking || booking.inv) {
+    if (!booking || booking.invoice) {
       showToast("This booking already has an invoice.");
       return;
     }
 
     openConfirm({
       title: "Generate an invoice?",
-      body: `This creates a sample invoice for booking ${booking.id} (${booking.cust}) for ${formatINR(
+      body: `This creates an invoice snapshot for booking ${booking.id} (${booking.cust}) for ${formatINR(
         booking.amt || 0
-      )} before tax.`,
+      )}. The amount and quotation details are saved with the invoice.`,
       okLabel: "Generate invoice",
       onConfirm: async () => {
         try {
@@ -914,6 +1126,35 @@ export function AdminProvider({ children }) {
         }
       },
     });
+  };
+
+  const shareInvoice = async (bookingId) => {
+    const booking = bookings.find((item) => item.id === bookingId);
+    if (!booking?.invoice || !booking.cid) {
+      showToast("This invoice is not linked to an eligible customer account.");
+      return;
+    }
+    try {
+      const payload = await shareAdminInvoiceRequest(booking.mongoId);
+      setBookings((previous) =>
+        previous.map((item) =>
+          item.id === bookingId
+            ? {
+                ...item,
+                invoice: {
+                  ...item.invoice,
+                  sharedAt: payload.data.sharedAt,
+                },
+              }
+            : item
+        )
+      );
+      showToast(`Invoice ${payload.data.invoiceId} shared with the customer.`);
+    } catch (error) {
+      showToast(
+        error instanceof Error ? error.message : "Invoice could not be shared."
+      );
+    }
   };
 
   const updateContactStatus = async (contactId, status) => {
@@ -940,7 +1181,14 @@ export function AdminProvider({ children }) {
     brand,
     phone,
     contactEmail,
+    logoUrl,
     rates,
+    inventoryItems,
+    distancePricing,
+    defaultRatePerKm,
+    quotationTerms,
+    quotationValidityDays,
+    paymentInformation,
     enquiries,
     customers,
     customersPagination,
@@ -983,6 +1231,7 @@ export function AdminProvider({ children }) {
     generateTrackingId,
     updateShipmentStatus,
     generateInvoice,
+    shareInvoice,
     updateEnquiry,
     updateEnquiryStatus,
     deleteEnquiry,

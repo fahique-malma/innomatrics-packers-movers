@@ -12,10 +12,50 @@ const quotationSchema = new mongoose.Schema(
   {
     id: { type: String, required: true },
     lines: { type: [quotationLineSchema], default: [] },
+    taxRate: { type: Number, min: 0, max: 100, default: 0 },
+    taxAmount: { type: Number, min: 0, default: 0 },
+    distanceKm: { type: Number, min: 0, default: null },
+    distanceRatePerKm: { type: Number, min: 0, default: null },
+    transportAmount: { type: Number, min: 0, default: null },
     total: { type: Number, required: true, min: 0 },
     savedAt: { type: Date, required: true },
+    company: {
+      brand: { type: String, default: "" },
+      phone: { type: String, default: "" },
+      contactEmail: { type: String, default: "" },
+      logoUrl: { type: String, default: "" },
+    },
+    terms: { type: String, default: "" },
+    validityDays: { type: Number, min: 1, default: 15 },
+    paymentInformation: { type: String, default: "" },
     approvedAt: { type: Date },
     acceptedAt: { type: Date },
+  },
+  { _id: false }
+);
+
+const inventorySnapshotSchema = new mongoose.Schema(
+  {
+    itemId: { type: mongoose.Schema.Types.ObjectId, default: null },
+    name: { type: String, required: true },
+    category: { type: String, default: "" },
+    description: { type: String, default: "" },
+    quantity: { type: Number, required: true, min: 0 },
+    unitPrice: { type: Number, min: 0, default: null },
+    totalPrice: { type: Number, min: 0, default: null },
+  },
+  { _id: false }
+);
+
+const distanceSnapshotSchema = new mongoose.Schema(
+  {
+    origin: { type: String, default: "" },
+    destination: { type: String, default: "" },
+    distanceKm: { type: Number, min: 0, default: null },
+    pricePerKm: { type: Number, min: 0, default: null },
+    minimumCharge: { type: Number, min: 0, default: 0 },
+    additionalCharge: { type: Number, min: 0, default: 0 },
+    transportAmount: { type: Number, min: 0, default: null },
   },
   { _id: false }
 );
@@ -91,6 +131,8 @@ const enquirySchema = new mongoose.Schema(
     notes: { type: String, trim: true, default: "" },
     files: { type: [String], default: [] },
     inventory: { type: Map, of: Number, default: {} },
+    inventorySnapshot: { type: [inventorySnapshotSchema], default: [] },
+    distanceSnapshot: { type: distanceSnapshotSchema, default: null },
     status: {
       type: String,
       enum: [
