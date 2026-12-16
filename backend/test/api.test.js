@@ -884,6 +884,8 @@ test("creates enquiries, quotations, bookings, shipments, and invoices", async (
     .set("Authorization", `Bearer ${adminToken}`);
   assert.equal(adminShipments.status, 200);
   assert.equal(adminShipments.body.data[0].trackingId, trackingId);
+  assert.equal(adminShipments.body.data[0].booking.reference, approve.body.data.reference);
+  assert.equal(adminShipments.body.data[0].booking.user.email, "moving@example.com");
 
   const userShipments = await request(app)
     .get("/api/user/shipments")
@@ -926,6 +928,88 @@ test("creates enquiries, quotations, bookings, shipments, and invoices", async (
     .set("Authorization", `Bearer ${adminToken}`);
   assert.equal(invoice.status, 200);
   assert.match(invoice.body.data.invoiceId, /^INV-/);
+});
+
+test("stores enquiry media in GridFS and serves it only to administrators", async () => {
+  await createAdmin();
+  const adminLogin = await request(app)
+    .post("/api/admin/auth/login")
+    .send({
+      identifier: "admin@example.com",
+      password: "admin_password_123",
+    });
+  const adminToken = adminLogin.body.data.accessToken;
+  const payload = {
+    name: "Media Customer",
+    phone: "9876512348",
+    email: "media@example.com",
+    from: "Bengaluru",
+    fpin: "560001",
+    to: "Pune",
+    tpin: "411001",
+    date: "2027-01-15",
+    type: "2 BHK",
+    pack: "Full packing",
+    floor: 2,
+    lift: "Yes",
+    inv: { Sofa: 1 },
+    ex: {},
+    notes: "",
+    files: [],
+  };
+  const upload = await request(app)
+    .post("/api/content/enquiries")
+    .set("Idempotency-Key", "gridfs-enquiry-media-1234")
+    .field("payload", JSON.stringify(payload))
+    .attach("files", Buffer.from("sample-image-content"), {
+      filename: "living-room.png",
+      contentType: "image/png",
+    })
+    .attach("files", Buffer.from("sample-video-content"), {
+      filename: "walkthrough.mp4",
+      contentType: "video/mp4",
+    });
+  assert.equal(upload.status, 201);
+  assert.equal(upload.body.data.files.length, 2);
+  assert.match(upload.body.data.files[0], /^gridfs:[a-f\d]{24}\|/i);
+
+  const [, mediaId] = upload.body.data.files[0].match(
+    /^gridfs:([a-f\d]{24})\|/i
+  );
+  const media = await request(app)
+    .get(`/api/admin/enquiries/${upload.body.data.id}/media/${mediaId}`)
+    .set("Authorization", `Bearer ${adminToken}`);
+  assert.equal(media.status, 200);
+  assert.match(media.headers["content-type"], /image\/png/);
+  assert.deepEqual(media.body, Buffer.from("sample-image-content"));
+
+  const [, videoId] = upload.body.data.files[1].match(
+    /^gridfs:([a-f\d]{24})\|/i
+  );
+  const video = await request(app)
+    .get(`/api/admin/enquiries/${upload.body.data.id}/media/${videoId}`)
+    .set("Authorization", `Bearer ${adminToken}`);
+  assert.equal(video.status, 200);
+  assert.match(video.headers["content-type"], /video\/mp4/);
+  assert.deepEqual(video.body, Buffer.from("sample-video-content"));
+
+  const denied = await request(app).get(
+    `/api/admin/enquiries/${upload.body.data.id}/media/${mediaId}`
+  );
+  assert.equal(denied.status, 401);
+
+  const deletedEnquiry = await request(app)
+    .delete(`/api/admin/enquiries/${upload.body.data.id}`)
+    .set("Authorization", `Bearer ${adminToken}`)
+    .send({ confirm: true });
+  assert.equal(deletedEnquiry.status, 200);
+  const storedMedia = await new mongoose.mongo.GridFSBucket(
+    mongoose.connection.db,
+    { bucketName: "enquiry_media" }
+  )
+    .find()
+    .toArray();
+  assert.equal(storedMedia.length, 0);
 });
 
 test("admin can search, update, and delete enquiries while users are denied", async () => {

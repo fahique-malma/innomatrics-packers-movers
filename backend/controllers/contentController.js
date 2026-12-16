@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import mongoose from "mongoose";
 import Booking from "../models/Booking.js";
 import ContactMessage from "../models/ContactMessage.js";
 import Enquiry from "../models/Enquiry.js";
@@ -9,6 +10,11 @@ import Shipment from "../models/Shipment.js";
 import ApiError from "../utils/ApiError.js";
 import asyncHandler from "../utils/asyncHandler.js";
 import { normalizePhone } from "../utils/normalizers.js";
+import {
+  createGridFsReference,
+  getBucket,
+  markEnquiryMediaCommitted,
+} from "../middleware/enquiryMediaUpload.js";
 
 export const getPublicContent = asyncHandler(async (_request, response) => {
   const [settings, services, faqs] = await Promise.all([
@@ -70,6 +76,7 @@ export const submitEnquiry = asyncHandler(async (request, response) => {
         id: existing._id,
         reference: existing.reference,
         status: existing.status,
+        files: existing.files,
       },
     });
     return;
@@ -78,6 +85,7 @@ export const submitEnquiry = asyncHandler(async (request, response) => {
   const createdAt = new Date();
 
   let enquiry;
+  let created = false;
   try {
     enquiry = await Enquiry.create({
       reference,
@@ -104,7 +112,9 @@ export const submitEnquiry = asyncHandler(async (request, response) => {
         unpacking: Boolean(body.ex?.unp),
       },
       notes: body.notes || "",
-      files: body.files || [],
+      files: request.files?.length
+        ? request.files.map(createGridFsReference)
+        : body.files || [],
       inventory: body.inv || {},
       history: [
         {
@@ -122,6 +132,7 @@ export const submitEnquiry = asyncHandler(async (request, response) => {
         },
       ],
     });
+    created = true;
   } catch (error) {
     if (!idempotencyKey || error?.code !== 11000) {
       throw error;
@@ -132,15 +143,65 @@ export const submitEnquiry = asyncHandler(async (request, response) => {
     }
   }
 
+  if (created) markEnquiryMediaCommitted(request);
+
   response.status(201).json({
     success: true,
     data: {
       id: enquiry._id,
       reference: enquiry.reference,
       status: enquiry.status,
+      files: enquiry.files,
     },
   });
 });
+
+export const getEnquiryMedia = asyncHandler(
+  async (request, response, next) => {
+    const enquiry = await Enquiry.findById(request.params.id).select("files");
+    if (!enquiry) {
+      throw new ApiError(404, "Enquiry not found.");
+    }
+
+    const filePrefix = `gridfs:${request.params.fileId}|`;
+    if (!enquiry.files.some((file) => file.startsWith(filePrefix))) {
+      throw new ApiError(404, "Media file not found.");
+    }
+
+    const fileId = new mongoose.Types.ObjectId(request.params.fileId);
+    const bucket = getBucket();
+    const [file] = await bucket.find({ _id: fileId }).toArray();
+    if (!file) {
+      throw new ApiError(404, "Media file not found.");
+    }
+
+    const contentType = file.metadata?.contentType;
+    if (
+      typeof contentType !== "string" ||
+      (!contentType.startsWith("image/") &&
+        !contentType.startsWith("video/"))
+    ) {
+      throw new ApiError(415, "This media type cannot be previewed.");
+    }
+
+    response.set({
+      "Cache-Control": "private, no-store",
+      "Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(file.filename)}`,
+      "Content-Type": contentType,
+      "X-Content-Type-Options": "nosniff",
+    });
+
+    const download = bucket.openDownloadStream(fileId);
+    download.on("error", (error) => {
+      if (response.headersSent) {
+        response.destroy(error);
+      } else {
+        next(error);
+      }
+    });
+    download.pipe(response);
+  }
+);
 
 export const trackEnquiry = asyncHandler(async (request, response) => {
   const enquiry = await Enquiry.findOne({

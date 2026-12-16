@@ -1,7 +1,6 @@
 # Packers & Movers backend
 
-Independent Express and MongoDB backend for the Innomatrics user and admin
-frontends. It does not modify either frontend.
+Express and MongoDB backend for the Innomatrics user and admin frontends.
 
 ## Requirements
 
@@ -124,7 +123,8 @@ npm test
 
 The integration suite starts a temporary MongoDB server, exercises authentication,
 authorization, user management, content CRUD, enquiries, quotations, bookings,
-shipments, invoices, and logout revocation, then removes the temporary database.
+shipments, GridFS media uploads, invoices, and logout revocation, then removes
+the temporary database.
 
 ## API groups
 
@@ -170,6 +170,10 @@ shipments, invoices, and logout revocation, then removes the temporary database.
 - `POST /api/content/enquiries`
 - `POST /api/content/contact`
 
+Enquiry submissions may use JSON as before, or multipart form data with a JSON
+`payload` field and up to 10 `files` fields. Supported image/video uploads are
+streamed to the MongoDB `enquiry_media` GridFS bucket and limited to 20 MB each.
+
 `GET /api/content/settings` returns `data: null` until website settings have
 been configured. The user website uses its built-in defaults in that case.
 
@@ -187,6 +191,7 @@ been configured. The user website uses its built-in defaults in that case.
 - `PATCH /api/admin/admins/:id/status`
 - `GET /api/admin/enquiries`
 - `GET /api/admin/enquiries/:id`
+- `GET /api/admin/enquiries/:id/media/:fileId`
 - `PATCH /api/admin/enquiries/:id`
 - `PATCH /api/admin/enquiries/:id/status`
 - `DELETE /api/admin/enquiries/:id` (requires `{ "confirm": true }`; booked
@@ -210,7 +215,8 @@ been configured. The user website uses its built-in defaults in that case.
 - `GET /api/admin/content/contacts`
 - `PATCH /api/admin/content/contacts/:id`
 
-All `/api/admin` routes require an administrator JWT. User data is paginated
+All `/api/admin` routes, including GridFS media downloads, require an
+administrator JWT. User data is paginated
 and searchable through the `page`, `limit`, `search`, and `status` query
 parameters. Enquiry statuses are `New`, `Contacted`, `Quotation Sent`,
 `Confirmed`, `In Progress`, `Completed`, and `Cancelled`. Legacy `Quoted` and
@@ -220,7 +226,7 @@ parameters. Enquiry statuses are `New`, `Contacted`, `Quotation Sent`,
 
 - `User`: user/admin identity, bcrypt password, role, status
 - `TokenBlacklist`: revoked JWT identifiers with automatic expiry
-- `Enquiry`: quote request, inventory, quotation, history
+- `Enquiry`: quote request, inventory, GridFS media references, quotation, history
 - `Booking`: approved enquiry and operational identifiers
 - `Shipment`: tracking status and history
 - `Settings`: singleton website brand, phone, email, and house rates

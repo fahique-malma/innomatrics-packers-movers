@@ -12,6 +12,7 @@ import {
   trackShipment,
 } from "../controllers/contentController.js";
 import { optionalAuthenticate } from "../middleware/authMiddleware.js";
+import uploadEnquiryMedia from "../middleware/enquiryMediaUpload.js";
 import { validateRequest } from "../middleware/errorMiddleware.js";
 import { normalizePhone } from "../utils/normalizers.js";
 
@@ -43,6 +44,7 @@ router.get(
 router.post(
   "/enquiries",
   optionalAuthenticate,
+  uploadEnquiryMedia,
   header("idempotency-key")
     .notEmpty()
     .isLength({ min: 16, max: 80 })

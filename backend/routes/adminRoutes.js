@@ -29,6 +29,7 @@ import {
   adminCreateService,
   adminDeleteFaq,
   adminDeleteService,
+  getEnquiryMedia,
   adminListContacts,
   adminListFaqs,
   adminListServices,
@@ -135,6 +136,13 @@ router.get(
   param("id").isMongoId(),
   validateRequest,
   getEnquiry
+);
+router.get(
+  "/enquiries/:id/media/:fileId",
+  param("id").isMongoId(),
+  param("fileId").isMongoId(),
+  validateRequest,
+  getEnquiryMedia
 );
 router.patch(
   "/enquiries/:id",

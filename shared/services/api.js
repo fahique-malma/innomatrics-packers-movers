@@ -37,7 +37,10 @@ function parseResponse(response, payload) {
 
 async function rawRequest(path, options = {}) {
   const headers = new Headers(options.headers || {});
-  const isJsonBody = options.body && typeof options.body === "object";
+  const isFormData =
+    typeof FormData !== "undefined" && options.body instanceof FormData;
+  const isJsonBody =
+    options.body && typeof options.body === "object" && !isFormData;
   if (isJsonBody) {
     headers.set("Content-Type", "application/json");
   }
@@ -61,6 +64,10 @@ async function rawRequest(path, options = {}) {
       0,
       error
     );
+  }
+
+  if (options.responseType === "blob" && response.ok) {
+    return response.blob();
   }
 
   let payload = null;
@@ -391,12 +398,25 @@ export async function createAdminInvoice(bookingId) {
   });
 }
 
-export async function submitEnquiryRequest(body, idempotencyKey) {
+export async function submitEnquiryRequest(body, idempotencyKey, files = []) {
+  let requestBody = body;
+  if (files.length > 0) {
+    requestBody = new FormData();
+    requestBody.append("payload", JSON.stringify(body));
+    files.forEach((file) => requestBody.append("files", file, file.name));
+  }
   return request("/content/enquiries", {
     method: "POST",
     headers: { "Idempotency-Key": idempotencyKey },
-    body,
+    body: requestBody,
   });
+}
+
+export async function getAdminEnquiryMedia(enquiryId, fileId) {
+  return request(
+    `/admin/enquiries/${encodeURIComponent(enquiryId)}/media/${encodeURIComponent(fileId)}`,
+    { responseType: "blob" }
+  );
 }
 
 export async function submitContactRequest(body, idempotencyKey) {

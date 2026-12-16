@@ -163,13 +163,13 @@ const QuoteForm = () => {
           {step === 5 && (
             <div>
               <p className="mu">
-                Photos help us verify your inventory. Files are not uploaded;
-                only the selected file names are saved with your enquiry.
+                Upload up to 10 photos or videos (20 MB each). Files are stored
+                securely with your enquiry for the moving team to review.
               </p>
               <input
                 type="file"
                 multiple
-                accept="image/*,video/*"
+                accept="image/avif,image/gif,image/heic,image/heif,image/jpeg,image/png,image/webp,video/mp4,video/ogg,video/quicktime,video/webm"
                 onChange={(e) => handleQuoteFiles(e.target.files)}
               />
               {quote.files.map((fileName) => (
@@ -239,7 +239,7 @@ const QuoteForm = () => {
                   <span>Photos and videos</span>
                   <b>
                     {quote.files.length
-                      ? `${quote.files.length} selected (names only)`
+                      ? `${quote.files.length} file${quote.files.length === 1 ? "" : "s"} selected`
                       : "None"}
                   </b>
                 </div>

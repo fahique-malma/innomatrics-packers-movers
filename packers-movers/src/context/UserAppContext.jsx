@@ -54,6 +54,20 @@ const INITIAL_QUOTE = {
   submitting: false,
 };
 
+const UPLOADABLE_MEDIA_TYPES = new Set([
+  "image/avif",
+  "image/gif",
+  "image/heic",
+  "image/heif",
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "video/mp4",
+  "video/ogg",
+  "video/quicktime",
+  "video/webm",
+]);
+
 const SETTINGS_STORAGE_KEY = "swiftmove.settings";
 
 function normalizeSettings(settings) {
@@ -219,6 +233,7 @@ export function UserProvider({ children }) {
   const toastTimer = useRef(null);
   const submittingRef = useRef(false);
   const submissionKeyRef = useRef("");
+  const uploadFilesRef = useRef([]);
   const currentCustomerIdRef = useRef(currentCustomerId);
   const recordsOwnerRef = useRef("");
   const recordsRequestRef = useRef(null);
@@ -418,17 +433,20 @@ export function UserProvider({ children }) {
   const handleQuoteFiles = (fileList) => {
     let message = "";
     const accepted = [];
+    const acceptedFiles = [];
     Array.from(fileList || []).forEach((file) => {
-      if (!/^(image|video)\//.test(file.type)) {
-        message = `Only photos and videos are accepted. Skipped: ${file.name}`;
+      if (!UPLOADABLE_MEDIA_TYPES.has(file.type)) {
+        message = `This image or video format is not supported. Skipped: ${file.name}`;
+      } else if (file.size > 20 * 1024 * 1024) {
+        message = `Files must be 20 MB or smaller. Skipped: ${file.name}`;
+      } else if (acceptedFiles.length >= 10) {
+        message = "You can add up to 10 files. Extra files were skipped.";
       } else {
         accepted.push(file.name);
+        acceptedFiles.push(file);
       }
     });
-    if (accepted.length > 10) {
-      accepted.length = 10;
-      message = "You can add up to 10 files. Extra files were skipped.";
-    }
+    uploadFilesRef.current = acceptedFiles;
     setQuote((previous) => ({
       ...previous,
       files: accepted,
@@ -565,9 +583,10 @@ export function UserProvider({ children }) {
           ),
           ex: { ...quote.ex },
           notes: quote.notes.trim(),
-          files: [...quote.files],
+          files: [],
         },
-        submissionKeyRef.current
+        submissionKeyRef.current,
+        uploadFilesRef.current
       );
       const reference =
         payload?.data?.reference || payload?.data?.id || "";
@@ -593,7 +612,7 @@ export function UserProvider({ children }) {
           lift: quote.lift,
           ex: { ...quote.ex },
           notes: quote.notes.trim(),
-          files: [...quote.files],
+          files: payload?.data?.files || [...quote.files],
           inv: Object.fromEntries(
             Object.entries(quote.inv).filter(([, quantity]) => quantity > 0)
           ),
@@ -609,6 +628,7 @@ export function UserProvider({ children }) {
         err: "",
         fe: {},
       }));
+      uploadFilesRef.current = [];
       return true;
     } catch (error) {
       setQuote((previous) => ({

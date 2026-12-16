@@ -92,7 +92,9 @@ function mapBooking(booking) {
     mongoId: booking._id,
     enq: booking.enquiry?.reference || "",
     cid: String(booking.user?._id || booking.user || ""),
-    cust: booking.customerName,
+    cust: booking.user?.name || booking.customerName,
+    email: booking.user?.email || "",
+    phone: booking.user?.phone || "",
     route: booking.route,
     date: formatDate(booking.movingDate),
     createdAt: booking.createdAt,
@@ -104,13 +106,24 @@ function mapBooking(booking) {
 }
 
 function mapShipment(shipment) {
+  const booking =
+    shipment.booking && typeof shipment.booking === "object"
+      ? shipment.booking
+      : {};
+  const customer = booking.user || {};
   return {
-    cust: shipment.customerName,
+    id: shipment.trackingId,
+    cust: customer.name || shipment.customerName,
+    email: customer.email || "",
+    phone: customer.phone || "",
+    bookingId: booking.reference || "",
+    bookingDate: formatDate(booking.movingDate),
     route: shipment.route,
     st: shipment.stage,
     loc: shipment.location,
     eta: shipment.eta ? new Date(shipment.eta).toISOString().slice(0, 10) : "",
     rem: shipment.remark || "",
+    createdAt: shipment.createdAt,
     h: (shipment.history || []).map((entry) => [
       entry.stage,
       entry.location,
@@ -122,6 +135,8 @@ function mapShipment(shipment) {
 
 function mapEnquiry(enquiry) {
   const quotation = enquiry.quotation;
+  const customer =
+    enquiry.user && typeof enquiry.user === "object" ? enquiry.user : {};
   const quoteLines = (quotation?.lines || []).map((line) => ({
     d: line.description,
     a: line.amount,
@@ -131,9 +146,9 @@ function mapEnquiry(enquiry) {
     id: enquiry.reference || enquiry._id,
     mongoId: enquiry._id,
     cid: String(enquiry.user?._id || enquiry.user || ""),
-    name: enquiry.name,
-    phone: enquiry.phone,
-    email: enquiry.email || "",
+    name: customer.name || enquiry.name,
+    phone: customer.phone || enquiry.phone,
+    email: customer.email || enquiry.email || "",
     from: enquiry.pickup?.city || "",
     fpin: enquiry.pickup?.pin || "",
     to: enquiry.destination?.city || "",

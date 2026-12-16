@@ -7,6 +7,7 @@ import ApiError from "../utils/ApiError.js";
 import asyncHandler from "../utils/asyncHandler.js";
 import { normalizePhone } from "../utils/normalizers.js";
 import { createTrackingId } from "../utils/references.js";
+import { deleteGridFsMedia } from "../middleware/enquiryMediaUpload.js";
 
 const ENQUIRY_STATUSES = [
   "New",
@@ -243,9 +244,13 @@ export const deleteUser = asyncHandler(async (request, response) => {
   }
 
   const bookings = await Booking.find({ user: user._id }).distinct("_id");
+  const mediaReferences = await Enquiry.find({ user: user._id }).distinct(
+    "files"
+  );
   await Shipment.deleteMany({ booking: { $in: bookings } });
   await Booking.deleteMany({ user: user._id });
   await Enquiry.deleteMany({ user: user._id });
+  await deleteGridFsMedia(mediaReferences);
   await User.deleteOne({ _id: user._id });
 
   response.json({
@@ -419,6 +424,7 @@ export const deleteEnquiry = asyncHandler(async (request, response) => {
     );
   }
   await Enquiry.deleteOne({ _id: enquiry._id });
+  await deleteGridFsMedia(enquiry.files);
   response.json({ success: true, data: { deleted: true } });
 });
 
@@ -525,6 +531,14 @@ export const listBookings = asyncHandler(async (_request, response) => {
 
 export const listShipments = asyncHandler(async (_request, response) => {
   const shipments = await Shipment.find()
+    .populate({
+      path: "booking",
+      select: "reference movingDate user",
+      populate: {
+        path: "user",
+        select: "name email phone",
+      },
+    })
     .sort({ createdAt: -1 })
     .lean();
   response.json({ success: true, data: shipments });

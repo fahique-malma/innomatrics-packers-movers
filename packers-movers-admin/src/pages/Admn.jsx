@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import UiIcon from "@shared/components/UiIcon";
+import { getAdminEnquiryMedia } from "@shared/services/api";
 import { useAdminApp } from "../context/useAdminApp";
 import {
   ADMIN_TABS,
@@ -465,6 +466,282 @@ function EnquiryEditForm({ enquiry, onSave, onCancel }) {
   );
 }
 
+function ManagementFilters({
+  id,
+  search,
+  onSearch,
+  status,
+  onStatus,
+  statuses,
+  placeholder,
+}) {
+  return (
+    <div className="admin-management-filters">
+      <label className="admin-management-search" htmlFor={`${id}-search`}>
+        <span>Search</span>
+        <input
+          id={`${id}-search`}
+          type="search"
+          value={search}
+          placeholder={placeholder}
+          onChange={(event) => onSearch(event.target.value)}
+        />
+      </label>
+      {statuses?.length > 0 && (
+        <label htmlFor={`${id}-status`}>
+          <span>Status</span>
+          <select
+            id={`${id}-status`}
+            value={status}
+            onChange={(event) => onStatus(event.target.value)}
+          >
+            <option value="All">All statuses</option>
+            {statuses.map((value) => (
+              <option value={value} key={value}>
+                {value}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+    </div>
+  );
+}
+
+function ManagementPagination({ page, pages, total, onPageChange }) {
+  if (pages <= 1) return null;
+  return (
+    <div className="admin-management-pagination">
+      <span>
+        Page {page} of {pages} · {total} records
+      </span>
+      <div>
+        <button
+          type="button"
+          className="b l s"
+          disabled={page <= 1}
+          onClick={() => onPageChange(page - 1)}
+        >
+          Previous
+        </button>
+        <button
+          type="button"
+          className="b l s"
+          disabled={page >= pages}
+          onClick={() => onPageChange(page + 1)}
+        >
+          Next
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function DetailsDialog({ title, onClose, children }) {
+  useEffect(() => {
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [onClose]);
+
+  return (
+    <div
+      className="admin-detail-backdrop"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <section
+        className="admin-detail-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+      >
+        <header>
+          <h2>{title}</h2>
+          <button type="button" className="b l s" onClick={onClose}>
+            Close
+          </button>
+        </header>
+        <div className="admin-detail-dialog-content">{children}</div>
+      </section>
+    </div>
+  );
+}
+
+function CopyIdButton({ value, onCopied, onError }) {
+  const copy = async () => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        try {
+          await navigator.clipboard.writeText(value);
+          onCopied();
+          return;
+        } catch {
+          // Use the browser fallback when clipboard permission is denied.
+        }
+      }
+      const input = document.createElement("textarea");
+      input.value = value;
+      input.setAttribute("readonly", "");
+      input.style.position = "fixed";
+      input.style.opacity = "0";
+      document.body.appendChild(input);
+      input.select();
+      const copied = document.execCommand("copy");
+      input.remove();
+      if (!copied) throw new Error("Clipboard access is unavailable.");
+      onCopied();
+    } catch {
+      onError();
+    }
+  };
+
+  return (
+    <button type="button" className="b l s" onClick={copy}>
+      Copy ID
+    </button>
+  );
+}
+
+function getMediaUrl(value) {
+  if (typeof value !== "string" || !value.trim()) return "";
+  const source = value.trim();
+  try {
+    const url = new URL(source, window.location.origin);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return "";
+    if (!/^https?:\/\//i.test(source) && !source.startsWith("/")) return "";
+    return url.href;
+  } catch {
+    return "";
+  }
+}
+
+function parseGridFsReference(value) {
+  if (!value.startsWith("gridfs:")) return null;
+  const [fileId, encodedName, contentType] = value.slice(7).split("|");
+  if (!/^[a-f\d]{24}$/i.test(fileId || "")) return null;
+  let name = fileId;
+  try {
+    name = decodeURIComponent(encodedName || fileId);
+  } catch {
+    name = encodedName || fileId;
+  }
+  return { fileId, name, contentType: contentType || "" };
+}
+
+function InventoryMediaItem({ enquiryId, name, url, fileId, contentType }) {
+  const [mediaUrl, setMediaUrl] = useState(url);
+  const [mediaError, setMediaError] = useState("");
+
+  useEffect(() => {
+    if (!fileId) return undefined;
+    let active = true;
+    let objectUrl = "";
+    getAdminEnquiryMedia(enquiryId, fileId)
+      .then((blob) => {
+        if (!active) return;
+        const mediaBlob =
+          blob.type || !contentType
+            ? blob
+            : blob.slice(0, blob.size, contentType);
+        objectUrl = URL.createObjectURL(mediaBlob);
+        setMediaUrl(objectUrl);
+      })
+      .catch((error) => {
+        if (active) {
+          setMediaError(
+            error instanceof Error ? error.message : "Media could not be loaded."
+          );
+        }
+      });
+
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [contentType, enquiryId, fileId]);
+
+  const isVideo =
+    contentType.startsWith("video/") ||
+    /\.(mp4|webm|ogg|mov|m4v)(?:$|[?#])/i.test(url || name);
+
+  return (
+    <article className="admin-media-item">
+      {mediaUrl ? (
+        isVideo ? (
+          <video controls preload="metadata">
+            <source src={mediaUrl} type={contentType || undefined} />
+            Your browser does not support video playback.
+          </video>
+        ) : (
+          <a href={mediaUrl} target="_blank" rel="noreferrer">
+            <img src={mediaUrl} alt={name} loading="lazy" />
+          </a>
+        )
+      ) : mediaError ? (
+        <p className="admin-media-error" role="alert">{mediaError}</p>
+      ) : (
+        <p className="mu" role="status">Loading media...</p>
+      )}
+      {mediaUrl && (
+        <div>
+          <span title={name}>{name.split(/[\\/]/).pop()}</span>
+          <a href={mediaUrl} target="_blank" rel="noreferrer">
+            Open
+          </a>
+          <a href={mediaUrl} download={name.split(/[\\/]/).pop()}>
+            Download
+          </a>
+        </div>
+      )}
+    </article>
+  );
+}
+
+function InventoryMediaGallery({ files, enquiryId }) {
+  const media = files
+    .map((name) => ({
+      name,
+      url: getMediaUrl(name),
+      gridfs: parseGridFsReference(name),
+    }))
+    .filter((file) => file.url || file.gridfs);
+  const filenames = files.filter(
+    (file) => !getMediaUrl(file) && !parseGridFsReference(file)
+  );
+
+  return (
+    <div className="c w admin-inventory-media">
+      <h3>Photos and videos</h3>
+      {media.length > 0 ? (
+        <div className="admin-media-gallery">
+          {media.map(({ name, url, gridfs }) => (
+            <InventoryMediaItem
+              key={gridfs?.fileId || `${name}-${url}`}
+              enquiryId={enquiryId}
+              name={gridfs?.name || name}
+              url={url}
+              fileId={gridfs?.fileId}
+              contentType={gridfs?.contentType}
+            />
+          ))}
+        </div>
+      ) : (
+        <p className="mu">No media URLs are available for this record.</p>
+      )}
+      {filenames.length > 0 && (
+        <p className="admin-media-note">
+          This record contains filenames only. Its file contents were not
+          stored, so these items cannot be previewed or downloaded.
+        </p>
+      )}
+    </div>
+  );
+}
+
 function ShipmentUpdater({ shipId, shipment, onSave }) {
   const [shipStage, setShipStage] = useState(shipment.st);
   const [shipLoc, setShipLoc] = useState(shipment.loc);
@@ -611,7 +888,13 @@ const Admn = ({ section = "dashboard" }) => {
   const [statusFilter, setStatusFilter] = useState("All");
   const [requestTypeFilter, setRequestTypeFilter] = useState("All");
   const [searchTerm, setSearchTerm] = useState("");
+  const [managementSearch, setManagementSearch] = useState("");
+  const [managementStatus, setManagementStatus] = useState("All");
+  const [managementPage, setManagementPage] = useState(1);
   const [showPreview, setShowPreview] = useState(false);
+  const [inventoryDetailsOpen, setInventoryDetailsOpen] = useState(false);
+  const [quotationDetailsOpen, setQuotationDetailsOpen] = useState(false);
+  const [shipmentDetailsOpen, setShipmentDetailsOpen] = useState(false);
   const [quoteErr, setQuoteErr] = useState("");
   const [previewInvoiceId, setPreviewInvoiceId] = useState("");
   const [settingsDraft, setSettingsDraft] = useState(() => ({
@@ -633,6 +916,7 @@ const Admn = ({ section = "dashboard" }) => {
   });
   const [passwordError, setPasswordError] = useState("");
   const [editingEnquiryId, setEditingEnquiryId] = useState("");
+  const openInventoryAfterNavigationRef = useRef(false);
 
   useEffect(() => {
     setSettingsDraft({
@@ -650,6 +934,19 @@ const Admn = ({ section = "dashboard" }) => {
       phone: adminUser?.phone || "",
     });
   }, [adminUser]);
+
+  useEffect(() => {
+    setManagementPage(1);
+  }, [managementSearch, managementStatus]);
+
+  useEffect(() => {
+    setInventoryDetailsOpen(
+      section === "inventory" && openInventoryAfterNavigationRef.current
+    );
+    openInventoryAfterNavigationRef.current = false;
+    setQuotationDetailsOpen(false);
+    setShipmentDetailsOpen(false);
+  }, [section]);
 
   const activeShipmentId = shipments[adminShipId]
     ? adminShipId
@@ -684,8 +981,6 @@ const Admn = ({ section = "dashboard" }) => {
     }
   };
 
-  const selectedEnquiry =
-    enquiries.find((e) => e.id === selectedEnquiryId) || enquiries[0] || null;
   const previewInvoice =
     bookings.find((booking) => booking.id === previewInvoiceId) ||
     (previewInvoiceId === "sample"
@@ -724,6 +1019,80 @@ const Admn = ({ section = "dashboard" }) => {
     });
   }, [enquiries, requestTypeFilter, searchTerm, statusFilter]);
 
+  const inventoryRecords = useMemo(
+    () =>
+      enquiries.filter(
+        (enquiry) =>
+          enquiry.source !== "Contact" &&
+          (Object.values(enquiry.inv || {}).some((quantity) => Number(quantity) > 0) ||
+            enquiry.files?.length > 0)
+      ),
+    [enquiries]
+  );
+  const quotationRecords = useMemo(
+    () => enquiries.filter((enquiry) => enquiry.source !== "Contact"),
+    [enquiries]
+  );
+  const shipmentRecords = useMemo(
+    () =>
+      Object.entries(shipments).map(([id, shipment]) => ({
+        ...shipment,
+        id,
+      })),
+    [shipments]
+  );
+  const filterManagementRecords = (records, getStatus, getSearchText) => {
+    const search = managementSearch.trim().toLowerCase();
+    return records.filter(
+      (record) =>
+        (managementStatus === "All" ||
+          getStatus(record) === managementStatus) &&
+        (!search || getSearchText(record).toLowerCase().includes(search))
+    );
+  };
+  const inventoryMatches = filterManagementRecords(
+    inventoryRecords,
+    (record) => record.status,
+    (record) =>
+      `${record.name} ${record.email} ${record.phone} ${record.id} ${record.route}`
+  );
+  const quotationMatches = filterManagementRecords(
+    quotationRecords,
+    (record) => record.status,
+    (record) =>
+      `${record.name} ${record.email} ${record.phone} ${record.id} ${record.quote?.id || ""} ${record.route}`
+  );
+  const shipmentMatches = filterManagementRecords(
+    shipmentRecords,
+    (record) => SHIPMENT_STAGES[record.st] || "",
+    (record) =>
+      `${record.cust} ${record.email} ${record.phone} ${record.id} ${record.bookingId} ${record.route} ${record.loc}`
+  );
+  const managementPages = Math.max(
+    1,
+    Math.ceil(
+      (section === "inventory"
+        ? inventoryMatches.length
+        : section === "quotations"
+          ? quotationMatches.length
+          : shipmentMatches.length) / 10
+    )
+  );
+  const currentManagementPage = Math.min(managementPage, managementPages);
+  const pageRecords = (records) =>
+    records.slice(
+      (currentManagementPage - 1) * 10,
+      currentManagementPage * 10
+    );
+  const selectedInventory =
+    inventoryMatches.find((record) => record.id === selectedEnquiryId) ||
+    inventoryMatches[0] ||
+    null;
+  const selectedQuotation =
+    quotationMatches.find((record) => record.id === selectedEnquiryId) ||
+    quotationMatches[0] ||
+    null;
+
   const handleOpenEnquiry = (id, to) => {
     setSelectedEnquiryId(id);
     setEditingEnquiryId("");
@@ -735,6 +1104,8 @@ const Admn = ({ section = "dashboard" }) => {
   const handleEditEnquiry = (enquiry) => {
     setSelectedEnquiryId(enquiry.id);
     setEditingEnquiryId(enquiry.id);
+    openInventoryAfterNavigationRef.current = true;
+    setInventoryDetailsOpen(true);
     setShowPreview(false);
     setQuoteErr("");
     navigate("/admin/inventory");
@@ -912,14 +1283,21 @@ const Admn = ({ section = "dashboard" }) => {
         );
 
       case "inventory": {
+        const selectedEnquiry = selectedInventory;
         if (!selectedEnquiry) {
           return (
             <>
               <h1>Inventory and details</h1>
-              <p className="mu">
-                Inventory details will appear here after a customer submits an
-                enquiry.
-              </p>
+              {enquiryLoading ? (
+                <p className="mu" role="status">Loading inventory records...</p>
+              ) : enquiryError ? (
+                <div>
+                  <p className="er">{enquiryError}</p>
+                  <button type="button" className="b s" onClick={refreshEnquiries}>Retry</button>
+                </div>
+              ) : (
+                <p className="mu">No inventory records have been submitted.</p>
+              )}
             </>
           );
         }
@@ -932,92 +1310,136 @@ const Admn = ({ section = "dashboard" }) => {
         return (
           <>
             <h1>Inventory and details</h1>
-            <label htmlFor="admin-enq-sel-inv">Enquiry</label>
-            <select
-              id="admin-enq-sel-inv"
-              value={selectedEnquiry.id}
-              onChange={(e) => {
-                setSelectedEnquiryId(e.target.value);
-                setEditingEnquiryId("");
-                setShowPreview(false);
-              }}
-            >
-              {enquiries.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.id} · {e.name} · {e.status}
-                </option>
-              ))}
-            </select>
-
-            <EnquiryDetailsCard enquiry={selectedEnquiry} />
-            {editingEnquiryId === selectedEnquiry.id && (
-              <EnquiryEditForm
-                enquiry={selectedEnquiry}
-                onSave={updateEnquiry}
-                onCancel={() => setEditingEnquiryId("")}
-              />
-            )}
-
-            <div className="c w">
-              <h3>Inventory</h3>
-              {items.length ? (
-                <div className="tw">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Item</th>
-                        <th>Quantity</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {items.map(([item, qty]) => (
-                        <tr key={item}>
-                          <td data-label="Item">{item}</td>
-                          <td data-label="Quantity">{qty}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+            <section className="c w admin-management-panel">
+              <div className="admin-management-heading">
+                <div>
+                  <h3>Submitted inventory</h3>
+                  <p className="mu">Customer enquiries with item counts or attached media.</p>
                 </div>
-              ) : (
-                <p className="mu">No items recorded.</p>
-              )}
-            </div>
-
-            <div className="c w" style={{ marginTop: "14px" }}>
-              <h3>Photos and videos</h3>
-              {files.length ? (
+                <span className="tag">{inventoryMatches.length} records</span>
+              </div>
+              <ManagementFilters
+                id="inventory"
+                search={managementSearch}
+                onSearch={setManagementSearch}
+                status={managementStatus}
+                onStatus={setManagementStatus}
+                statuses={["New", "Contacted", "Quotation Sent", "Confirmed", "In Progress", "Completed", "Cancelled", "Quoted", "Booked"]}
+                placeholder="Search name, email, phone or inventory ID"
+              />
+              {enquiryLoading && <p className="mu" role="status">Refreshing inventory...</p>}
+              {enquiryError && <p className="er" role="alert">{enquiryError}</p>}
+              {inventoryMatches.length ? (
                 <>
-                  {files.map((fileName) => (
-                    <div className="it" key={fileName}>
-                      <span className="icon-label">
-                        <UiIcon name="attachment" size={15} />
-                        {fileName}
-                      </span>
-                      <span className="mu">File name only</span>
-                    </div>
-                  ))}
-                  <p className="mu">
-                    Only file names are kept. The files themselves are not
-                    uploaded or stored here.
-                  </p>
+                  <div className="tw admin-table-wrap">
+                    <table className="admin-data-table">
+                      <thead>
+                        <tr>
+                          <th>Customer</th>
+                          <th>Email</th>
+                          <th>Phone</th>
+                          <th>Inventory ID</th>
+                          <th>Submitted</th>
+                          <th>Status</th>
+                          <th>Details</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {pageRecords(inventoryMatches).map((record) => (
+                          <tr key={record.id}>
+                            <td data-label="Customer"><strong>{record.name}</strong></td>
+                            <td data-label="Email">{record.email || "—"}</td>
+                            <td data-label="Phone">{record.phone || "—"}</td>
+                            <td data-label="Inventory ID">{record.id}</td>
+                            <td data-label="Submitted">{record.submittedAt}</td>
+                            <td data-label="Status"><span className={`tag st-${record.status.replace(/\s+/g, "-")}`}>{record.status}</span></td>
+                            <td data-label="Details">
+                              <button type="button" className="b s" onClick={() => {
+                                setSelectedEnquiryId(record.id);
+                                setEditingEnquiryId("");
+                                setInventoryDetailsOpen(true);
+                              }}>View Details</button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <ManagementPagination
+                    page={currentManagementPage}
+                    pages={managementPages}
+                    total={inventoryMatches.length}
+                    onPageChange={setManagementPage}
+                  />
                 </>
               ) : (
-                <p className="mu">No files were selected for this enquiry.</p>
+                <p className="mu admin-management-empty">No inventory records match your search.</p>
               )}
-            </div>
+            </section>
+            {inventoryDetailsOpen && (
+              <DetailsDialog
+                title={`Inventory · ${selectedEnquiry.id}`}
+                onClose={() => setInventoryDetailsOpen(false)}
+              >
+                <EnquiryDetailsCard enquiry={selectedEnquiry} />
+                {editingEnquiryId === selectedEnquiry.id && (
+                  <EnquiryEditForm
+                    enquiry={selectedEnquiry}
+                    onSave={updateEnquiry}
+                    onCancel={() => setEditingEnquiryId("")}
+                  />
+                )}
+                <div className="c w">
+                  <h3>Inventory</h3>
+                  {items.length ? (
+                    <div className="tw">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Item</th>
+                            <th>Quantity</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {items.map(([item, qty]) => (
+                            <tr key={item}>
+                              <td data-label="Item">{item}</td>
+                              <td data-label="Quantity">{qty}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : (
+                    <p className="mu">No items recorded.</p>
+                  )}
+                </div>
+                <InventoryMediaGallery
+                  files={files}
+                  enquiryId={selectedEnquiry.mongoId}
+                />
+              </DetailsDialog>
+            )}
           </>
         );
       }
 
       case "quotations": {
+        const selectedEnquiry = selectedQuotation;
         if (!selectedEnquiry) {
           return (
             <>
               <h1>Quotations</h1>
-              <p className="mu">
-                Quotations can be prepared after a customer submits an enquiry.
-              </p>
+              {enquiryLoading ? (
+                <p className="mu" role="status">Loading quotations...</p>
+              ) : enquiryError ? (
+                <div>
+                  <p className="er">{enquiryError}</p>
+                  <button type="button" className="b s" onClick={refreshEnquiries}>Retry</button>
+                </div>
+              ) : (
+                <p className="mu">No quotations or enquiries are available.</p>
+              )}
             </>
           );
         }
@@ -1055,26 +1477,99 @@ const Admn = ({ section = "dashboard" }) => {
         return (
           <>
             <h1>Quotations</h1>
-            <label htmlFor="admin-enq-sel-q">Enquiry</label>
-            <select
-              id="admin-enq-sel-q"
-              value={selectedEnquiry.id}
-              onChange={(e) => {
-                setSelectedEnquiryId(e.target.value);
-                setShowPreview(false);
-                setQuoteErr("");
-              }}
-            >
-              {enquiries.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.id} · {e.name} · {e.status}
-                </option>
-              ))}
-            </select>
+            <section className="c w admin-management-panel">
+              <div className="admin-management-heading">
+                <div>
+                  <h3>Quotation requests</h3>
+                  <p className="mu">Review moving requests, quotation amounts, and current status.</p>
+                </div>
+                <span className="tag">{quotationMatches.length} records</span>
+              </div>
+              <ManagementFilters
+                id="quotation"
+                search={managementSearch}
+                onSearch={setManagementSearch}
+                status={managementStatus}
+                onStatus={setManagementStatus}
+                statuses={["New", "Contacted", "Quotation Sent", "Confirmed", "In Progress", "Completed", "Cancelled", "Quoted", "Booked"]}
+                placeholder="Search customer, quotation ID or route"
+              />
+              {enquiryLoading && <p className="mu" role="status">Refreshing quotations...</p>}
+              {enquiryError && <p className="er" role="alert">{enquiryError}</p>}
+              {quotationMatches.length ? (
+                <>
+                  <div className="tw admin-table-wrap">
+                    <table className="admin-data-table">
+                      <thead>
+                        <tr>
+                          <th>Customer</th>
+                          <th>Email</th>
+                          <th>Phone</th>
+                          <th>Quotation ID</th>
+                          <th>Moving details</th>
+                          <th>Amount</th>
+                          <th>Status</th>
+                          <th>Submitted</th>
+                          <th>Details</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {pageRecords(quotationMatches).map((record) => (
+                          <tr key={record.id}>
+                            <td data-label="Customer"><strong>{record.name}</strong></td>
+                            <td data-label="Email">{record.email || "—"}</td>
+                            <td data-label="Phone">{record.phone || "—"}</td>
+                            <td data-label="Quotation ID">{record.quote?.id || "Not prepared"}</td>
+                            <td data-label="Moving details">{record.route} · {record.date}</td>
+                            <td data-label="Amount">{record.quote ? formatINR(record.quote.total) : "—"}</td>
+                            <td data-label="Status">
+                              <div className="admin-quote-status">
+                                <span className={`tag st-${record.status.replace(/\s+/g, "-")}`}>{record.status}</span>
+                              <select
+                                aria-label={`Status for ${record.id}`}
+                                value={record.status}
+                                onChange={(event) => updateEnquiryStatus(record.mongoId, event.target.value)}
+                              >
+                                {["New", "Contacted", "Quotation Sent", "Confirmed", "In Progress", "Completed", "Cancelled", ...(record.status === "Quoted" || record.status === "Booked" ? [record.status] : [])].map((status) => (
+                                  <option key={status} value={status}>{status}</option>
+                                ))}
+                              </select>
+                              </div>
+                            </td>
+                            <td data-label="Submitted">{record.submittedAt}</td>
+                            <td data-label="Details">
+                              <button type="button" className="b s" onClick={() => {
+                                setSelectedEnquiryId(record.id);
+                                setShowPreview(false);
+                                setQuoteErr("");
+                                setQuotationDetailsOpen(true);
+                              }}>View Details</button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <ManagementPagination
+                    page={currentManagementPage}
+                    pages={managementPages}
+                    total={quotationMatches.length}
+                    onPageChange={setManagementPage}
+                  />
+                </>
+              ) : (
+                <p className="mu admin-management-empty">No quotation requests match your search.</p>
+              )}
+            </section>
 
-            <EnquiryDetailsCard enquiry={selectedEnquiry} />
+            {quotationDetailsOpen && (
+              <DetailsDialog
+                title={`Quotation · ${selectedEnquiry.id}`}
+                onClose={() => setQuotationDetailsOpen(false)}
+              >
+                <EnquiryDetailsCard enquiry={selectedEnquiry} />
 
-            <div className="c w admin-staff-estimate">
+                <div className="c w admin-staff-estimate">
               <span className="tag">Internal · staff only</span>
               <h3>Planning estimate</h3>
               <p className="mu">
@@ -1084,9 +1579,9 @@ const Admn = ({ section = "dashboard" }) => {
               <strong>
                 {formatINR(staffEstimate.lo)} – {formatINR(staffEstimate.hi)}
               </strong>
-            </div>
+                </div>
 
-            <div className="c w">
+                <div className="c w">
               <h3>Quotation</h3>
               {lines.map((line, idx) => (
                 <div className="r2" style={{ marginBottom: "8px" }} key={idx}>
@@ -1198,10 +1693,10 @@ const Admn = ({ section = "dashboard" }) => {
                   Approve and convert to booking
                 </button>
               )}
-            </div>
+                </div>
 
-            {showPreview && (
-              <div className="sheet" style={{ marginTop: "14px" }}>
+                {showPreview && (
+                  <div className="sheet" style={{ marginTop: "14px" }}>
                 <h2 style={{ color: "#14284b" }}>{brand} · Quotation</h2>
                 <p>
                   For {selectedEnquiry.name} · {selectedEnquiry.route} ·{" "}
@@ -1233,7 +1728,9 @@ const Admn = ({ section = "dashboard" }) => {
                 <p style={{ fontSize: "12px" }}>
                   On-screen preview only. No PDF file is created.
                 </p>
-              </div>
+                  </div>
+                )}
+              </DetailsDialog>
             )}
           </>
         );
@@ -1244,8 +1741,8 @@ const Admn = ({ section = "dashboard" }) => {
           <>
             <h1>Bookings</h1>
             {bookings.length ? (
-              <div className="tw">
-                <table>
+              <div className="tw admin-table-wrap">
+                <table className="admin-data-table">
                   <thead>
                     <tr>
                       <th>Booking</th>
@@ -1260,7 +1757,9 @@ const Admn = ({ section = "dashboard" }) => {
                   <tbody>
                     {bookings.map((b) => (
                       <tr key={b.id}>
-                        <td data-label="Booking">{b.id}</td>
+                        <td data-label="Booking">
+                          <span className="admin-copy-value">{b.id}<CopyIdButton value={b.id} onCopied={() => showToast("Copied successfully")} onError={() => showToast("Unable to copy this ID.")} /></span>
+                        </td>
                         <td data-label="Enquiry">{b.enq}</td>
                         <td data-label="Customer">{b.cust}</td>
                         <td data-label="Route">{b.route}</td>
@@ -1268,12 +1767,15 @@ const Admn = ({ section = "dashboard" }) => {
                         <td data-label="Quote">{formatINR(b.amt || 0)}</td>
                         <td data-label="Tracking ID">
                           {b.tid ? (
-                            <Link
-                              to="/admin/shipments"
-                              onClick={() => setAdminShipId(b.tid)}
-                            >
-                              <b>{b.tid}</b>
-                            </Link>
+                            <span className="admin-copy-value">
+                              <Link
+                                to="/admin/shipments"
+                                onClick={() => setAdminShipId(b.tid)}
+                              >
+                                <b>{b.tid}</b>
+                              </Link>
+                              <CopyIdButton value={b.tid} onCopied={() => showToast("Copied successfully")} onError={() => showToast("Unable to copy this ID.")} />
+                            </span>
                           ) : (
                             <button
                               type="button"
@@ -1298,79 +1800,159 @@ const Admn = ({ section = "dashboard" }) => {
         );
 
       case "shipments": {
-        const shipKeys = Object.keys(shipments);
         const sh = activeShipment;
 
         return (
           <>
             <h1>Shipment tracking</h1>
-            {shipKeys.length ? (
-              <>
-                <label htmlFor="admin-ship-sel">Shipment</label>
-                <select
-                  id="admin-ship-sel"
-                  value={activeShipmentId}
-                  onChange={(e) => setAdminShipId(e.target.value)}
-                >
-                  {shipKeys.map((key) => (
-                    <option key={key} value={key}>
-                      {key}
-                    </option>
-                  ))}
-                </select>
-
-                {sh && (
-                  <>
-                    <div className="c w" style={{ margin: "12px 0" }}>
-                      <h3>Shipment details</h3>
-                      <div className="bd">
-                        <div>
-                          <span>Customer</span>
-                          <b>
-                            {activeShipmentEnquiry?.name || sh.cust || "—"}
-                          </b>
-                        </div>
-                        <div>
-                          <span>Mobile</span>
-                          <b>{activeShipmentEnquiry?.phone || "—"}</b>
-                        </div>
-                        <div>
-                          <span>Enquiry</span>
-                          <b>{activeShipmentBooking?.enq || "—"}</b>
-                        </div>
-                        <div>
-                          <span>Booking</span>
-                          <b>{activeShipmentBooking?.id || "—"}</b>
-                        </div>
-                        <div>
-                          <span>Route</span>
-                          <b>{sh.route}</b>
-                        </div>
-                        <div>
-                          <span>Move date</span>
-                          <b>{activeShipmentBooking?.date || "—"}</b>
-                        </div>
-                        <div>
-                          <span>Tracking ID</span>
-                          <b>{activeShipmentId}</b>
-                        </div>
-                      </div>
+            <section className="c w admin-management-panel">
+              <div className="admin-management-heading">
+                <div>
+                  <h3>Shipments</h3>
+                  <p className="mu">Track every booking and update its latest progress.</p>
+                </div>
+                <span className="tag">{shipmentMatches.length} records</span>
+              </div>
+              <ManagementFilters
+                id="shipment"
+                search={managementSearch}
+                onSearch={setManagementSearch}
+                status={managementStatus}
+                onStatus={setManagementStatus}
+                statuses={SHIPMENT_STAGES}
+                placeholder="Search customer, shipment ID, booking ID or route"
+              />
+              {enquiryLoading && <p className="mu" role="status">Refreshing shipments...</p>}
+              {enquiryError && <p className="er" role="alert">{enquiryError}</p>}
+              {shipmentMatches.length ? (
+                <>
+                  <div className="tw admin-table-wrap">
+                    <table className="admin-data-table">
+                      <thead>
+                        <tr>
+                          <th>Shipment ID</th>
+                          <th>Booking ID</th>
+                          <th>Customer</th>
+                          <th>Pickup</th>
+                          <th>Destination</th>
+                          <th>Status</th>
+                          <th>Expected delivery</th>
+                          <th>Details</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {pageRecords(shipmentMatches).map((shipment) => {
+                          const [pickup, destination] = (shipment.route || "").split(" → ");
+                          return (
+                            <tr key={shipment.id}>
+                              <td data-label="Shipment ID"><span className="admin-copy-value"><strong>{shipment.id}</strong><CopyIdButton value={shipment.id} onCopied={() => showToast("Copied successfully")} onError={() => showToast("Unable to copy this ID.")} /></span></td>
+                              <td data-label="Booking ID"><span className="admin-copy-value">{shipment.bookingId || "—"}{shipment.bookingId && <CopyIdButton value={shipment.bookingId} onCopied={() => showToast("Copied successfully")} onError={() => showToast("Unable to copy this ID.")} />}</span></td>
+                              <td data-label="Customer">{shipment.cust || "—"}</td>
+                              <td data-label="Pickup">{pickup || "—"}</td>
+                              <td data-label="Destination">{destination || "—"}</td>
+                              <td data-label="Status"><span className={`tag st-${SHIPMENT_STAGES[shipment.st]?.replace(/\s+/g, "-") || "New"}`}>{SHIPMENT_STAGES[shipment.st] || "Unknown"}</span></td>
+                              <td data-label="Expected delivery">{shipment.eta || "—"}</td>
+                              <td data-label="Details"><button type="button" className="b s" onClick={() => {
+                                setAdminShipId(shipment.id);
+                                setShipmentDetailsOpen(true);
+                              }}>View Details</button></td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  <ManagementPagination
+                    page={currentManagementPage}
+                    pages={managementPages}
+                    total={shipmentMatches.length}
+                    onPageChange={setManagementPage}
+                  />
+                </>
+              ) : (
+                <p className="mu admin-management-empty">
+                  {enquiryLoading ? "Loading shipment records..." : "No shipments match your search."}
+                </p>
+              )}
+            </section>
+            {shipmentRecords.length && sh && shipmentDetailsOpen ? (
+              <DetailsDialog
+                title={`Shipment · ${activeShipmentId}`}
+                onClose={() => setShipmentDetailsOpen(false)}
+              >
+                <div className="c w">
+                  <h3>Shipment details</h3>
+                  <div className="bd">
+                    <div>
+                      <span>Customer</span>
+                      <b>{activeShipmentEnquiry?.name || sh.cust || "—"}</b>
                     </div>
-                    <ShipmentUpdater
-                      key={`${activeShipmentId}-${sh.h.length}`}
-                      shipId={activeShipmentId}
-                      shipment={sh}
-                      onSave={updateShipmentStatus}
-                    />
-                  </>
-                )}
-              </>
-            ) : (
+                    <div>
+                      <span>Mobile</span>
+                      <b>{activeShipmentEnquiry?.phone || sh.phone || "—"}</b>
+                    </div>
+                    <div>
+                      <span>Email</span>
+                      <b>{activeShipmentEnquiry?.email || sh.email || "—"}</b>
+                    </div>
+                    <div>
+                      <span>Enquiry</span>
+                      <b>{activeShipmentBooking?.enq || "—"}</b>
+                    </div>
+                    <div>
+                      <span>Booking</span>
+                      <span className="admin-copy-value">
+                        <b>{sh.bookingId || activeShipmentBooking?.id || "—"}</b>
+                        {(sh.bookingId || activeShipmentBooking?.id) && (
+                          <CopyIdButton
+                            value={sh.bookingId || activeShipmentBooking.id}
+                            onCopied={() => showToast("Copied successfully")}
+                            onError={() => showToast("Unable to copy this ID.")}
+                          />
+                        )}
+                      </span>
+                    </div>
+                    <div>
+                      <span>Route</span>
+                      <b>{sh.route}</b>
+                    </div>
+                    <div>
+                      <span>Move date</span>
+                      <b>{activeShipmentBooking?.date || sh.bookingDate || "—"}</b>
+                    </div>
+                    <div>
+                      <span>Tracking ID</span>
+                      <span className="admin-copy-value">
+                        <b>{activeShipmentId}</b>
+                        <CopyIdButton
+                          value={activeShipmentId}
+                          onCopied={() => showToast("Copied successfully")}
+                          onError={() => showToast("Unable to copy this ID.")}
+                        />
+                      </span>
+                    </div>
+                    <div>
+                      <span>Expected delivery</span>
+                      <b>{sh.eta || "—"}</b>
+                    </div>
+                    <div>
+                      <span>Current location</span>
+                      <b>{sh.loc || "—"}</b>
+                    </div>
+                  </div>
+                </div>
+                <ShipmentUpdater
+                  key={`${activeShipmentId}-${sh.h.length}`}
+                  shipId={activeShipmentId}
+                  shipment={sh}
+                  onSave={updateShipmentStatus}
+                />
+              </DetailsDialog>
+            ) : !shipmentRecords.length ? (
               <p className="mu">
-                Shipment tracking will appear after an enquiry is quoted,
-                approved as a booking, and given a tracking ID.
+                Shipment tracking will appear after a booking is given a tracking ID.
               </p>
-            )}
+            ) : null}
           </>
         );
       }
