@@ -37,10 +37,11 @@ function refreshCookieOptions() {
 }
 
 function setRefreshCookie(response, token, expiresAt, role) {
-  response.cookie(REFRESH_COOKIE_NAMES[role], token, {
-    ...refreshCookieOptions(),
-    maxAge: Math.max(0, expiresAt.getTime() - Date.now()),
-  });
+  const options = refreshCookieOptions();
+  if (role !== "admin") {
+    options.maxAge = Math.max(0, expiresAt.getTime() - Date.now());
+  }
+  response.cookie(REFRESH_COOKIE_NAMES[role], token, options);
 }
 
 function clearRefreshCookie(response, role) {
