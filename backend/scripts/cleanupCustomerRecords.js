@@ -8,6 +8,7 @@ import ContactMessage from "../models/ContactMessage.js";
 import Enquiry from "../models/Enquiry.js";
 import Invoice from "../models/Invoice.js";
 import Shipment from "../models/Shipment.js";
+import User from "../models/User.js";
 import { deleteGridFsMedia } from "../middleware/enquiryMediaUpload.js";
 import { createCustomerRecordCleanupPlan } from "../utils/customerRecordCleanup.js";
 
@@ -56,12 +57,23 @@ async function loadPlan({ enquiryReferences, contactIds }) {
     ? await Booking.find({ enquiry: { $in: enquiryIds } }).lean()
     : [];
   const bookingIds = bookings.map((booking) => booking._id);
-  const [shipments, invoices, contactMessages] = await Promise.all([
-    bookingIds.length
-      ? Shipment.find({ booking: { $in: bookingIds } }).lean()
-      : [],
-    bookingIds.length
-      ? Invoice.find({ booking: { $in: bookingIds } }).lean()
+  const shipments = bookingIds.length
+    ? await Shipment.find({ booking: { $in: bookingIds } }).lean()
+    : [];
+  const invoices = bookingIds.length
+    ? await Invoice.find({ booking: { $in: bookingIds } }).lean()
+    : [];
+  const linkedUserIds = [
+    ...new Set(
+      [...enquiries, ...bookings, ...invoices]
+        .map((record) => record.user)
+        .filter(Boolean)
+        .map(String)
+    ),
+  ];
+  const [users, contactMessages] = await Promise.all([
+    linkedUserIds.length
+      ? User.find({ _id: { $in: linkedUserIds } }).select("_id role").lean()
       : [],
     contactIds.length
       ? ContactMessage.find({
@@ -79,6 +91,7 @@ async function loadPlan({ enquiryReferences, contactIds }) {
     bookings,
     shipments,
     invoices,
+    users,
     contactMessages,
   });
 }
@@ -113,6 +126,20 @@ async function applyPlan({ enquiryReferences, contactIds }) {
             .session(session)
             .lean()
         : [];
+      const linkedUserIds = [
+        ...new Set(
+          [...enquiries, ...bookings, ...invoices]
+            .map((record) => record.user)
+            .filter(Boolean)
+            .map(String)
+        ),
+      ];
+      const users = linkedUserIds.length
+        ? await User.find({ _id: { $in: linkedUserIds } })
+            .select("_id role")
+            .session(session)
+            .lean()
+        : [];
       const contactMessages = contactIds.length
         ? await ContactMessage.find({
             _id: {
@@ -130,6 +157,7 @@ async function applyPlan({ enquiryReferences, contactIds }) {
         bookings,
         shipments,
         invoices,
+        users,
         contactMessages,
       });
 

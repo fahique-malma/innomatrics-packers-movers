@@ -48,18 +48,29 @@ test("cleanup plan includes only selected customer operations and media", () => 
 test("cleanup plan refuses registered-customer records", () => {
   const input = createPlanInput();
   input.bookings[0].user = "registered-user";
+  input.users = [{ _id: "registered-user", role: "user" }];
 
   assert.throws(
     () => createCustomerRecordCleanupPlan(input),
-    /linked to registered customers/
+    /linked to registered customer accounts/
   );
 
   const invoiceUser = createPlanInput();
   invoiceUser.invoices[0].user = "registered-user";
+  invoiceUser.users = [{ _id: "registered-user", role: "user" }];
   assert.throws(
     () => createCustomerRecordCleanupPlan(invoiceUser),
-    /linked to registered customers/
+    /linked to registered customer accounts/
   );
+});
+
+test("cleanup plan allows links to already-removed customer accounts", () => {
+  const input = createPlanInput();
+  input.bookings[0].user = "deleted-account";
+
+  const plan = createCustomerRecordCleanupPlan(input);
+
+  assert.equal(plan.counts.bookings, 2);
 });
 
 test("cleanup plan refuses missing or unrelated linked records", () => {

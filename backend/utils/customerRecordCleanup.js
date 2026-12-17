@@ -28,6 +28,7 @@ export function createCustomerRecordCleanupPlan({
   bookings,
   shipments,
   invoices,
+  users = [],
   contactMessages,
 }) {
   assertUnique(enquiryReferences, "Enquiry references");
@@ -49,28 +50,20 @@ export function createCustomerRecordCleanupPlan({
     "contact message ID"
   );
 
-  if (
-    enquiries.some(
-      (enquiry) =>
-        enquiry.user !== null &&
-        enquiry.user !== undefined &&
-        String(enquiry.user) !== ""
-    ) ||
-    bookings.some(
-      (booking) =>
-        booking.user !== null &&
-        booking.user !== undefined &&
-        String(booking.user) !== ""
-    ) ||
-    invoices.some(
-        (invoice) =>
-          invoice.user !== null &&
-          invoice.user !== undefined &&
-          String(invoice.user) !== ""
-    )
-  ) {
+  const linkedUserIds = new Set(
+    [...enquiries, ...bookings, ...invoices]
+        .map((record) => record.user)
+        .filter(Boolean)
+        .map(String)
+  );
+  if (users.some((user) => !linkedUserIds.has(recordId(user)))) {
     throw new Error(
-      "Cleanup stopped: selected records are linked to registered customers."
+        "Cleanup stopped: a registered customer lookup did not match the selected records."
+    );
+  }
+  if (users.length > 0) {
+    throw new Error(
+        "Cleanup stopped: selected records are linked to registered customer accounts."
     );
   }
 
