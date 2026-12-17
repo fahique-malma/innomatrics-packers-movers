@@ -127,6 +127,34 @@ authorization, user management, content CRUD, enquiries, quotations, bookings,
 shipments, GridFS media uploads, invoices, and logout revocation, then removes
 the temporary database.
 
+## One-time customer test-record cleanup
+
+The admin API intentionally protects enquiries linked to bookings. To remove
+known test enquiries and their linked bookings, shipments, invoices, contact
+messages, and uploaded enquiry media, use the backend cleanup script from the
+backend host. It never deletes users, administrators, or website settings and
+requires an explicit confirmation for deletion.
+
+Run a dry run first:
+
+```powershell
+npm run cleanup:customer-records -- --enquiry ENQ-... --contact 64f...
+```
+
+After confirming the selected records are test data and verifying the printed
+counts, apply the cleanup from the backend host:
+
+```powershell
+$env:CONFIRM_CUSTOMER_RECORD_CLEANUP = "DELETE_SELECTED_CUSTOMER_RECORDS"
+npm run cleanup:customer-records -- --apply --enquiry ENQ-... --contact 64f...
+```
+
+Pass one `--enquiry` per enquiry reference and one `--contact` per contact
+message MongoDB ID. The script runs linked MongoDB deletions in a transaction;
+it refuses records linked to registered customers. It must be deployed to the
+backend host before it can clean production data. Do not run it against a
+database until the dry-run record counts and identities have been checked.
+
 ## API groups
 
 ### Authentication
