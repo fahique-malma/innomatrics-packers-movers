@@ -330,7 +330,7 @@ export async function downloadBusinessDocument(options) {
       bold: true,
       indent: contentWidth * 0.45,
     });
-    addText(`Housing price: ${pdfCurrency(totals.housing)}`, {
+    addText(`Housing charge: ${pdfCurrency(totals.housing)}`, {
       indent: contentWidth * 0.45,
     });
     addText(`Transportation charges: ${pdfCurrency(totals.transportation)}`, {
@@ -431,7 +431,7 @@ export function printBusinessDocument({
         ${inventoryTable}
         ${lines.length ? `<h2>${title === "Quotation" ? "Pricing" : "Pricing details"}</h2><table><thead><tr><th>Description</th><th class="amount">Amount</th></tr></thead><tbody>${renderRows(lines)}</tbody></table>` : ""}
         <section class="totals">
-          <div><span>Housing price</span><b>${escapeHtml(formatCurrency(totals.housing))}</b></div>
+          <div><span>Housing charge</span><b>${escapeHtml(formatCurrency(totals.housing))}</b></div>
           <div><span>Transportation charges</span><b>${escapeHtml(formatCurrency(totals.transportation))}</b></div>
           <div><span>Additional charges</span><b>${escapeHtml(formatCurrency(totals.additional))}</b></div>
           <div><span>Inventory subtotal</span><b>${escapeHtml(formatCurrency(totals.inventory))}</b></div>

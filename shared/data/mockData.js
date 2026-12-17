@@ -286,9 +286,7 @@ export function calculateTransportationCharge({
   toCity = "",
   rates = HOUSE_RATES,
 } = {}) {
-  const configuredRate =
-    rates instanceof Map ? rates.get(houseType) : rates?.[houseType];
-  const baseRate = Number(configuredRate) || 12000;
+  const baseRate = calculateHousingCharge({ houseType, rates }) || 12000;
   const from = String(fromCity || "").trim().toLowerCase();
   const to = String(toCity || "").trim().toLowerCase();
   const distanceKm = getDistanceKm(fromCity, toCity);
@@ -301,6 +299,23 @@ export function calculateTransportationCharge({
           : 1.1 + Math.min(distanceKm, 2500) / 1800
       : 1;
   return Math.round((baseRate * multiplier) / 100) * 100;
+}
+
+export function calculateHousingCharge({
+  houseType = "2 BHK",
+  rates = HOUSE_RATES,
+} = {}) {
+  const configuredRate =
+    rates instanceof Map ? rates.get(houseType) : rates?.[houseType];
+  if (
+    configuredRate !== undefined &&
+    configuredRate !== null &&
+    String(configuredRate).trim() !== ""
+  ) {
+    const amount = Number(configuredRate);
+    if (Number.isFinite(amount) && amount >= 0) return amount;
+  }
+  return Number(HOUSE_RATES[houseType]) || 0;
 }
 
 export function calculateEstimate({

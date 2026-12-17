@@ -13,6 +13,7 @@ import {
   INVENTORY_CATEGORIES,
   PHONE,
   SHIPMENT_STAGES,
+  calculateHousingCharge,
   calculateTransportationCharge,
   formatINR,
   isQuoteSavedMatch,
@@ -848,7 +849,6 @@ export function AdminProvider({ children }) {
 
   const saveQuotation = async (
     enquiryId,
-    housingPrice,
     additionalCharges = []
   ) => {
     const enquiry = enquiries.find((item) => item.id === enquiryId);
@@ -863,13 +863,6 @@ export function AdminProvider({ children }) {
     const inventoryTotal = calculateInventorySubtotal(inventory);
     if (inventoryTotal === null) {
       return "Configure a price for every inventory item before saving this quotation.";
-    }
-    if (
-      String(housingPrice ?? "").trim() === "" ||
-      !Number.isFinite(Number(housingPrice)) ||
-      Number(housingPrice) < 0
-    ) {
-      return "Enter a valid non-negative housing price.";
     }
     if (
       additionalCharges.some(
@@ -891,7 +884,10 @@ export function AdminProvider({ children }) {
             toCity: enquiry.to,
             rates,
           });
-    const housingAmount = Math.round(Number(housingPrice) * 100) / 100;
+    const housingAmount = calculateHousingCharge({
+      houseType: enquiry.type,
+      rates,
+    });
     const cleanAdditionalCharges = additionalCharges.map((charge) => ({
       d: String(charge.d).trim(),
       a: Math.round(Number(charge.a) * 100) / 100,
@@ -915,8 +911,7 @@ export function AdminProvider({ children }) {
     try {
       const payload = await saveAdminQuotationRequest(
         enquiry.mongoId,
-        cleanAdditionalCharges,
-        housingAmount
+        cleanAdditionalCharges
       );
       const updatedEnquiry = mapEnquiry(payload.data, inventoryItems);
       setEnquiries((previous) =>

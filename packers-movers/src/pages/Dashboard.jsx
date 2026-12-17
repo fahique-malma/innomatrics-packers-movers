@@ -6,12 +6,18 @@ import {
   printBusinessDocument,
 } from "@shared/services/printDocument";
 import { useUserApp } from "../context/useUserApp";
-import { BRAND, PHONE, SHIPMENT_STAGES } from "@shared/data/mockData";
+import {
+  BRAND,
+  PHONE,
+  SHIPMENT_STAGES,
+  formatINR,
+} from "@shared/data/mockData";
 
 const Dashboard = () => {
   const navigate = useNavigate();
   const {
     user,
+    userInvoices,
     enquiries,
     bookings,
     shipments,
@@ -389,24 +395,41 @@ const Dashboard = () => {
 
         <div className="c w">
           <h3>Documents</h3>
-          {customerQuotes.length ? (
-            customerQuotes.map((e) => (
-              <div className="it" key={e.quote.id}>
-                <span>
-                  Quotation {e.quote.id}
-                  <br />
-                  <span className="mu">Quotation {e.quote.id}</span>
+          {customerQuotes.map((e) => (
+            <div className="it" key={`quotation-${e.quote.id}`}>
+              <span>
+                Quotation {e.quote.id}
+                <br />
+                <span className="mu">Quotation {e.quote.id}</span>
+              </span>
+              <button
+                type="button"
+                className="b o s"
+                onClick={() => void downloadQuotation(e)}
+              >
+                Download PDF
+              </button>
+            </div>
+          ))}
+          {userInvoices.map((invoice) => (
+            <div className="it" key={`invoice-${invoice.id}`}>
+              <span>
+                Invoice {invoice.invoiceId}
+                <br />
+                <span className="mu">
+                  {invoice.route} · {formatINR(invoice.total)}
                 </span>
-                <button
-                  type="button"
-                  className="b o s"
-                  onClick={() => void downloadQuotation(e)}
-                >
-                  Download PDF
-                </button>
-              </div>
-            ))
-          ) : (
+              </span>
+              <button
+                type="button"
+                className="b o s"
+                onClick={() => setPreviewInvoice(invoice)}
+              >
+                View invoice
+              </button>
+            </div>
+          ))}
+          {!customerQuotes.length && !userInvoices.length && (
             <p className="mu">No documents yet.</p>
           )}
         </div>
@@ -690,7 +713,7 @@ const Dashboard = () => {
                     )}</td>
                   </tr>
                   <tr>
-                    <td data-label="Description">Housing price</td>
+                    <td data-label="Description">Housing charge</td>
                     <td data-label="Amount">{new Intl.NumberFormat("en-IN", {
                       style: "currency",
                       currency: "INR",

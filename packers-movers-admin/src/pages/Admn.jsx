@@ -11,6 +11,7 @@ import PricingSettings from "../components/PricingSettings";
 import {
   ADMIN_TABS,
   SHIPMENT_STAGES,
+  calculateHousingCharge,
   calculateEstimate,
   calculateTransportationCharge,
   formatINR,
@@ -904,7 +905,6 @@ const Admn = ({ section = "dashboard" }) => {
   const [managementStatus, setManagementStatus] = useState("All");
   const [managementPage, setManagementPage] = useState(1);
   const [showPreview, setShowPreview] = useState(false);
-  const [quotationHousingPrice, setQuotationHousingPrice] = useState("0");
   const [quotationAdditionalCharges, setQuotationAdditionalCharges] = useState(
     []
   );
@@ -1156,13 +1156,9 @@ const Admn = ({ section = "dashboard" }) => {
 
   useEffect(() => {
     if (!selectedQuotation) {
-      setQuotationHousingPrice("0");
       setQuotationAdditionalCharges([]);
       return;
     }
-    setQuotationHousingPrice(
-      String(selectedQuotation.quote?.housingAmount ?? 0)
-    );
     setQuotationAdditionalCharges(
       (selectedQuotation.quote?.lines || [])
         .filter((line) => !/^transport(?:ation)?\b/i.test(line.d || ""))
@@ -1170,7 +1166,6 @@ const Admn = ({ section = "dashboard" }) => {
     );
   }, [
     selectedQuotation?.id,
-    selectedQuotation?.quote?.housingAmount,
     selectedQuotation?.quote?.lines,
   ]);
 
@@ -1605,9 +1600,13 @@ const Admn = ({ section = "dashboard" }) => {
               toCity: selectedEnquiry.to,
               rates,
             });
-        const housingPrice = Math.round(Number(quotationHousingPrice) * 100) / 100;
+        const housingPrice = isLocked
+          ? Number(selectedEnquiry.quote?.housingAmount ?? 0)
+          : calculateHousingCharge({
+              houseType: selectedEnquiry.type,
+              rates,
+            });
         const housingPriceValid =
-          String(quotationHousingPrice).trim() !== "" &&
           Number.isFinite(housingPrice) &&
           housingPrice >= 0;
         const additionalChargesValid = quotationAdditionalCharges.every(
@@ -1808,21 +1807,10 @@ const Admn = ({ section = "dashboard" }) => {
 
                 <div className="c w">
                   <h3>Quotation</h3>
-                  <label htmlFor="quotation-housing-price">
-                    Housing price (₹)
-                  </label>
-                  <input
-                    id="quotation-housing-price"
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    disabled={isLocked}
-                    value={quotationHousingPrice}
-                    onChange={(event) => {
-                      setQuoteErr("");
-                      setQuotationHousingPrice(event.target.value);
-                    }}
-                  />
+                  <p className="mu">
+                    Housing charge for {selectedEnquiry.type}, from the
+                    configured house-type rate in Settings.
+                  </p>
                   <h4>Additional charges</h4>
                   {quotationAdditionalCharges.map((charge, index) => (
                     <div
@@ -1898,19 +1886,47 @@ const Admn = ({ section = "dashboard" }) => {
                   >
                     Add additional charge
                   </button>
-                  <p className="admin-quotation-transport-note">
-                    Transportation · {selectedEnquiry.from} →{" "}
-                    {selectedEnquiry.to}: <b>{formatINR(transportTotal)}</b>
-                  </p>
+                  <h4>Pricing breakdown</h4>
+                  <div className="tw admin-table-wrap">
+                    <table className="admin-data-table">
+                      <thead>
+                        <tr><th>Description</th><th>Amount</th></tr>
+                      </thead>
+                      <tbody>
+                        <tr>
+                          <td>Transportation · {selectedEnquiry.from} → {selectedEnquiry.to}</td>
+                          <td>{transportPricingReady ? formatINR(transportTotal) : "—"}</td>
+                        </tr>
+                        <tr>
+                          <td>Housing charge · {selectedEnquiry.type}</td>
+                          <td>{housingPriceValid ? formatINR(housingPrice) : "—"}</td>
+                        </tr>
+                        <tr>
+                          <td>Inventory total</td>
+                          <td>{inventoryTotal === null ? "—" : formatINR(inventoryTotal)}</td>
+                        </tr>
+                        {quotationAdditionalCharges.map((charge, index) => (
+                          <tr key={`editable-charge-${index}`}>
+                            <td>{charge.d || `Additional charge ${index + 1}`}</td>
+                            <td>
+                              {String(charge.a ?? "").trim() !== "" &&
+                              Number.isFinite(Number(charge.a))
+                                ? formatINR(Number(charge.a))
+                                : "—"}
+                            </td>
+                          </tr>
+                        ))}
+                        <tr>
+                          <td><b>Total amount</b></td>
+                          <td><b>{total === null ? "—" : formatINR(total)}</b></td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
               {hasUnpricedQuotationInventory && (
                 <p className="er" role="alert">
                   Inventory pricing is incomplete. Configure a price for every
                   item in Settings before saving or previewing this quotation.
-                </p>
-              )}
-              {!housingPriceValid && (
-                <p className="er" role="alert">
-                  Enter a valid non-negative housing price.
                 </p>
               )}
               {!additionalChargesValid && (
@@ -1942,7 +1958,6 @@ const Admn = ({ section = "dashboard" }) => {
                   onClick={() =>
                     saveQuotation(
                       selectedEnquiry.id,
-                      quotationHousingPrice,
                       quotationAdditionalCharges
                     ).then(setQuoteErr)
                   }
@@ -2045,21 +2060,25 @@ const Admn = ({ section = "dashboard" }) => {
                       </div>
                     </>
                   )}
-                  <h3>Pricing</h3>
+                  <h3>Pricing breakdown</h3>
                   <div className="tw admin-table-wrap">
                     <table className="admin-data-table">
                       <thead><tr><th>Description</th><th>Amount</th></tr></thead>
                       <tbody>
-                        <tr><td>Transportation charges</td><td>{transportPricingReady ? formatINR(transportTotal) : "—"}</td></tr>
-                        <tr><td>Housing price</td><td>{housingPriceValid ? formatINR(housingPrice) : "—"}</td></tr>
+                        <tr><td>Transportation · {selectedEnquiry.from} → {selectedEnquiry.to}</td><td>{transportPricingReady ? formatINR(transportTotal) : "—"}</td></tr>
+                        <tr><td>Housing charge · {selectedEnquiry.type}</td><td>{housingPriceValid ? formatINR(housingPrice) : "—"}</td></tr>
                         {quotationAdditionalCharges.map((charge, index) => (
                           <tr key={`pricing-charge-${index}`}>
                             <td>{charge.d}</td>
-                            <td>{Number.isFinite(Number(charge.a)) ? formatINR(Number(charge.a)) : "—"}</td>
+                            <td>
+                              {String(charge.a ?? "").trim() !== "" &&
+                              Number.isFinite(Number(charge.a))
+                                ? formatINR(Number(charge.a))
+                                : "—"}
+                            </td>
                           </tr>
                         ))}
-                        <tr><td>Additional charges total</td><td>{additionalTotal === null ? "—" : formatINR(additionalTotal)}</td></tr>
-                        <tr><td>Inventory subtotal</td><td>{inventoryTotal === null ? "—" : formatINR(inventoryTotal)}</td></tr>
+                        <tr><td>Inventory total</td><td>{inventoryTotal === null ? "—" : formatINR(inventoryTotal)}</td></tr>
                         <tr><td><b>Total amount</b></td><td><b>{total === null ? "—" : formatINR(total)}</b></td></tr>
                       </tbody>
                     </table>
@@ -2624,7 +2643,7 @@ const Admn = ({ section = "dashboard" }) => {
                           </tr>
                         ))}
                         <tr>
-                          <td>Housing price</td>
+                          <td>Housing charge</td>
                           <td>
                             {formatINR(previewInvoice.invoice.housingAmount)}
                           </td>
@@ -2741,7 +2760,7 @@ const Admn = ({ section = "dashboard" }) => {
               }}
             />
             <h3 style={{ marginTop: "16px" }}>
-              Staff planning rates by house type (₹)
+              House-type rates (₹)
             </h3>
             <div className="r2">
               {Object.entries(rates).map(([houseType]) => (
@@ -2767,7 +2786,8 @@ const Admn = ({ section = "dashboard" }) => {
               ))}
             </div>
             <p className="mu">
-              These rates are used for internal planning estimates only.
+              These rates set the housing charge and provide the base for
+              route-based transportation pricing.
             </p>
             <PricingSettings
               draft={settingsDraft}

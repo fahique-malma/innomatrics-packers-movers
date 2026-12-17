@@ -7,7 +7,27 @@ import {
   resolveInventorySubtotal,
   resolveInventoryUnitPrice,
 } from "../../shared/data/pricing.js";
-import { calculateTransportationCharge } from "../../shared/data/mockData.js";
+import {
+  calculateHousingCharge,
+  calculateTransportationCharge,
+} from "../../shared/data/mockData.js";
+
+test("housing charge follows the configured rate for the selected house type", () => {
+  assert.equal(
+    calculateHousingCharge({
+      houseType: "3 BHK",
+      rates: { "3 BHK": 18500 },
+    }),
+    18500
+  );
+  assert.equal(
+    calculateHousingCharge({
+      houseType: "2 BHK",
+      rates: {},
+    }),
+    12000
+  );
+});
 
 test("inventory pricing matches configured items by ID or normalized name", () => {
   const catalog = [{ id: "catalog-1", name: "Sofa", price: 2500 }];

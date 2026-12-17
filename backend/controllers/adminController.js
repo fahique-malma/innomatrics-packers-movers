@@ -7,6 +7,7 @@ import Settings from "../models/Settings.js";
 import Shipment from "../models/Shipment.js";
 import User from "../models/User.js";
 import {
+  calculateHousingCharge,
   calculateTransportationCharge,
   getDistanceKm,
 } from "../../shared/data/mockData.js";
@@ -478,6 +479,12 @@ export const saveQuotation = asyncHandler(async (request, response) => {
   if (!Array.isArray(request.body.lines)) {
     throw new ApiError(422, "Quotation charges must be provided as a list.");
   }
+  if (Object.prototype.hasOwnProperty.call(request.body, "housingAmount")) {
+    throw new ApiError(
+      422,
+      "Housing price is calculated from Settings and cannot be entered manually."
+    );
+  }
   const submittedLines = request.body.lines.map((line) => ({
     description: String(line.description || "").trim(),
     amount: Math.round(Number(line.amount) * 100) / 100,
@@ -495,15 +502,11 @@ export const saveQuotation = asyncHandler(async (request, response) => {
       "Every quotation charge needs a description and a non-negative amount."
     );
   }
-  const housingAmount =
-    request.body.housingAmount === undefined
-      ? 0
-      : Number(request.body.housingAmount);
-  if (!Number.isFinite(housingAmount) || housingAmount < 0) {
-    throw new ApiError(422, "Housing price must be a non-negative amount.");
-  }
-  const roundedHousingAmount = Math.round(housingAmount * 100) / 100;
   const settings = await Settings.findOne({ key: "website" }).lean();
+  const roundedHousingAmount = calculateHousingCharge({
+    houseType: enquiry.houseType,
+    rates: settings?.rates,
+  });
   const configuredItems = settings?.inventoryItems || [];
   const legacyInventoryEntries =
     enquiry.inventory instanceof Map
