@@ -751,6 +751,23 @@
   grid-template-columns: minmax(0, 1fr) minmax(150px, 0.6fr);
 }
 
+.admin-quotation-charge-amount {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.admin-quotation-charge-amount input {
+  min-width: 0;
+  flex: 1;
+}
+
+.admin-quotation-charge-amount button {
+  flex-shrink: 0;
+}
+
 .admin-media-error {
   padding: 16px;
   color: #8c2525;

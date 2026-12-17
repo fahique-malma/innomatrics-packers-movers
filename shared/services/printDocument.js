@@ -35,6 +35,7 @@ function safeImageUrl(value) {
 function getTotals({
   inventory = [],
   inventoryTotal,
+  housingAmount = 0,
   lines = [],
   transportationTotal,
   additionalTotal,
@@ -52,6 +53,7 @@ function getTotals({
     inventory.reduce((sum, item) => sum + (Number(item.totalPrice) || 0), 0);
   const result = {
     inventory: Number(inventoryAmount) || 0,
+    housing: Number(housingAmount) || 0,
     transportation:
       transportationTotal === undefined
         ? transport
@@ -63,7 +65,10 @@ function getTotals({
   };
   result.subtotal =
     subtotal === undefined
-      ? result.inventory + lineTotal
+      ? result.inventory +
+        result.housing +
+        result.transportation +
+        result.additional
       : Number(subtotal) || 0;
   return result;
 }
@@ -325,6 +330,9 @@ export async function downloadBusinessDocument(options) {
       bold: true,
       indent: contentWidth * 0.45,
     });
+    addText(`Housing price: ${pdfCurrency(totals.housing)}`, {
+      indent: contentWidth * 0.45,
+    });
     addText(`Transportation charges: ${pdfCurrency(totals.transportation)}`, {
       indent: contentWidth * 0.45,
     });
@@ -375,6 +383,7 @@ export function printBusinessDocument({
   inventory = [],
   lines = [],
   inventoryTotal,
+  housingAmount = 0,
   transportationTotal,
   additionalTotal,
   subtotal,
@@ -394,6 +403,7 @@ export function printBusinessDocument({
     transportationTotal,
     additionalTotal,
     subtotal,
+    housingAmount,
   });
   const inventoryTable = inventory.length
     ? `
@@ -421,9 +431,10 @@ export function printBusinessDocument({
         ${inventoryTable}
         ${lines.length ? `<h2>${title === "Quotation" ? "Pricing" : "Pricing details"}</h2><table><thead><tr><th>Description</th><th class="amount">Amount</th></tr></thead><tbody>${renderRows(lines)}</tbody></table>` : ""}
         <section class="totals">
-          <div><span>Inventory subtotal</span><b>${escapeHtml(formatCurrency(totals.inventory))}</b></div>
+          <div><span>Housing price</span><b>${escapeHtml(formatCurrency(totals.housing))}</b></div>
           <div><span>Transportation charges</span><b>${escapeHtml(formatCurrency(totals.transportation))}</b></div>
           <div><span>Additional charges</span><b>${escapeHtml(formatCurrency(totals.additional))}</b></div>
+          <div><span>Inventory subtotal</span><b>${escapeHtml(formatCurrency(totals.inventory))}</b></div>
           <div class="grand"><span>Total amount</span><span>${escapeHtml(formatCurrency(total))}</span></div>
         </section>`;
   const safeLogoUrl = safeImageUrl(logoUrl);

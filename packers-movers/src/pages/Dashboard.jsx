@@ -75,7 +75,13 @@ const Dashboard = () => {
       packing: enquiry.pack,
       inventory: enquiry.quote.inventory || [],
       inventoryTotal: enquiry.quote.inventoryTotal ?? 0,
-      lines: [],
+      housingAmount: enquiry.quote.housingAmount || 0,
+      lines: (enquiry.quote.lines || [])
+        .filter((line) => !/transport/i.test(line.d || ""))
+        .map((line) => ({
+          description: line.d,
+          amount: line.a,
+        })),
       transportationTotal:
         enquiry.quote.transportAmount ??
         transportationLines.reduce(
@@ -85,11 +91,6 @@ const Dashboard = () => {
       additionalTotal: (enquiry.quote.lines || [])
         .filter((line) => !/transport/i.test(line.d))
         .reduce((sum, line) => sum + (Number(line.a) || 0), 0),
-      subtotal:
-        (Number(enquiry.quote.total) || 0) -
-        (Number(enquiry.quote.taxAmount) || 0),
-      taxRate: enquiry.quote.taxRate || 0,
-      taxAmount: enquiry.quote.taxAmount || 0,
       total: enquiry.quote.total,
       terms: enquiry.quote.terms || "",
       validity: enquiry.quote.validityDays || 15,
@@ -689,13 +690,33 @@ const Dashboard = () => {
                     )}</td>
                   </tr>
                   <tr>
-                    <td data-label="Description">Additional charges</td>
+                    <td data-label="Description">Housing price</td>
+                    <td data-label="Amount">{new Intl.NumberFormat("en-IN", {
+                      style: "currency",
+                      currency: "INR",
+                      maximumFractionDigits: 2,
+                    }).format(Number(previewQuotation.quote.housingAmount) || 0)}</td>
+                  </tr>
+                  {(previewQuotation.quote.lines || [])
+                    .filter((line) => !/transport/i.test(line.d || ""))
+                    .map((line, index) => (
+                      <tr key={`additional-charge-${index}`}>
+                        <td data-label="Description">{line.d}</td>
+                        <td data-label="Amount">{new Intl.NumberFormat("en-IN", {
+                          style: "currency",
+                          currency: "INR",
+                          maximumFractionDigits: 2,
+                        }).format(Number(line.a) || 0)}</td>
+                      </tr>
+                    ))}
+                  <tr>
+                    <td data-label="Description">Additional charges total</td>
                     <td data-label="Amount">{new Intl.NumberFormat("en-IN", {
                       style: "currency",
                       currency: "INR",
                       maximumFractionDigits: 2,
                     }).format((previewQuotation.quote.lines || [])
-                      .filter((line) => !/transport/i.test(line.d))
+                      .filter((line) => !/transport/i.test(line.d || ""))
                       .reduce((sum, line) => sum + (Number(line.a) || 0), 0))}</td>
                   </tr>
                   <tr>

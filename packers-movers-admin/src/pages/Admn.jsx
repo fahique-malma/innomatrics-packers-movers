@@ -14,7 +14,6 @@ import {
   calculateEstimate,
   calculateTransportationCharge,
   formatINR,
-  isQuoteSavedMatch,
 } from "@shared/data/mockData";
 import {
   calculateInventoryItemTotal,
@@ -905,7 +904,10 @@ const Admn = ({ section = "dashboard" }) => {
   const [managementStatus, setManagementStatus] = useState("All");
   const [managementPage, setManagementPage] = useState(1);
   const [showPreview, setShowPreview] = useState(false);
-  const [quotationTotal, setQuotationTotal] = useState("");
+  const [quotationHousingPrice, setQuotationHousingPrice] = useState("0");
+  const [quotationAdditionalCharges, setQuotationAdditionalCharges] = useState(
+    []
+  );
   const [inventoryDetailsOpen, setInventoryDetailsOpen] = useState(false);
   const [quotationDetailsOpen, setQuotationDetailsOpen] = useState(false);
   const [shipmentDetailsOpen, setShipmentDetailsOpen] = useState(false);
@@ -1051,6 +1053,7 @@ const Admn = ({ section = "dashboard" }) => {
     bookingReference: previewInvoice.id,
     inventory: previewInvoiceInventory,
     inventoryTotal: previewInvoiceInventoryTotal,
+    housingAmount: previewInvoice.invoice.housingAmount,
     lines: previewInvoiceLines.map((line) => ({
       description: line.d,
       amount: line.a,
@@ -1153,35 +1156,22 @@ const Admn = ({ section = "dashboard" }) => {
 
   useEffect(() => {
     if (!selectedQuotation) {
-      setQuotationTotal("");
+      setQuotationHousingPrice("0");
+      setQuotationAdditionalCharges([]);
       return;
     }
-    const inventory = selectedQuotation.quote?.inventory?.length
-      ? selectedQuotation.quote.inventory
-      : selectedQuotation.inventorySnapshot || [];
-    const inventoryTotal = calculateInventorySubtotal(inventory);
-    const transportation =
-      selectedQuotation.quote?.transportAmount ??
-      calculateTransportationCharge({
-        houseType: selectedQuotation.type,
-        fromCity: selectedQuotation.from,
-        toCity: selectedQuotation.to,
-        rates,
-      });
-    setQuotationTotal(
-      selectedQuotation.quote?.total ??
-        (inventoryTotal === null ? "" : inventoryTotal + transportation)
+    setQuotationHousingPrice(
+      String(selectedQuotation.quote?.housingAmount ?? 0)
+    );
+    setQuotationAdditionalCharges(
+      (selectedQuotation.quote?.lines || [])
+        .filter((line) => !/^transport(?:ation)?\b/i.test(line.d || ""))
+        .map((line) => ({ d: line.d, a: line.a }))
     );
   }, [
-    rates,
-    selectedQuotation?.from,
     selectedQuotation?.id,
-    selectedQuotation?.inventorySnapshot,
-    selectedQuotation?.quote?.inventory,
-    selectedQuotation?.quote?.total,
-    selectedQuotation?.quote?.transportAmount,
-    selectedQuotation?.to,
-    selectedQuotation?.type,
+    selectedQuotation?.quote?.housingAmount,
+    selectedQuotation?.quote?.lines,
   ]);
 
   const handleOpenEnquiry = (id, to) => {
@@ -1615,18 +1605,39 @@ const Admn = ({ section = "dashboard" }) => {
               toCity: selectedEnquiry.to,
               rates,
             });
-        const enteredTotal = Number(quotationTotal);
-        const additionalTotal =
-          inventoryTotal !== null && Number.isFinite(enteredTotal)
-            ? Math.round(
-                (enteredTotal - inventoryTotal - transportTotal) * 100
-              ) / 100
-            : null;
+        const housingPrice = Math.round(Number(quotationHousingPrice) * 100) / 100;
+        const housingPriceValid =
+          String(quotationHousingPrice).trim() !== "" &&
+          Number.isFinite(housingPrice) &&
+          housingPrice >= 0;
+        const additionalChargesValid = quotationAdditionalCharges.every(
+          (charge) =>
+            String(charge.d || "").trim() &&
+            String(charge.a ?? "").trim() !== "" &&
+            Number.isFinite(Number(charge.a)) &&
+            Number(charge.a) >= 0
+        );
+        const additionalTotal = additionalChargesValid
+          ? Math.round(
+              quotationAdditionalCharges.reduce(
+                (sum, charge) =>
+                  sum + Math.round(Number(charge.a) * 100) / 100,
+                0
+              ) * 100
+            ) / 100
+          : null;
         const quotationPricing = calculateQuotationPricing({
           inventory: quotationInventory,
           transportAmount: transportTotal,
           additionalCharges:
-            additionalTotal === null ? [] : [additionalTotal],
+            housingPriceValid && additionalTotal !== null
+              ? [
+                  housingPrice,
+                  ...quotationAdditionalCharges.map((charge) =>
+                    Math.round(Number(charge.a) * 100) / 100
+                  ),
+                ]
+              : [],
           taxRate: 0,
         });
         const transportPricingReady = Number.isFinite(transportTotal);
@@ -1634,10 +1645,26 @@ const Admn = ({ section = "dashboard" }) => {
           !hasUnpricedQuotationInventory &&
           inventoryTotal !== null &&
           transportPricingReady &&
+          housingPriceValid &&
           additionalTotal !== null &&
-          additionalTotal >= 0 &&
+          additionalChargesValid &&
           quotationPricing !== null;
         const total = pricingReady ? quotationPricing.total : null;
+        const savedAdditionalCharges = (selectedEnquiry.quote?.lines || [])
+          .filter((line) => !/^transport(?:ation)?\b/i.test(line.d || ""))
+          .map((line) => ({
+            d: String(line.d || "").trim(),
+            a: Math.round(Number(line.a) * 100) / 100,
+          }));
+        const currentAdditionalCharges = quotationAdditionalCharges.map(
+          (charge) => ({
+            d: String(charge.d || "").trim(),
+            a: Math.round(Number(charge.a) * 100) / 100,
+          })
+        );
+        const additionalChargesSaved =
+          JSON.stringify(savedAdditionalCharges) ===
+          JSON.stringify(currentAdditionalCharges);
         const staffEstimate = calculateEstimate({
           houseType: selectedEnquiry.type,
           fromCity: selectedEnquiry.from,
@@ -1650,12 +1677,12 @@ const Admn = ({ section = "dashboard" }) => {
           rates,
         });
         const quotationSaved =
-          isQuoteSavedMatch({
-            ...selectedEnquiry,
-            taxRate: selectedEnquiry.quote?.taxRate ?? 0,
-          }) &&
+          !!selectedEnquiry.quote &&
+          additionalChargesSaved &&
           (isLocked ||
-            (Number(selectedEnquiry.quote?.inventoryTotal) === inventoryTotal &&
+            (Number(selectedEnquiry.quote?.housingAmount || 0) ===
+                housingPrice &&
+              Number(selectedEnquiry.quote?.inventoryTotal) === inventoryTotal &&
               Number(selectedEnquiry.quote?.transportAmount) ===
                 transportTotal &&
               Number(selectedEnquiry.quote?.total) === total));
@@ -1781,19 +1808,96 @@ const Admn = ({ section = "dashboard" }) => {
 
                 <div className="c w">
                   <h3>Quotation</h3>
-                  <label htmlFor="quotation-total">Total quotation amount (₹)</label>
+                  <label htmlFor="quotation-housing-price">
+                    Housing price (₹)
+                  </label>
                   <input
-                    id="quotation-total"
+                    id="quotation-housing-price"
                     type="number"
-                    min="0.01"
+                    min="0"
                     step="0.01"
                     disabled={isLocked}
-                    value={quotationTotal}
+                    value={quotationHousingPrice}
                     onChange={(event) => {
                       setQuoteErr("");
-                      setQuotationTotal(event.target.value);
+                      setQuotationHousingPrice(event.target.value);
                     }}
                   />
+                  <h4>Additional charges</h4>
+                  {quotationAdditionalCharges.map((charge, index) => (
+                    <div
+                      className="r2 admin-quotation-charge-row"
+                      key={`additional-charge-${index}`}
+                    >
+                      <input
+                        disabled={isLocked}
+                        value={charge.d}
+                        maxLength={120}
+                        placeholder="Charge description"
+                        aria-label={`Additional charge ${index + 1} description`}
+                        onChange={(event) => {
+                          setQuoteErr("");
+                          setQuotationAdditionalCharges((current) =>
+                            current.map((item, itemIndex) =>
+                              itemIndex === index
+                                ? { ...item, d: event.target.value }
+                                : item
+                            )
+                          );
+                        }}
+                      />
+                      <div className="admin-quotation-charge-amount">
+                        <input
+                          disabled={isLocked}
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={charge.a}
+                          placeholder="Amount (₹)"
+                          aria-label={`Additional charge ${index + 1} amount`}
+                          onChange={(event) => {
+                            setQuoteErr("");
+                            setQuotationAdditionalCharges((current) =>
+                              current.map((item, itemIndex) =>
+                                itemIndex === index
+                                  ? { ...item, a: event.target.value }
+                                  : item
+                              )
+                            );
+                          }}
+                        />
+                        <button
+                          type="button"
+                          disabled={isLocked}
+                          className="b l s"
+                          aria-label={`Remove additional charge ${index + 1}`}
+                          onClick={() =>
+                            setQuotationAdditionalCharges((current) =>
+                              current.filter(
+                                (_, itemIndex) => itemIndex !== index
+                              )
+                            )
+                          }
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                  <button
+                    type="button"
+                    disabled={isLocked}
+                    className="b l s"
+                    onClick={() => {
+                      setQuoteErr("");
+                      setQuotationAdditionalCharges((current) => [
+                        ...current,
+                        { d: "", a: "" },
+                      ]);
+                    }}
+                  >
+                    Add additional charge
+                  </button>
                   <p className="admin-quotation-transport-note">
                     Transportation · {selectedEnquiry.from} →{" "}
                     {selectedEnquiry.to}: <b>{formatINR(transportTotal)}</b>
@@ -1804,12 +1908,15 @@ const Admn = ({ section = "dashboard" }) => {
                   item in Settings before saving or previewing this quotation.
                 </p>
               )}
-              {additionalTotal !== null && additionalTotal < 0 && (
+              {!housingPriceValid && (
                 <p className="er" role="alert">
-                  The quotation amount must cover the inventory and
-                  transportation totals ({formatINR(
-                    (inventoryTotal || 0) + transportTotal
-                  )} minimum).
+                  Enter a valid non-negative housing price.
+                </p>
+              )}
+              {!additionalChargesValid && (
+                <p className="er" role="alert">
+                  Enter a description and a valid non-negative amount for each
+                  additional charge.
                 </p>
               )}
               <p>
@@ -1833,9 +1940,11 @@ const Admn = ({ section = "dashboard" }) => {
                   className="b"
                   disabled={!pricingReady || !(total > 0)}
                   onClick={() =>
-                    saveQuotation(selectedEnquiry.id, quotationTotal).then(
-                      setQuoteErr
-                    )
+                    saveQuotation(
+                      selectedEnquiry.id,
+                      quotationHousingPrice,
+                      quotationAdditionalCharges
+                    ).then(setQuoteErr)
                   }
                 >
                   Save quotation
@@ -1942,7 +2051,14 @@ const Admn = ({ section = "dashboard" }) => {
                       <thead><tr><th>Description</th><th>Amount</th></tr></thead>
                       <tbody>
                         <tr><td>Transportation charges</td><td>{transportPricingReady ? formatINR(transportTotal) : "—"}</td></tr>
-                        <tr><td>Additional charges</td><td>{additionalTotal === null ? "—" : formatINR(additionalTotal)}</td></tr>
+                        <tr><td>Housing price</td><td>{housingPriceValid ? formatINR(housingPrice) : "—"}</td></tr>
+                        {quotationAdditionalCharges.map((charge, index) => (
+                          <tr key={`pricing-charge-${index}`}>
+                            <td>{charge.d}</td>
+                            <td>{Number.isFinite(Number(charge.a)) ? formatINR(Number(charge.a)) : "—"}</td>
+                          </tr>
+                        ))}
+                        <tr><td>Additional charges total</td><td>{additionalTotal === null ? "—" : formatINR(additionalTotal)}</td></tr>
                         <tr><td>Inventory subtotal</td><td>{inventoryTotal === null ? "—" : formatINR(inventoryTotal)}</td></tr>
                         <tr><td><b>Total amount</b></td><td><b>{total === null ? "—" : formatINR(total)}</b></td></tr>
                       </tbody>
@@ -1998,7 +2114,11 @@ const Admn = ({ section = "dashboard" }) => {
                           packing: selectedEnquiry.pack,
                           inventory: quotationInventory,
                           inventoryTotal,
-                          lines: [],
+                          housingAmount: housingPrice,
+                          lines: quotationAdditionalCharges.map((charge) => ({
+                            description: charge.d,
+                            amount: Number(charge.a),
+                          })),
                           transportationTotal: transportTotal,
                           additionalTotal,
                           total,
@@ -2043,7 +2163,11 @@ const Admn = ({ section = "dashboard" }) => {
                           packing: selectedEnquiry.pack,
                           inventory: quotationInventory,
                           inventoryTotal,
-                          lines: [],
+                          housingAmount: housingPrice,
+                          lines: quotationAdditionalCharges.map((charge) => ({
+                            description: charge.d,
+                            amount: Number(charge.a),
+                          })),
                           transportationTotal: transportTotal,
                           additionalTotal,
                           total,
@@ -2499,6 +2623,12 @@ const Admn = ({ section = "dashboard" }) => {
                             <td>{formatINR(line.a)}</td>
                           </tr>
                         ))}
+                        <tr>
+                          <td>Housing price</td>
+                          <td>
+                            {formatINR(previewInvoice.invoice.housingAmount)}
+                          </td>
+                        </tr>
                         <tr>
                           <td><b>Total amount</b></td>
                           <td><b>{formatINR(previewInvoice.invoice.total)}</b></td>

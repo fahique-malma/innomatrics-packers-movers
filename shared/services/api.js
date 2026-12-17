@@ -379,16 +379,12 @@ export async function getAdminSettings() {
 export async function saveAdminQuotation(
   enquiryId,
   lines,
-  taxRate = 0,
-  distanceKm
+  housingAmount = 0
 ) {
   return request(`/admin/enquiries/${enquiryId}/quotation`, {
     method: "PUT",
     body: {
-      taxRate: Number(taxRate),
-      ...(String(distanceKm ?? "").trim() !== ""
-        ? { distanceKm: Number(distanceKm) }
-        : {}),
+      housingAmount: Number(housingAmount),
       lines: lines.map((line) => ({
         description: line.d,
         amount: Number(line.a),

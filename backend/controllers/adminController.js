@@ -480,7 +480,7 @@ export const saveQuotation = asyncHandler(async (request, response) => {
   }
   const submittedLines = request.body.lines.map((line) => ({
     description: String(line.description || "").trim(),
-    amount: Number(line.amount),
+    amount: Math.round(Number(line.amount) * 100) / 100,
   }));
   if (
     submittedLines.some(
@@ -495,6 +495,14 @@ export const saveQuotation = asyncHandler(async (request, response) => {
       "Every quotation charge needs a description and a non-negative amount."
     );
   }
+  const housingAmount =
+    request.body.housingAmount === undefined
+      ? 0
+      : Number(request.body.housingAmount);
+  if (!Number.isFinite(housingAmount) || housingAmount < 0) {
+    throw new ApiError(422, "Housing price must be a non-negative amount.");
+  }
+  const roundedHousingAmount = Math.round(housingAmount * 100) / 100;
   const settings = await Settings.findOne({ key: "website" }).lean();
   const configuredItems = settings?.inventoryItems || [];
   const legacyInventoryEntries =
@@ -550,7 +558,10 @@ export const saveQuotation = asyncHandler(async (request, response) => {
   const pricing = calculateQuotationPricing({
     inventory,
     transportAmount,
-    additionalCharges: additionalLines.map((line) => line.amount),
+    additionalCharges: [
+      roundedHousingAmount,
+      ...additionalLines.map((line) => line.amount),
+    ],
     taxRate,
   });
   if (!pricing) {
@@ -568,6 +579,7 @@ export const saveQuotation = asyncHandler(async (request, response) => {
     lines,
     inventory,
     inventoryTotal,
+    housingAmount: roundedHousingAmount,
     taxRate,
     taxAmount,
     distanceKm,
@@ -839,6 +851,7 @@ export const createInvoice = asyncHandler(async (request, response) => {
     })),
     inventory: invoiceInventory,
     inventoryTotal,
+    housingAmount: enquiry.quotation?.housingAmount || 0,
     taxRate: enquiry.quotation?.taxRate || 0,
     taxAmount: enquiry.quotation?.taxAmount || 0,
     total: booking.amount,

@@ -186,6 +186,7 @@ function mapBooking(booking) {
            invoiceInventory,
            invoice.inventoryTotal
           ),
+          housingAmount: Number(invoice.housingAmount) || 0,
           taxAmount: invoice.taxAmount || 0,
           taxRate: invoice.taxRate || 0,
           total: invoice.total,
@@ -339,6 +340,7 @@ function mapEnquiry(enquiry, inventoryCatalog = DEFAULT_INVENTORY_ITEMS) {
           lines: quoteLines,
           inventory: quotationInventory,
           inventoryTotal: quotationInventoryTotal,
+          housingAmount: Number(quotation.housingAmount) || 0,
           taxRate: Number(quotation.taxRate) || 0,
           taxAmount: Number(quotation.taxAmount) || 0,
           distanceKm: quotation.distanceKm ?? null,
@@ -844,7 +846,11 @@ export function AdminProvider({ children }) {
     return "";
   };
 
-  const saveQuotation = async (enquiryId, totalAmount) => {
+  const saveQuotation = async (
+    enquiryId,
+    housingPrice,
+    additionalCharges = []
+  ) => {
     const enquiry = enquiries.find((item) => item.id === enquiryId);
     if (!enquiry) return "Enquiry not found.";
     if (enquiry.bookingId) {
@@ -858,9 +864,23 @@ export function AdminProvider({ children }) {
     if (inventoryTotal === null) {
       return "Configure a price for every inventory item before saving this quotation.";
     }
-    const amount = Number(totalAmount);
-    if (!Number.isFinite(amount) || amount <= 0) {
-      return "Enter a quotation total greater than ₹0.";
+    if (
+      String(housingPrice ?? "").trim() === "" ||
+      !Number.isFinite(Number(housingPrice)) ||
+      Number(housingPrice) < 0
+    ) {
+      return "Enter a valid non-negative housing price.";
+    }
+    if (
+      additionalCharges.some(
+        (charge) =>
+          !String(charge.d || "").trim() ||
+          String(charge.a ?? "").trim() === "" ||
+          !Number.isFinite(Number(charge.a)) ||
+          Number(charge.a) < 0
+      )
+    ) {
+      return "Each additional charge needs a description and a non-negative amount.";
     }
     const transportAmount =
       enquiry.quote?.approved && Number.isFinite(Number(enquiry.quote.transportAmount))
@@ -871,32 +891,32 @@ export function AdminProvider({ children }) {
             toCity: enquiry.to,
             rates,
           });
-    const additionalAmount =
-      Math.round((amount - inventoryTotal - transportAmount) * 100) / 100;
-    if (additionalAmount < 0) {
-      return `The quotation total must be at least ${formatINR(
-        inventoryTotal + transportAmount
-      )} to cover inventory and transportation.`;
-    }
+    const housingAmount = Math.round(Number(housingPrice) * 100) / 100;
+    const cleanAdditionalCharges = additionalCharges.map((charge) => ({
+      d: String(charge.d).trim(),
+      a: Math.round(Number(charge.a) * 100) / 100,
+    }));
     const pricing = calculateQuotationPricing({
       inventory,
       transportAmount,
-      additionalCharges: [additionalAmount],
+      additionalCharges: [
+        housingAmount,
+        ...cleanAdditionalCharges.map((charge) => charge.a),
+      ],
       taxRate: 0,
     });
     if (!pricing) {
       return "Quotation pricing contains an invalid amount.";
     }
-    if (pricing.total !== amount) {
-      return "Quotation total could not be calculated accurately. Check the amount and try again.";
+    if (pricing.total <= 0) {
+      return "The quotation total must be greater than ₹0.";
     }
 
-    const cleanLines = [{ d: "Additional charges", a: additionalAmount }];
     try {
       const payload = await saveAdminQuotationRequest(
         enquiry.mongoId,
-        cleanLines,
-        0
+        cleanAdditionalCharges,
+        housingAmount
       );
       const updatedEnquiry = mapEnquiry(payload.data, inventoryItems);
       setEnquiries((previous) =>

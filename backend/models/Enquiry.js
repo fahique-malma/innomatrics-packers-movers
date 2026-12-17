@@ -27,6 +27,7 @@ const quotationSchema = new mongoose.Schema(
     lines: { type: [quotationLineSchema], default: [] },
     inventory: { type: [inventorySnapshotSchema], default: [] },
     inventoryTotal: { type: Number, min: 0, default: 0 },
+    housingAmount: { type: Number, min: 0, default: 0 },
     taxRate: { type: Number, min: 0, max: 100, default: 0 },
     taxAmount: { type: Number, min: 0, default: 0 },
     distanceKm: { type: Number, min: 0, default: null },
