@@ -81,6 +81,9 @@ const Dashboard = () => {
       packing: enquiry.pack,
       inventory: enquiry.quote.inventory || [],
       inventoryTotal: enquiry.quote.inventoryTotal ?? 0,
+      housingDescription:
+        enquiry.quote.housingDescription ||
+        `Housing charge · ${enquiry.type}`,
       housingAmount: enquiry.quote.housingAmount || 0,
       lines: (enquiry.quote.lines || [])
         .filter((line) => !/transport/i.test(line.d || ""))
@@ -713,7 +716,10 @@ const Dashboard = () => {
                     )}</td>
                   </tr>
                   <tr>
-                    <td data-label="Description">Housing charge</td>
+                    <td data-label="Description">
+                      {previewQuotation.quote.housingDescription ||
+                        `Housing charge · ${previewQuotation.type}`}
+                    </td>
                     <td data-label="Amount">{new Intl.NumberFormat("en-IN", {
                       style: "currency",
                       currency: "INR",

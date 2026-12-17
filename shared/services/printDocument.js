@@ -177,6 +177,7 @@ export async function downloadBusinessDocument(options) {
     inventory = [],
     lines = [],
     total,
+    housingDescription,
     terms,
     validity,
     paymentInformation,
@@ -330,9 +331,10 @@ export async function downloadBusinessDocument(options) {
       bold: true,
       indent: contentWidth * 0.45,
     });
-    addText(`Housing charge: ${pdfCurrency(totals.housing)}`, {
-      indent: contentWidth * 0.45,
-    });
+    addText(
+      `${pdfText(housingDescription || "Housing charge")}: ${pdfCurrency(totals.housing)}`,
+      { indent: contentWidth * 0.45 }
+    );
     addText(`Transportation charges: ${pdfCurrency(totals.transportation)}`, {
       indent: contentWidth * 0.45,
     });
@@ -383,6 +385,7 @@ export function printBusinessDocument({
   inventory = [],
   lines = [],
   inventoryTotal,
+  housingDescription,
   housingAmount = 0,
   transportationTotal,
   additionalTotal,
@@ -431,7 +434,7 @@ export function printBusinessDocument({
         ${inventoryTable}
         ${lines.length ? `<h2>${title === "Quotation" ? "Pricing" : "Pricing details"}</h2><table><thead><tr><th>Description</th><th class="amount">Amount</th></tr></thead><tbody>${renderRows(lines)}</tbody></table>` : ""}
         <section class="totals">
-          <div><span>Housing charge</span><b>${escapeHtml(formatCurrency(totals.housing))}</b></div>
+          <div><span>${escapeHtml(housingDescription || "Housing charge")}</span><b>${escapeHtml(formatCurrency(totals.housing))}</b></div>
           <div><span>Transportation charges</span><b>${escapeHtml(formatCurrency(totals.transportation))}</b></div>
           <div><span>Additional charges</span><b>${escapeHtml(formatCurrency(totals.additional))}</b></div>
           <div><span>Inventory subtotal</span><b>${escapeHtml(formatCurrency(totals.inventory))}</b></div>

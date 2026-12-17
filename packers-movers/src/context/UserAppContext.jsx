@@ -193,6 +193,9 @@ function mapUserEnquiry(enquiry, userId, invoice) {
           lines: quoteLines,
           inventory: quotationInventory,
           inventoryTotal,
+          housingDescription:
+            quotation.housingDescription ||
+            `Housing charge · ${enquiry.houseType}`,
           housingAmount: Number(quotation.housingAmount) || 0,
           taxRate: Number(quotation.taxRate) || 0,
           taxAmount: Number(quotation.taxAmount) || 0,
@@ -235,6 +238,7 @@ function mapUserInvoice(invoice) {
     })),
     inventory,
     inventoryTotal: resolveInventorySubtotal(inventory, invoice.inventoryTotal),
+    housingDescription: invoice.housingDescription || "Housing charge",
     housingAmount: Number(invoice.housingAmount) || 0,
     taxRate: Number(invoice.taxRate) || 0,
     taxAmount: Number(invoice.taxAmount) || 0,

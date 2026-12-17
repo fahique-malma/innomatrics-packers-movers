@@ -7,7 +7,6 @@ import Settings from "../models/Settings.js";
 import Shipment from "../models/Shipment.js";
 import User from "../models/User.js";
 import {
-  calculateHousingCharge,
   calculateTransportationCharge,
   getDistanceKm,
 } from "../../shared/data/mockData.js";
@@ -479,12 +478,22 @@ export const saveQuotation = asyncHandler(async (request, response) => {
   if (!Array.isArray(request.body.lines)) {
     throw new ApiError(422, "Quotation charges must be provided as a list.");
   }
-  if (Object.prototype.hasOwnProperty.call(request.body, "housingAmount")) {
+  const housingDescription = String(
+    request.body.housingDescription || ""
+  ).trim();
+  const housingAmount = Number(request.body.housingAmount);
+  if (
+    !housingDescription ||
+    String(request.body.housingAmount ?? "").trim() === "" ||
+    !Number.isFinite(housingAmount) ||
+    housingAmount < 0
+  ) {
     throw new ApiError(
       422,
-      "Housing price is calculated from Settings and cannot be entered manually."
+      "Housing charge needs a description and a non-negative amount."
     );
   }
+  const roundedHousingAmount = Math.round(housingAmount * 100) / 100;
   const submittedLines = request.body.lines.map((line) => ({
     description: String(line.description || "").trim(),
     amount: Math.round(Number(line.amount) * 100) / 100,
@@ -503,10 +512,6 @@ export const saveQuotation = asyncHandler(async (request, response) => {
     );
   }
   const settings = await Settings.findOne({ key: "website" }).lean();
-  const roundedHousingAmount = calculateHousingCharge({
-    houseType: enquiry.houseType,
-    rates: settings?.rates,
-  });
   const configuredItems = settings?.inventoryItems || [];
   const legacyInventoryEntries =
     enquiry.inventory instanceof Map
@@ -582,6 +587,7 @@ export const saveQuotation = asyncHandler(async (request, response) => {
     lines,
     inventory,
     inventoryTotal,
+    housingDescription,
     housingAmount: roundedHousingAmount,
     taxRate,
     taxAmount,
@@ -854,6 +860,7 @@ export const createInvoice = asyncHandler(async (request, response) => {
     })),
     inventory: invoiceInventory,
     inventoryTotal,
+    housingDescription: enquiry.quotation?.housingDescription || "Housing charge",
     housingAmount: enquiry.quotation?.housingAmount || 0,
     taxRate: enquiry.quotation?.taxRate || 0,
     taxAmount: enquiry.quotation?.taxAmount || 0,

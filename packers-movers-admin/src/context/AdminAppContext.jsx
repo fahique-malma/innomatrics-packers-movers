@@ -13,7 +13,6 @@ import {
   INVENTORY_CATEGORIES,
   PHONE,
   SHIPMENT_STAGES,
-  calculateHousingCharge,
   calculateTransportationCharge,
   formatINR,
   isQuoteSavedMatch,
@@ -187,6 +186,7 @@ function mapBooking(booking) {
            invoiceInventory,
            invoice.inventoryTotal
           ),
+          housingDescription: invoice.housingDescription || "Housing charge",
           housingAmount: Number(invoice.housingAmount) || 0,
           taxAmount: invoice.taxAmount || 0,
           taxRate: invoice.taxRate || 0,
@@ -341,6 +341,9 @@ function mapEnquiry(enquiry, inventoryCatalog = DEFAULT_INVENTORY_ITEMS) {
           lines: quoteLines,
           inventory: quotationInventory,
           inventoryTotal: quotationInventoryTotal,
+          housingDescription:
+            quotation.housingDescription ||
+            `Housing charge · ${enquiry.houseType}`,
           housingAmount: Number(quotation.housingAmount) || 0,
           taxRate: Number(quotation.taxRate) || 0,
           taxAmount: Number(quotation.taxAmount) || 0,
@@ -849,6 +852,8 @@ export function AdminProvider({ children }) {
 
   const saveQuotation = async (
     enquiryId,
+    housingDescription,
+    housingPrice,
     additionalCharges = []
   ) => {
     const enquiry = enquiries.find((item) => item.id === enquiryId);
@@ -863,6 +868,14 @@ export function AdminProvider({ children }) {
     const inventoryTotal = calculateInventorySubtotal(inventory);
     if (inventoryTotal === null) {
       return "Configure a price for every inventory item before saving this quotation.";
+    }
+    if (
+      !String(housingDescription || "").trim() ||
+      String(housingPrice ?? "").trim() === "" ||
+      !Number.isFinite(Number(housingPrice)) ||
+      Number(housingPrice) < 0
+    ) {
+      return "The housing charge needs a description and a non-negative amount.";
     }
     if (
       additionalCharges.some(
@@ -884,10 +897,8 @@ export function AdminProvider({ children }) {
             toCity: enquiry.to,
             rates,
           });
-    const housingAmount = calculateHousingCharge({
-      houseType: enquiry.type,
-      rates,
-    });
+    const housingAmount = Math.round(Number(housingPrice) * 100) / 100;
+    const cleanHousingDescription = String(housingDescription).trim();
     const cleanAdditionalCharges = additionalCharges.map((charge) => ({
       d: String(charge.d).trim(),
       a: Math.round(Number(charge.a) * 100) / 100,
@@ -911,7 +922,9 @@ export function AdminProvider({ children }) {
     try {
       const payload = await saveAdminQuotationRequest(
         enquiry.mongoId,
-        cleanAdditionalCharges
+        cleanAdditionalCharges,
+        cleanHousingDescription,
+        housingAmount
       );
       const updatedEnquiry = mapEnquiry(payload.data, inventoryItems);
       setEnquiries((previous) =>
