@@ -219,8 +219,12 @@ router.delete(
 router.put(
   "/enquiries/:id/quotation",
   param("id").isMongoId(),
-  body("housingDescription").trim().isLength({ min: 1, max: 120 }),
-  body("housingAmount").isFloat({ min: 0 }).toFloat(),
+  body("estimateCharge").optional({ values: "null" }).isObject(),
+  body("estimateCharge.description")
+    .optional()
+    .trim()
+    .isLength({ min: 1, max: 120 }),
+  body("estimateCharge.amount").optional().isFloat({ min: 0 }).toFloat(),
   body("lines").isArray({ min: 0 }),
   body("lines.*.description").trim().isLength({ min: 1, max: 200 }),
   body("lines.*.amount").isFloat({ min: 0 }).toFloat(),

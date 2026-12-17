@@ -81,16 +81,25 @@ const Dashboard = () => {
       packing: enquiry.pack,
       inventory: enquiry.quote.inventory || [],
       inventoryTotal: enquiry.quote.inventoryTotal ?? 0,
-      housingDescription:
-        enquiry.quote.housingDescription ||
-        `Housing charge · ${enquiry.type}`,
+      estimateCharge: enquiry.quote.estimateCharge,
+      housingDescription: `Housing charge · ${enquiry.type}`,
       housingAmount: enquiry.quote.housingAmount || 0,
-      lines: (enquiry.quote.lines || [])
-        .filter((line) => !/transport/i.test(line.d || ""))
-        .map((line) => ({
-          description: line.d,
-          amount: line.a,
-        })),
+      lines: [
+        ...(enquiry.quote.estimateCharge
+          ? [
+              {
+                description: enquiry.quote.estimateCharge.d,
+                amount: enquiry.quote.estimateCharge.a,
+              },
+            ]
+          : []),
+        ...(enquiry.quote.lines || [])
+          .filter((line) => !/transport/i.test(line.d || ""))
+          .map((line) => ({
+            description: line.d,
+            amount: line.a,
+          })),
+      ],
       transportationTotal:
         enquiry.quote.transportAmount ??
         transportationLines.reduce(
@@ -99,7 +108,8 @@ const Dashboard = () => {
         ),
       additionalTotal: (enquiry.quote.lines || [])
         .filter((line) => !/transport/i.test(line.d))
-        .reduce((sum, line) => sum + (Number(line.a) || 0), 0),
+        .reduce((sum, line) => sum + (Number(line.a) || 0), 0) +
+        (Number(enquiry.quote.estimateCharge?.a) || 0),
       total: enquiry.quote.total,
       terms: enquiry.quote.terms || "",
       validity: enquiry.quote.validityDays || 15,
@@ -726,6 +736,18 @@ const Dashboard = () => {
                       maximumFractionDigits: 2,
                     }).format(Number(previewQuotation.quote.housingAmount) || 0)}</td>
                   </tr>
+                  {previewQuotation.quote.estimateCharge && (
+                    <tr>
+                      <td data-label="Description">
+                        {previewQuotation.quote.estimateCharge.d}
+                      </td>
+                      <td data-label="Amount">{new Intl.NumberFormat("en-IN", {
+                        style: "currency",
+                        currency: "INR",
+                        maximumFractionDigits: 2,
+                      }).format(Number(previewQuotation.quote.estimateCharge.a) || 0)}</td>
+                    </tr>
+                  )}
                   {(previewQuotation.quote.lines || [])
                     .filter((line) => !/transport/i.test(line.d || ""))
                     .map((line, index) => (
@@ -746,7 +768,8 @@ const Dashboard = () => {
                       maximumFractionDigits: 2,
                     }).format((previewQuotation.quote.lines || [])
                       .filter((line) => !/transport/i.test(line.d || ""))
-                      .reduce((sum, line) => sum + (Number(line.a) || 0), 0))}</td>
+                      .reduce((sum, line) => sum + (Number(line.a) || 0), 0) +
+                      (Number(previewQuotation.quote.estimateCharge?.a) || 0))}</td>
                   </tr>
                   <tr>
                     <td data-label="Description">Inventory subtotal</td>

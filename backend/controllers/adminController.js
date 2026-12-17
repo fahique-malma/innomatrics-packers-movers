@@ -7,6 +7,7 @@ import Settings from "../models/Settings.js";
 import Shipment from "../models/Shipment.js";
 import User from "../models/User.js";
 import {
+  calculateHousingCharge,
   calculateTransportationCharge,
   getDistanceKm,
 } from "../../shared/data/mockData.js";
@@ -478,22 +479,37 @@ export const saveQuotation = asyncHandler(async (request, response) => {
   if (!Array.isArray(request.body.lines)) {
     throw new ApiError(422, "Quotation charges must be provided as a list.");
   }
-  const housingDescription = String(
-    request.body.housingDescription || ""
-  ).trim();
-  const housingAmount = Number(request.body.housingAmount);
   if (
-    !housingDescription ||
-    String(request.body.housingAmount ?? "").trim() === "" ||
-    !Number.isFinite(housingAmount) ||
-    housingAmount < 0
+    request.body.housingDescription !== undefined ||
+    request.body.housingAmount !== undefined
   ) {
     throw new ApiError(
       422,
-      "Housing charge needs a description and a non-negative amount."
+      "Housing charge is determined by Settings; use estimateCharge for extra pricing."
     );
   }
-  const roundedHousingAmount = Math.round(housingAmount * 100) / 100;
+  const submittedEstimateCharge = request.body.estimateCharge;
+  let estimateCharge = null;
+  if (submittedEstimateCharge !== undefined && submittedEstimateCharge !== null) {
+    const description = String(submittedEstimateCharge.description || "").trim();
+    const amount = Number(submittedEstimateCharge.amount);
+    if (
+      !description ||
+      description.length > 120 ||
+      String(submittedEstimateCharge.amount ?? "").trim() === "" ||
+      !Number.isFinite(amount) ||
+      amount < 0
+    ) {
+      throw new ApiError(
+        422,
+        "Estimate charge needs a description and a non-negative amount."
+      );
+    }
+    estimateCharge = {
+      description,
+      amount: Math.round(amount * 100) / 100,
+    };
+  }
   const submittedLines = request.body.lines.map((line) => ({
     description: String(line.description || "").trim(),
     amount: Math.round(Number(line.amount) * 100) / 100,
@@ -512,6 +528,11 @@ export const saveQuotation = asyncHandler(async (request, response) => {
     );
   }
   const settings = await Settings.findOne({ key: "website" }).lean();
+  const housingDescription = `Housing charge · ${enquiry.houseType}`;
+  const roundedHousingAmount = calculateHousingCharge({
+    houseType: enquiry.houseType,
+    rates: settings?.rates,
+  });
   const configuredItems = settings?.inventoryItems || [];
   const legacyInventoryEntries =
     enquiry.inventory instanceof Map
@@ -568,6 +589,7 @@ export const saveQuotation = asyncHandler(async (request, response) => {
     transportAmount,
     additionalCharges: [
       roundedHousingAmount,
+      ...(estimateCharge ? [estimateCharge.amount] : []),
       ...additionalLines.map((line) => line.amount),
     ],
     taxRate,
@@ -587,6 +609,7 @@ export const saveQuotation = asyncHandler(async (request, response) => {
     lines,
     inventory,
     inventoryTotal,
+    estimateCharge,
     housingDescription,
     housingAmount: roundedHousingAmount,
     taxRate,
@@ -860,6 +883,7 @@ export const createInvoice = asyncHandler(async (request, response) => {
     })),
     inventory: invoiceInventory,
     inventoryTotal,
+    estimateCharge: enquiry.quotation?.estimateCharge || null,
     housingDescription: enquiry.quotation?.housingDescription || "Housing charge",
     housingAmount: enquiry.quotation?.housingAmount || 0,
     taxRate: enquiry.quotation?.taxRate || 0,

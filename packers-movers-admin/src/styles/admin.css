@@ -751,6 +751,13 @@
   grid-template-columns: minmax(0, 1fr) minmax(150px, 0.6fr);
 }
 
+.admin-quotation-estimate-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0;
+}
+
 .admin-quotation-charge-amount {
   display: flex;
   align-items: center;

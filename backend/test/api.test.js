@@ -999,11 +999,7 @@ test("creates enquiries, quotations, bookings, shipments, and invoices", async (
   const inventoryOnlyQuotation = await request(app)
     .put(`/api/admin/enquiries/${enquiryId}/quotation`)
     .set("Authorization", `Bearer ${adminToken}`)
-    .send({
-      housingDescription: "Housing charge · 2 BHK",
-      housingAmount: 12000,
-      lines: [],
-    });
+    .send({ lines: [] });
   assert.equal(inventoryOnlyQuotation.status, 200);
   assert.equal(inventoryOnlyQuotation.body.data.quotation.inventoryTotal, 2000);
   assert.equal(inventoryOnlyQuotation.body.data.quotation.transportAmount, 18100);
@@ -1012,7 +1008,7 @@ test("creates enquiries, quotations, bookings, shipments, and invoices", async (
   assert.equal(inventoryOnlyQuotation.body.data.quotation.taxAmount, 0);
   assert.equal(inventoryOnlyQuotation.body.data.quotation.total, 32100);
 
-  const invalidHousingPrice = await request(app)
+  const manualHousingPrice = await request(app)
     .put(`/api/admin/enquiries/${enquiryId}/quotation`)
     .set("Authorization", `Bearer ${adminToken}`)
     .send({
@@ -1020,13 +1016,13 @@ test("creates enquiries, quotations, bookings, shipments, and invoices", async (
       housingAmount: -1,
       lines: [],
     });
-  assert.equal(invalidHousingPrice.status, 422);
+  assert.equal(manualHousingPrice.status, 422);
 
-  const missingHousingDescription = await request(app)
+  const missingEstimateDescription = await request(app)
     .put(`/api/admin/enquiries/${enquiryId}/quotation`)
     .set("Authorization", `Bearer ${adminToken}`)
-    .send({ housingAmount: 12000, lines: [] });
-  assert.equal(missingHousingDescription.status, 422);
+    .send({ estimateCharge: { amount: 12000 }, lines: [] });
+  assert.equal(missingEstimateDescription.status, 422);
 
   const changedRoute = await request(app)
     .patch(`/api/admin/enquiries/${enquiryId}`)
@@ -1038,8 +1034,10 @@ test("creates enquiries, quotations, bookings, shipments, and invoices", async (
     .put(`/api/admin/enquiries/${enquiryId}/quotation`)
     .set("Authorization", `Bearer ${adminToken}`)
     .send({
-      housingDescription: "Custom housing package",
-      housingAmount: 5000,
+      estimateCharge: {
+        description: "Custom estimate package",
+        amount: 5000,
+      },
       lines: [
         { description: "Transportation", amount: 999 },
         { description: "Packing", amount: 4500 },
@@ -1049,8 +1047,15 @@ test("creates enquiries, quotations, bookings, shipments, and invoices", async (
   assert.equal(quotation.status, 200);
   assert.equal(quotation.body.data.status, "Quotation Sent");
   assert.equal(quotation.body.data.quotation.inventoryTotal, 2000);
-  assert.equal(quotation.body.data.quotation.housingDescription, "Custom housing package");
-  assert.equal(quotation.body.data.quotation.housingAmount, 5000);
+  assert.equal(
+    quotation.body.data.quotation.housingDescription,
+    "Housing charge · 2 BHK"
+  );
+  assert.equal(quotation.body.data.quotation.housingAmount, 12000);
+  assert.deepEqual(quotation.body.data.quotation.estimateCharge, {
+    description: "Custom estimate package",
+    amount: 5000,
+  });
   assert.ok(
     quotation.body.data.quotation.lines.some(
       (line) => line.description === "Insurance" && line.amount === 300
@@ -1058,7 +1063,7 @@ test("creates enquiries, quotations, bookings, shipments, and invoices", async (
   );
   assert.equal(quotation.body.data.quotation.transportAmount, 23300);
   assert.equal(quotation.body.data.quotation.taxAmount, 0);
-  assert.equal(quotation.body.data.quotation.total, 35100);
+  assert.equal(quotation.body.data.quotation.total, 47100);
 
   const fallbackRoute = await request(app)
     .patch(`/api/admin/enquiries/${enquiryId}`)
@@ -1069,8 +1074,10 @@ test("creates enquiries, quotations, bookings, shipments, and invoices", async (
     .put(`/api/admin/enquiries/${enquiryId}/quotation`)
     .set("Authorization", `Bearer ${adminToken}`)
     .send({
-      housingDescription: "Custom housing package",
-      housingAmount: 5000,
+      estimateCharge: {
+        description: "Updated estimate package",
+        amount: 6000,
+      },
       distanceKm: 100,
       lines: [
         { description: "Packing", amount: 4500 },
@@ -1080,16 +1087,27 @@ test("creates enquiries, quotations, bookings, shipments, and invoices", async (
   assert.equal(fallbackQuotation.status, 200);
   assert.equal(fallbackQuotation.body.data.quotation.transportAmount, 24900);
   assert.equal(fallbackQuotation.body.data.quotation.taxAmount, 0);
-  assert.equal(fallbackQuotation.body.data.quotation.total, 36700);
+  assert.deepEqual(fallbackQuotation.body.data.quotation.estimateCharge, {
+    description: "Updated estimate package",
+    amount: 6000,
+  });
+  assert.equal(fallbackQuotation.body.data.quotation.total, 49700);
 
   const quotedUserEnquiries = await request(app)
     .get("/api/user/enquiries")
     .set("Authorization", `Bearer ${userToken}`);
   assert.equal(quotedUserEnquiries.status, 200);
   assert.equal(quotedUserEnquiries.body.data[0].quotation.inventoryTotal, 2000);
-  assert.equal(quotedUserEnquiries.body.data[0].quotation.housingDescription, "Custom housing package");
-  assert.equal(quotedUserEnquiries.body.data[0].quotation.housingAmount, 5000);
-  assert.equal(quotedUserEnquiries.body.data[0].quotation.total, 36700);
+  assert.equal(
+    quotedUserEnquiries.body.data[0].quotation.housingDescription,
+    "Housing charge · 2 BHK"
+  );
+  assert.equal(quotedUserEnquiries.body.data[0].quotation.housingAmount, 12000);
+  assert.deepEqual(quotedUserEnquiries.body.data[0].quotation.estimateCharge, {
+    description: "Updated estimate package",
+    amount: 6000,
+  });
+  assert.equal(quotedUserEnquiries.body.data[0].quotation.total, 49700);
 
   const approve = await request(app)
     .post(`/api/admin/enquiries/${enquiryId}/approve`)
@@ -1185,14 +1203,21 @@ test("creates enquiries, quotations, bookings, shipments, and invoices", async (
   assert.match(invoice.body.data.invoiceId, /^INV-/);
   assert.equal(invoice.body.data.invoice.inventoryTotal, 2000);
   assert.equal(invoice.body.data.invoice.inventory[0].unitPrice, 2000);
-  assert.equal(invoice.body.data.invoice.housingDescription, "Custom housing package");
-  assert.equal(invoice.body.data.invoice.housingAmount, 5000);
+  assert.equal(
+    invoice.body.data.invoice.housingDescription,
+    "Housing charge · 2 BHK"
+  );
+  assert.equal(invoice.body.data.invoice.housingAmount, 12000);
+  assert.deepEqual(invoice.body.data.invoice.estimateCharge, {
+    description: "Updated estimate package",
+    amount: 6000,
+  });
   assert.ok(
     invoice.body.data.invoice.lines.some(
       (line) => line.description === "Insurance" && line.amount === 300
     )
   );
-  assert.equal(invoice.body.data.invoice.total, 36700);
+  assert.equal(invoice.body.data.invoice.total, 49700);
 
   const unsharedInvoices = await request(app)
     .get("/api/user/invoices")
@@ -1212,8 +1237,15 @@ test("creates enquiries, quotations, bookings, shipments, and invoices", async (
   assert.equal(userInvoices.status, 200);
   assert.equal(userInvoices.body.data.length, 1);
   assert.equal(userInvoices.body.data[0].invoiceId, invoice.body.data.invoiceId);
-  assert.equal(userInvoices.body.data[0].housingDescription, "Custom housing package");
-  assert.equal(userInvoices.body.data[0].housingAmount, 5000);
+  assert.equal(
+    userInvoices.body.data[0].housingDescription,
+    "Housing charge · 2 BHK"
+  );
+  assert.equal(userInvoices.body.data[0].housingAmount, 12000);
+  assert.deepEqual(userInvoices.body.data[0].estimateCharge, {
+    description: "Updated estimate package",
+    amount: 6000,
+  });
 
   const otherRegistration = await request(app)
     .post("/api/auth/register")

@@ -376,17 +376,11 @@ export async function getAdminSettings() {
   return request("/admin/content/settings");
 }
 
-export async function saveAdminQuotation(
-  enquiryId,
-  lines,
-  housingDescription,
-  housingAmount
-) {
+export async function saveAdminQuotation(enquiryId, lines, estimateCharge) {
   return request(`/admin/enquiries/${enquiryId}/quotation`, {
     method: "PUT",
     body: {
-      housingDescription,
-      housingAmount: Number(housingAmount),
+      estimateCharge,
       lines: lines.map((line) => ({
         description: line.d,
         amount: Number(line.a),
