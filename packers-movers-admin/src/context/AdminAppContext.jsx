@@ -13,6 +13,7 @@ import {
   INVENTORY_CATEGORIES,
   PHONE,
   SHIPMENT_STAGES,
+  calculateTransportationCharge,
   formatINR,
   isQuoteSavedMatch,
 } from "@shared/data/mockData";
@@ -286,29 +287,6 @@ function mapEnquiry(enquiry, inventoryCatalog = DEFAULT_INVENTORY_ITEMS) {
         : Number.isFinite(savedInventoryTotal) && savedInventoryTotal > 0
           ? savedInventoryTotal
           : null;
-  const initialLines = [
-    ...(enquiry.distanceSnapshot?.transportAmount !== null &&
-    enquiry.distanceSnapshot?.transportAmount !== undefined
-      ? [
-          {
-            d: `Transport · ${enquiry.distanceSnapshot.distanceKm} km`,
-            a: enquiry.distanceSnapshot.transportAmount,
-          },
-        ]
-      : []),
-    ...((enquiry.distanceSnapshot?.transportAmount === null ||
-    enquiry.distanceSnapshot?.transportAmount === undefined) &&
-    enquiry.distanceSnapshot?.pricePerKm != null &&
-    Number(enquiry.distanceSnapshot.pricePerKm) > 0
-      ? [
-          {
-            d: "Transportation · default rate · enter verified distance",
-            a: 0,
-          },
-        ]
-      : []),
-  ];
-
   return {
     id: enquiry.reference || enquiry._id,
     mongoId: enquiry._id,
@@ -354,9 +332,7 @@ function mapEnquiry(enquiry, inventoryCatalog = DEFAULT_INVENTORY_ITEMS) {
     source: "Quote",
     lines: quoteLines.length
       ? quoteLines
-      : initialLines.length
-        ? initialLines
-        : [{ d: "", a: "" }],
+      : [{ d: "", a: "" }],
     quote: quotation
       ? {
           id: quotation.id,
@@ -788,67 +764,12 @@ export function AdminProvider({ children }) {
         return "Every inventory item needs a name and a positive price.";
       }
 
-      const routes = (settings.distancePricing || []).map((rule) => ({
-        ...(rule.id ? { _id: rule.id } : {}),
-        origin: String(rule.origin || "").trim(),
-        destination: String(rule.destination || "").trim(),
-        distanceKm: Number(rule.distanceKm),
-        routePrice: Number(rule.routePrice),
-        pricePerKm:
-          (Number(rule.routePrice) -
-            Number(rule.additionalCharge || 0)) /
-          Number(rule.distanceKm),
-        minimumCharge: Number(rule.minimumCharge),
-        additionalCharge: Number(rule.additionalCharge),
-      }));
-      if (
-        routes.some(
-          (rule) =>
-            !rule.origin ||
-            !rule.destination ||
-            String(rule.distanceKm ?? "").trim() === "" ||
-            String(rule.routePrice ?? "").trim() === "" ||
-            !Number.isFinite(rule.distanceKm) ||
-            rule.distanceKm <= 0 ||
-            !Number.isFinite(rule.pricePerKm) ||
-            rule.pricePerKm < 0 ||
-            Number(rule.routePrice) <
-              rule.minimumCharge + rule.additionalCharge ||
-            !Number.isFinite(rule.minimumCharge) ||
-            rule.minimumCharge < 0 ||
-            !Number.isFinite(rule.additionalCharge) ||
-            rule.additionalCharge < 0
-        )
-      ) {
-        return "Every route needs locations, a positive distance, and a route price that covers its existing charges.";
-      }
-      const defaultRate = Number(settings.defaultRatePerKm);
-      if (
-        String(settings.defaultRatePerKm ?? "").trim() === "" ||
-        !Number.isFinite(defaultRate) ||
-        defaultRate <= 0
-      ) {
-        return "Enter a positive default rate per kilometre.";
-      }
-      const nextTaxRate = Number(settings.taxRate);
-      if (
-        String(settings.taxRate ?? "").trim() === "" ||
-        !Number.isFinite(nextTaxRate) ||
-        nextTaxRate < 0 ||
-        nextTaxRate > 100
-      ) {
-        return "Enter a tax rate between 0 and 100.";
-      }
-
       const payload = await updateAdminSettings({
         brand: nextBrand,
         phone: nextPhone,
         contactEmail: nextContactEmail,
         rates: nextRates,
         inventoryItems: inventoryCatalog,
-        distancePricing: routes,
-        defaultRatePerKm: defaultRate,
-        taxRate: nextTaxRate,
       });
       const nextSettings = normalizeAdminSettings(payload.data);
       inventoryCatalogRef.current = nextSettings.inventoryItems;
@@ -923,89 +844,59 @@ export function AdminProvider({ children }) {
     return "";
   };
 
-  const saveQuotation = async (enquiryId, taxRate = 0, distanceKm) => {
+  const saveQuotation = async (enquiryId, totalAmount) => {
     const enquiry = enquiries.find((item) => item.id === enquiryId);
     if (!enquiry) return "Enquiry not found.";
     if (enquiry.bookingId) {
       return "This enquiry is already booked, so its quotation is locked.";
     }
 
-    const lines = (enquiry.lines || []).filter(
-      (line) => !/^transport(?:ation)?\b/i.test(String(line.d || "").trim())
-    );
     const inventory = enquiry.quote?.inventory?.length
       ? enquiry.quote.inventory
       : enquiry.inventorySnapshot || [];
-    if (calculateInventorySubtotal(inventory) === null) {
+    const inventoryTotal = calculateInventorySubtotal(inventory);
+    if (inventoryTotal === null) {
       return "Configure a price for every inventory item before saving this quotation.";
     }
-    if (lines.some((line) => !String(line.d).trim())) {
-      return "Enter a description for every quotation line.";
+    const amount = Number(totalAmount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return "Enter a quotation total greater than ₹0.";
     }
-    if (
-      lines.some(
-        (line) =>
-          line.a === "" ||
-          line.a === null ||
-          line.a === undefined ||
-          !(Number(line.a) >= 0)
-      )
-    ) {
-      return "Every amount must be a number, 0 or more.";
-    }
-
-    const rate = Number(taxRate);
-    if (!Number.isFinite(rate) || rate < 0 || rate > 100) {
-      return "Enter a tax rate between 0 and 100.";
-    }
-    const routeRule = distancePricing.find(
-      (rule) =>
-        rule.origin.trim().toLowerCase() === enquiry.from.trim().toLowerCase() &&
-        rule.destination.trim().toLowerCase() === enquiry.to.trim().toLowerCase()
-    );
-    const verifiedDistance = Number(
-      String(distanceKm ?? "").trim() !== ""
-        ? distanceKm
-        : enquiry.quote?.distanceKm ?? enquiry.distanceSnapshot?.distanceKm
-    );
-    const transportAmount = routeRule
-      ? Math.round(
-          (Math.max(
-            Number(routeRule.minimumCharge || 0),
-            Number(routeRule.distanceKm) * Number(routeRule.pricePerKm)
-          ) +
-            Number(routeRule.additionalCharge || 0)) *
-            100
-        ) / 100
-      : Number.isFinite(verifiedDistance) && verifiedDistance > 0
-        ? Math.round(verifiedDistance * Number(defaultRatePerKm) * 100) / 100
-        : 0;
-    if (!routeRule && transportAmount <= 0) {
-      return "Enter the verified distance to calculate transportation at the default per-kilometre rate.";
+    const transportAmount =
+      enquiry.quote?.approved && Number.isFinite(Number(enquiry.quote.transportAmount))
+        ? Number(enquiry.quote.transportAmount)
+        : calculateTransportationCharge({
+            houseType: enquiry.type,
+            fromCity: enquiry.from,
+            toCity: enquiry.to,
+            rates,
+          });
+    const additionalAmount =
+      Math.round((amount - inventoryTotal - transportAmount) * 100) / 100;
+    if (additionalAmount < 0) {
+      return `The quotation total must be at least ${formatINR(
+        inventoryTotal + transportAmount
+      )} to cover inventory and transportation.`;
     }
     const pricing = calculateQuotationPricing({
       inventory,
       transportAmount,
-      additionalCharges: lines.map((line) => line.a),
-      taxRate: rate,
+      additionalCharges: [additionalAmount],
+      taxRate: 0,
     });
     if (!pricing) {
       return "Quotation pricing contains an invalid amount.";
     }
-    if (pricing.total <= 0) {
-      return "Quotation total must be greater than ₹0. Enter a positive amount.";
+    if (pricing.total !== amount) {
+      return "Quotation total could not be calculated accurately. Check the amount and try again.";
     }
 
-    const cleanLines = lines.map((line) => ({
-      d: String(line.d).trim(),
-      a: Number(line.a),
-    }));
+    const cleanLines = [{ d: "Additional charges", a: additionalAmount }];
     try {
       const payload = await saveAdminQuotationRequest(
         enquiry.mongoId,
         cleanLines,
-        rate,
-        routeRule ? undefined : verifiedDistance
+        0
       );
       const updatedEnquiry = mapEnquiry(payload.data, inventoryItems);
       setEnquiries((previous) =>

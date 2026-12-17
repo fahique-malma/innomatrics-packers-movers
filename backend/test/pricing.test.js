@@ -7,6 +7,7 @@ import {
   resolveInventorySubtotal,
   resolveInventoryUnitPrice,
 } from "../../shared/data/pricing.js";
+import { calculateTransportationCharge } from "../../shared/data/mockData.js";
 
 test("inventory pricing matches configured items by ID or normalized name", () => {
   const catalog = [{ id: "catalog-1", name: "Sofa", price: 2500 }];
@@ -83,5 +84,40 @@ test("quotation pricing includes inventory, transport, additional charges, and t
       taxRate: 0,
     }),
     null
+  );
+});
+
+test("transport charges follow the city distance adjustments in the prototype", () => {
+  assert.equal(
+    calculateTransportationCharge({
+      houseType: "2 BHK",
+      fromCity: " Bengaluru ",
+      toCity: "Bengaluru",
+      rates: { "2 BHK": 12000 },
+    }),
+    6000
+  );
+  assert.equal(
+    calculateTransportationCharge({
+      houseType: "2 BHK",
+      fromCity: "Origin not listed",
+      toCity: "Destination not listed",
+      rates: { "2 BHK": 12000 },
+    }),
+    19200
+  );
+  assert.notEqual(
+    calculateTransportationCharge({
+      houseType: "2 BHK",
+      fromCity: "Bengaluru",
+      toCity: "Pune",
+      rates: { "2 BHK": 12000 },
+    }),
+    calculateTransportationCharge({
+      houseType: "2 BHK",
+      fromCity: "Bengaluru",
+      toCity: "Mumbai",
+      rates: { "2 BHK": 12000 },
+    })
   );
 });

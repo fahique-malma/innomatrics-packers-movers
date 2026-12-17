@@ -171,12 +171,11 @@ export async function downloadBusinessDocument(options) {
     bookingReference,
     inventory = [],
     lines = [],
-    taxRate = 0,
-    taxAmount = 0,
     total,
     terms,
     validity,
     paymentInformation,
+    customerSummaryOnly = false,
   } = options;
   const totals = getTotals(options);
   const logo = logoUrl ? await loadLogoData(logoUrl) : null;
@@ -296,7 +295,10 @@ export async function downloadBusinessDocument(options) {
   if (packing) addText(`Packing: ${packing}`);
   if (bookingReference) addText(`Booking ID: ${bookingReference}`);
 
-  if (inventory.length) {
+  if (customerSummaryOnly) {
+    addHeading("Total amount");
+    addText(pdfCurrency(total), { size: 13, bold: true });
+  } else if (inventory.length) {
     addHeading("Inventory");
     addTable(
       ["Item", "Quantity", "Price per item", "Total"],
@@ -310,46 +312,41 @@ export async function downloadBusinessDocument(options) {
     );
   }
 
-  addHeading(title === "Quotation" ? "Itemized charges" : "Charges");
-  addTable(
-    ["Description", "Amount"],
-    lines.map((line) => [
-      line.description,
-      pdfCurrency(line.amount),
-    ]),
-    [contentWidth * 0.72, contentWidth * 0.28]
-  );
-  addText(`Inventory subtotal: ${pdfCurrency(totals.inventory)}`, {
-    bold: true,
-    indent: contentWidth * 0.45,
-  });
-  addText(
-    `Transportation charges: ${pdfCurrency(totals.transportation)}`,
-    { indent: contentWidth * 0.45 }
-  );
-  addText(`Additional charges: ${pdfCurrency(totals.additional)}`, {
-    indent: contentWidth * 0.45,
-  });
-  addText(`Subtotal: ${pdfCurrency(totals.subtotal)}`, {
-    bold: true,
-    indent: contentWidth * 0.45,
-  });
-  addText(`Taxes (${Number(taxRate) || 0}%): ${pdfCurrency(taxAmount)}`, {
-    indent: contentWidth * 0.45,
-  });
-  addText(`Grand total: ${pdfCurrency(total)}`, {
-    size: 13,
-    bold: true,
-    indent: contentWidth * 0.45,
-  });
-  if (validity) addText(`Quotation validity: ${validity} days`);
-  if (terms) {
-    addHeading("Terms and conditions");
-    addText(terms);
+  if (!customerSummaryOnly) {
+    if (lines.length) {
+      addHeading(title === "Quotation" ? "Pricing" : "Pricing details");
+      addTable(
+        ["Description", "Amount"],
+        lines.map((line) => [line.description, pdfCurrency(line.amount)]),
+        [contentWidth * 0.72, contentWidth * 0.28]
+      );
+    }
+    addText(`Inventory subtotal: ${pdfCurrency(totals.inventory)}`, {
+      bold: true,
+      indent: contentWidth * 0.45,
+    });
+    addText(`Transportation charges: ${pdfCurrency(totals.transportation)}`, {
+      indent: contentWidth * 0.45,
+    });
+    addText(`Additional charges: ${pdfCurrency(totals.additional)}`, {
+      indent: contentWidth * 0.45,
+    });
+    addText(`Total amount: ${pdfCurrency(total)}`, {
+      size: 13,
+      bold: true,
+      indent: contentWidth * 0.45,
+    });
   }
-  if (paymentInformation) {
-    addHeading("Payment information");
-    addText(paymentInformation);
+  if (!customerSummaryOnly) {
+    if (validity) addText(`Quotation validity: ${validity} days`);
+    if (terms) {
+      addHeading("Terms and conditions");
+      addText(terms);
+    }
+    if (paymentInformation) {
+      addHeading("Payment information");
+      addText(paymentInformation);
+    }
   }
 
   document.save(pdfFilename(documentId));
@@ -381,12 +378,11 @@ export function printBusinessDocument({
   transportationTotal,
   additionalTotal,
   subtotal,
-  taxRate = 0,
-  taxAmount = 0,
   total,
   terms,
   validity,
   paymentInformation,
+  customerSummaryOnly = false,
 }) {
   const popup = window.open("", "_blank");
   if (!popup) return false;
@@ -419,6 +415,17 @@ export function printBusinessDocument({
         </tbody>
       </table>`
     : "";
+  const pricingContent = customerSummaryOnly
+    ? `<section class="totals"><div class="grand"><span>Total amount</span><span>${escapeHtml(formatCurrency(total))}</span></div></section>`
+    : `
+        ${inventoryTable}
+        ${lines.length ? `<h2>${title === "Quotation" ? "Pricing" : "Pricing details"}</h2><table><thead><tr><th>Description</th><th class="amount">Amount</th></tr></thead><tbody>${renderRows(lines)}</tbody></table>` : ""}
+        <section class="totals">
+          <div><span>Inventory subtotal</span><b>${escapeHtml(formatCurrency(totals.inventory))}</b></div>
+          <div><span>Transportation charges</span><b>${escapeHtml(formatCurrency(totals.transportation))}</b></div>
+          <div><span>Additional charges</span><b>${escapeHtml(formatCurrency(totals.additional))}</b></div>
+          <div class="grand"><span>Total amount</span><span>${escapeHtml(formatCurrency(total))}</span></div>
+        </section>`;
   const safeLogoUrl = safeImageUrl(logoUrl);
   const escapedTitle = escapeHtml(title);
   popup.document.open();
@@ -460,20 +467,10 @@ export function printBusinessDocument({
           <div><b>Customer</b><br>${escapeHtml(customerName || "—")}<br>${escapeHtml(customerEmail || "")}<br>${escapeHtml(customerPhone || "")}</div>
           <div><b>Move details</b><br>Enquiry: ${escapeHtml(enquiryId || "—")}<br>${escapeHtml(pickup || route || "—")} → ${escapeHtml(destination || "")}<br>Moving date: ${escapeHtml(movingDate || "—")}<br>House type: ${escapeHtml(houseType || "—")}<br>Packing: ${escapeHtml(packing || "—")}<br>${bookingReference ? `Booking: ${escapeHtml(bookingReference)}` : ""}</div>
         </section>
-        ${inventoryTable}
-        <h2>${title === "Quotation" ? "Itemized charges" : "Charges"}</h2>
-        <table><thead><tr><th>Description</th><th class="amount">Amount</th></tr></thead><tbody>${renderRows(lines)}</tbody></table>
-        <section class="totals">
-          <div><span>Inventory subtotal</span><b>${escapeHtml(formatCurrency(totals.inventory))}</b></div>
-          <div><span>Transportation charges</span><b>${escapeHtml(formatCurrency(totals.transportation))}</b></div>
-          <div><span>Additional charges</span><b>${escapeHtml(formatCurrency(totals.additional))}</b></div>
-          <div><span>Subtotal</span><b>${escapeHtml(formatCurrency(totals.subtotal))}</b></div>
-          <div><span>Tax (${escapeHtml(taxRate)}%)</span><b>${escapeHtml(formatCurrency(taxAmount))}</b></div>
-          <div class="grand"><span>Grand total</span><span>${escapeHtml(formatCurrency(total))}</span></div>
-        </section>
-        ${validity ? `<h2>Quotation validity</h2><p>Valid for ${escapeHtml(validity)} days from the quotation date.</p>` : ""}
-        ${terms ? `<h2>Terms and conditions</h2><p class="terms">${escapeHtml(terms)}</p>` : ""}
-        ${paymentInformation ? `<h2>Payment information</h2><p class="terms">${escapeHtml(paymentInformation)}</p>` : ""}
+        ${pricingContent}
+        ${!customerSummaryOnly && validity ? `<h2>Quotation validity</h2><p>Valid for ${escapeHtml(validity)} days from the quotation date.</p>` : ""}
+        ${!customerSummaryOnly && terms ? `<h2>Terms and conditions</h2><p class="terms">${escapeHtml(terms)}</p>` : ""}
+        ${!customerSummaryOnly && paymentInformation ? `<h2>Payment information</h2><p class="terms">${escapeHtml(paymentInformation)}</p>` : ""}
         <div class="actions"><button type="button" onclick="window.print()">Print</button></div>
         <script>window.addEventListener("load",()=>setTimeout(()=>window.print(),250));</script>
       </body>

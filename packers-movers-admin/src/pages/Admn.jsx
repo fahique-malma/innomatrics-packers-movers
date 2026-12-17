@@ -12,6 +12,7 @@ import {
   ADMIN_TABS,
   SHIPMENT_STAGES,
   calculateEstimate,
+  calculateTransportationCharge,
   formatINR,
   isQuoteSavedMatch,
 } from "@shared/data/mockData";
@@ -859,9 +860,6 @@ const Admn = ({ section = "dashboard" }) => {
     logoUrl,
     rates,
     inventoryItems,
-    distancePricing,
-    defaultRatePerKm,
-    taxRate,
     saveAdminSettings,
     saveAdminProfile,
     changeAdminPassword,
@@ -888,9 +886,6 @@ const Admn = ({ section = "dashboard" }) => {
     setSelectedEnquiryId,
     adminShipId,
     setAdminShipId,
-    updateQuotationLine,
-    addQuotationLine,
-    removeQuotationLine,
     saveQuotation,
     convertToBooking,
     updateEnquiry,
@@ -910,8 +905,7 @@ const Admn = ({ section = "dashboard" }) => {
   const [managementStatus, setManagementStatus] = useState("All");
   const [managementPage, setManagementPage] = useState(1);
   const [showPreview, setShowPreview] = useState(false);
-  const [quotationTaxRate, setQuotationTaxRate] = useState(0);
-  const [quotationDistanceKm, setQuotationDistanceKm] = useState("");
+  const [quotationTotal, setQuotationTotal] = useState("");
   const [inventoryDetailsOpen, setInventoryDetailsOpen] = useState(false);
   const [quotationDetailsOpen, setQuotationDetailsOpen] = useState(false);
   const [shipmentDetailsOpen, setShipmentDetailsOpen] = useState(false);
@@ -923,9 +917,6 @@ const Admn = ({ section = "dashboard" }) => {
     contactEmail,
     rates: { ...rates },
     inventoryItems: [...inventoryItems],
-    distancePricing: [...distancePricing],
-    defaultRatePerKm,
-    taxRate,
   }));
   const [settingsError, setSettingsError] = useState("");
   const [profileDraft, setProfileDraft] = useState({
@@ -953,19 +944,13 @@ const Admn = ({ section = "dashboard" }) => {
       contactEmail,
       rates: { ...rates },
       inventoryItems: [...inventoryItems],
-      distancePricing: [...distancePricing],
-      defaultRatePerKm,
-      taxRate,
     });
   }, [
     brand,
     contactEmail,
-    defaultRatePerKm,
-    distancePricing,
     inventoryItems,
     phone,
     rates,
-    taxRate,
   ]);
 
   useEffect(() => {
@@ -1070,11 +1055,6 @@ const Admn = ({ section = "dashboard" }) => {
       description: line.d,
       amount: line.a,
     })),
-    subtotal:
-      (previewInvoice.invoice.total || 0) -
-      (previewInvoice.invoice.taxAmount || 0),
-    taxRate: previewInvoice.invoice.taxRate || 0,
-    taxAmount: previewInvoice.invoice.taxAmount || 0,
     total: previewInvoice.invoice.total,
     terms: previewInvoice.invoice.terms,
     paymentInformation: previewInvoice.invoice.paymentInformation,
@@ -1172,28 +1152,36 @@ const Admn = ({ section = "dashboard" }) => {
     null;
 
   useEffect(() => {
-    setQuotationTaxRate(
-      selectedQuotation?.quote?.approved
-        ? Number(selectedQuotation.quote.taxRate) || 0
-        : Number(taxRate)
+    if (!selectedQuotation) {
+      setQuotationTotal("");
+      return;
+    }
+    const inventory = selectedQuotation.quote?.inventory?.length
+      ? selectedQuotation.quote.inventory
+      : selectedQuotation.inventorySnapshot || [];
+    const inventoryTotal = calculateInventorySubtotal(inventory);
+    const transportation =
+      selectedQuotation.quote?.transportAmount ??
+      calculateTransportationCharge({
+        houseType: selectedQuotation.type,
+        fromCity: selectedQuotation.from,
+        toCity: selectedQuotation.to,
+        rates,
+      });
+    setQuotationTotal(
+      selectedQuotation.quote?.total ??
+        (inventoryTotal === null ? "" : inventoryTotal + transportation)
     );
   }, [
+    rates,
+    selectedQuotation?.from,
     selectedQuotation?.id,
-    selectedQuotation?.quote?.approved,
-    selectedQuotation?.quote?.taxRate,
-    taxRate,
-  ]);
-
-  useEffect(() => {
-    setQuotationDistanceKm(
-      selectedQuotation?.quote?.distanceKm ??
-        selectedQuotation?.distanceSnapshot?.distanceKm ??
-        ""
-    );
-  }, [
-    selectedQuotation?.id,
-    selectedQuotation?.quote?.distanceKm,
-    selectedQuotation?.distanceSnapshot?.distanceKm,
+    selectedQuotation?.inventorySnapshot,
+    selectedQuotation?.quote?.inventory,
+    selectedQuotation?.quote?.total,
+    selectedQuotation?.quote?.transportAmount,
+    selectedQuotation?.to,
+    selectedQuotation?.type,
   ]);
 
   const handleOpenEnquiry = (id, to) => {
@@ -1594,7 +1582,6 @@ const Admn = ({ section = "dashboard" }) => {
           );
         }
 
-        const lines = selectedEnquiry.lines || [];
         const quotationInventory = selectedEnquiry.quote
           ? selectedEnquiry.quote.inventory || []
           : selectedEnquiry.inventorySnapshot || [];
@@ -1612,71 +1599,44 @@ const Admn = ({ section = "dashboard" }) => {
         const hasUnpricedQuotationInventory = quotationInventory.some(
           (item) => calculateInventoryItemTotal(item) === null
         );
-        const distanceSnapshot = selectedEnquiry.distanceSnapshot;
-        const routeRule = distancePricing.find(
-          (rule) =>
-            rule.origin.trim().toLowerCase() ===
-              selectedEnquiry.from.trim().toLowerCase() &&
-            rule.destination.trim().toLowerCase() ===
-              selectedEnquiry.to.trim().toLowerCase()
-        );
-        const savedDistance =
-          selectedEnquiry.quote?.distanceKm ??
-          distanceSnapshot?.distanceKm ??
-          "";
-        const verifiedDistance = Number(
-          String(quotationDistanceKm ?? "").trim() !== ""
-            ? quotationDistanceKm
-            : savedDistance
-        );
-        const distancePricingNeedsInput =
-          !routeRule &&
-          (!Number.isFinite(verifiedDistance) || verifiedDistance <= 0);
-        const quotationDistanceRate = Number(defaultRatePerKm) || 0;
         const transportTotal = isLocked
           ? selectedEnquiry.quote?.transportAmount !== null &&
             selectedEnquiry.quote?.transportAmount !== undefined
             ? Number(selectedEnquiry.quote.transportAmount)
-            : lines
-                .filter((line) => /transport/i.test(line.d))
-                .reduce((sum, line) => sum + (Number(line.a) || 0), 0)
-          : routeRule
+            : calculateTransportationCharge({
+                houseType: selectedEnquiry.type,
+                fromCity: selectedEnquiry.from,
+                toCity: selectedEnquiry.to,
+                rates,
+              })
+          : calculateTransportationCharge({
+              houseType: selectedEnquiry.type,
+              fromCity: selectedEnquiry.from,
+              toCity: selectedEnquiry.to,
+              rates,
+            });
+        const enteredTotal = Number(quotationTotal);
+        const additionalTotal =
+          inventoryTotal !== null && Number.isFinite(enteredTotal)
             ? Math.round(
-                (Math.max(
-                  Number(routeRule.minimumCharge || 0),
-                  Number(routeRule.distanceKm) * Number(routeRule.pricePerKm)
-                ) +
-                  Number(routeRule.additionalCharge || 0)) *
-                  100
+                (enteredTotal - inventoryTotal - transportTotal) * 100
               ) / 100
-            : Number.isFinite(verifiedDistance) && verifiedDistance > 0
-              ? Math.round(
-                  verifiedDistance * quotationDistanceRate * 100
-                ) / 100
-              : 0;
-        const additionalLineEntries = lines
-          .map((line, index) => ({ ...line, index }))
-          .filter(
-            (line) => !/^transport(?:ation)?\b/i.test(String(line.d || "").trim())
-          );
+            : null;
         const quotationPricing = calculateQuotationPricing({
           inventory: quotationInventory,
           transportAmount: transportTotal,
-          additionalCharges: additionalLineEntries.map((line) => line.a),
-          taxRate: Number(quotationTaxRate) || 0,
+          additionalCharges:
+            additionalTotal === null ? [] : [additionalTotal],
+          taxRate: 0,
         });
-        const additionalTotal = quotationPricing?.additionalTotal ?? null;
-        const transportPricingReady = isLocked
-          ? Number.isFinite(transportTotal)
-          : routeRule ||
-            (!distancePricingNeedsInput && quotationDistanceRate > 0);
+        const transportPricingReady = Number.isFinite(transportTotal);
         const pricingReady =
           !hasUnpricedQuotationInventory &&
           inventoryTotal !== null &&
           transportPricingReady &&
+          additionalTotal !== null &&
+          additionalTotal >= 0 &&
           quotationPricing !== null;
-        const subtotal = pricingReady ? quotationPricing.subtotal : null;
-        const taxAmount = pricingReady ? quotationPricing.taxAmount : null;
         const total = pricingReady ? quotationPricing.total : null;
         const staffEstimate = calculateEstimate({
           houseType: selectedEnquiry.type,
@@ -1692,12 +1652,13 @@ const Admn = ({ section = "dashboard" }) => {
         const quotationSaved =
           isQuoteSavedMatch({
             ...selectedEnquiry,
-            taxRate: quotationTaxRate,
+            taxRate: selectedEnquiry.quote?.taxRate ?? 0,
           }) &&
           (isLocked ||
             (Number(selectedEnquiry.quote?.inventoryTotal) === inventoryTotal &&
               Number(selectedEnquiry.quote?.transportAmount) ===
-                transportTotal));
+                transportTotal &&
+              Number(selectedEnquiry.quote?.total) === total));
         const statusText =
           (isLocked
             ? `Booked as ${selectedEnquiry.bookingId} (locked)`
@@ -1819,141 +1780,41 @@ const Admn = ({ section = "dashboard" }) => {
                 </div>
 
                 <div className="c w">
-              <h3>Quotation</h3>
-              {additionalLineEntries.map((line) => (
-                <div className="r2 admin-quotation-charge-row" style={{ marginBottom: "8px" }} key={line.index}>
+                  <h3>Quotation</h3>
+                  <label htmlFor="quotation-total">Total quotation amount (₹)</label>
                   <input
-                    disabled={isLocked}
-                    value={line.d}
-                    placeholder="Additional charge description"
-                    aria-label="Description"
-                    onChange={(e) => {
-                      setQuoteErr("");
-                      updateQuotationLine(
-                        selectedEnquiry.id,
-                        line.index,
-                        "d",
-                        e.target.value
-                      );
-                    }}
-                  />
-                  <div style={{ display: "flex", gap: "6px" }}>
-                    <input
-                      disabled={isLocked}
-                      type="number"
-                      min="0"
-                      placeholder="Amount (₹)"
-                      value={Number.isNaN(line.a) ? "" : line.a}
-                      aria-label="Amount"
-                      onChange={(e) => {
-                        setQuoteErr("");
-                        updateQuotationLine(
-                          selectedEnquiry.id,
-                          line.index,
-                          "a",
-                          e.target.value
-                        );
-                      }}
-                    />
-                    <button
-                      type="button"
-                      disabled={isLocked}
-                      className="b l s"
-                      aria-label="Remove line"
-                      onClick={() => {
-                        const err = removeQuotationLine(
-                          selectedEnquiry.id,
-                          line.index
-                        );
-                        setQuoteErr(err);
-                      }}
-                    >
-                      ✕
-                    </button>
-                  </div>
-                </div>
-              ))}
-
-              <button
-                type="button"
-                disabled={isLocked}
-                className="b l s"
-                onClick={() => {
-                  setQuoteErr("");
-                  addQuotationLine(selectedEnquiry.id);
-                }}
-              >
-                Add additional charge
-              </button>
-
-              {!routeRule && (
-                <>
-                  <label htmlFor="quotation-distance-km">
-                    Verified distance (km) · default rate{" "}
-                    {formatINR(quotationDistanceRate)}/km
-                  </label>
-                  <input
-                    id="quotation-distance-km"
+                    id="quotation-total"
                     type="number"
-                    min="0"
-                    step="0.1"
+                    min="0.01"
+                    step="0.01"
                     disabled={isLocked}
-                    value={quotationDistanceKm}
+                    value={quotationTotal}
                     onChange={(event) => {
-                      const value = event.target.value;
                       setQuoteErr("");
-                      setQuotationDistanceKm(value);
+                      setQuotationTotal(event.target.value);
                     }}
                   />
-                </>
-              )}
-              {routeRule && (
-                <p className="admin-quotation-transport-note">
-                  Transportation for {routeRule.origin} → {routeRule.destination}:{" "}
-                  <b>{formatINR(transportTotal)}</b>
-                </p>
-              )}
-              {!routeRule && !distancePricingNeedsInput && (
-                <p className="admin-quotation-transport-note">
-                  Default-rate transportation: <b>{formatINR(transportTotal)}</b>
-                </p>
-              )}
+                  <p className="admin-quotation-transport-note">
+                    Transportation · {selectedEnquiry.from} →{" "}
+                    {selectedEnquiry.to}: <b>{formatINR(transportTotal)}</b>
+                  </p>
               {hasUnpricedQuotationInventory && (
                 <p className="er" role="alert">
                   Inventory pricing is incomplete. Configure a price for every
                   item in Settings before saving or previewing this quotation.
                 </p>
               )}
-              {!isLocked && !routeRule && distancePricingNeedsInput && (
+              {additionalTotal !== null && additionalTotal < 0 && (
                 <p className="er" role="alert">
-                  Add this route in Settings or enter its verified distance to
-                  calculate transportation at the default rate.
+                  The quotation amount must cover the inventory and
+                  transportation totals ({formatINR(
+                    (inventoryTotal || 0) + transportTotal
+                  )} minimum).
                 </p>
               )}
-              {!isLocked && !routeRule && !distancePricingNeedsInput &&
-                quotationDistanceRate <= 0 && (
-                  <p className="er" role="alert">
-                    Configure a positive default rate per kilometre in Settings.
-                  </p>
-                )}
-              <label htmlFor="quotation-tax-rate">Tax rate (%)</label>
-              <input
-                id="quotation-tax-rate"
-                type="number"
-                min="0"
-                max="100"
-                step="0.01"
-                disabled={isLocked}
-                value={quotationTaxRate}
-                onChange={(event) => {
-                  setQuoteErr("");
-                  setQuotationTaxRate(event.target.value);
-                }}
-              />
               <p>
-                Tax: {taxAmount === null ? "—" : formatINR(taxAmount)} ·{" "}
                 <b>
-                  Grand total: {total === null ? "—" : formatINR(total)}
+                  Total amount: {total === null ? "—" : formatINR(total)}
                 </b>
                 {" "}·{" "}
                 <span>{statusText}</span>
@@ -1971,13 +1832,11 @@ const Admn = ({ section = "dashboard" }) => {
                   type="button"
                   className="b"
                   disabled={!pricingReady || !(total > 0)}
-                  onClick={() => {
-                    saveQuotation(
-                      selectedEnquiry.id,
-                      quotationTaxRate,
-                      routeRule ? undefined : quotationDistanceKm
-                    ).then(setQuoteErr);
-                  }}
+                  onClick={() =>
+                    saveQuotation(selectedEnquiry.id, quotationTotal).then(
+                      setQuoteErr
+                    )
+                  }
                 >
                   Save quotation
                 </button>
@@ -2082,18 +1941,10 @@ const Admn = ({ section = "dashboard" }) => {
                     <table className="admin-data-table">
                       <thead><tr><th>Description</th><th>Amount</th></tr></thead>
                       <tbody>
-                        {additionalLineEntries.map((line, index) => (
-                          <tr key={`${line.d}-${index}`}>
-                            <td>{line.d || "—"}</td>
-                            <td>{Number.isNaN(line.a) ? "—" : formatINR(line.a)}</td>
-                          </tr>
-                        ))}
                         <tr><td>Transportation charges</td><td>{transportPricingReady ? formatINR(transportTotal) : "—"}</td></tr>
                         <tr><td>Additional charges</td><td>{additionalTotal === null ? "—" : formatINR(additionalTotal)}</td></tr>
                         <tr><td>Inventory subtotal</td><td>{inventoryTotal === null ? "—" : formatINR(inventoryTotal)}</td></tr>
-                        <tr><td>Subtotal</td><td>{subtotal === null ? "—" : formatINR(subtotal)}</td></tr>
-                        <tr><td>Taxes ({Number(quotationTaxRate) || 0}%)</td><td>{taxAmount === null ? "—" : formatINR(taxAmount)}</td></tr>
-                        <tr><td><b>Grand total</b></td><td><b>{total === null ? "—" : formatINR(total)}</b></td></tr>
+                        <tr><td><b>Total amount</b></td><td><b>{total === null ? "—" : formatINR(total)}</b></td></tr>
                       </tbody>
                     </table>
                   </div>
@@ -2147,15 +1998,9 @@ const Admn = ({ section = "dashboard" }) => {
                           packing: selectedEnquiry.pack,
                           inventory: quotationInventory,
                           inventoryTotal,
-                          lines: additionalLineEntries.map((line) => ({
-                            description: line.d,
-                            amount: line.a,
-                          })),
+                          lines: [],
                           transportationTotal: transportTotal,
                           additionalTotal,
-                          subtotal,
-                          taxRate: Number(quotationTaxRate) || 0,
-                          taxAmount,
                           total,
                           terms: selectedEnquiry.quote?.terms,
                           validity: selectedEnquiry.quote?.validityDays,
@@ -2198,15 +2043,9 @@ const Admn = ({ section = "dashboard" }) => {
                           packing: selectedEnquiry.pack,
                           inventory: quotationInventory,
                           inventoryTotal,
-                          lines: additionalLineEntries.map((line) => ({
-                            description: line.d,
-                            amount: line.a,
-                          })),
+                          lines: [],
                           transportationTotal: transportTotal,
                           additionalTotal,
-                          subtotal,
-                          taxRate: Number(quotationTaxRate) || 0,
-                          taxAmount,
                           total,
                           terms: selectedEnquiry.quote?.terms,
                           validity: selectedEnquiry.quote?.validityDays,
@@ -2240,41 +2079,6 @@ const Admn = ({ section = "dashboard" }) => {
               )}
                 </div>
 
-                {showPreview && (
-                  <div className="sheet" style={{ marginTop: "14px" }}>
-                <h2 style={{ color: "#14284b" }}>{brand} · Quotation</h2>
-                <p>
-                  For {selectedEnquiry.name} · {selectedEnquiry.route} ·{" "}
-                  {selectedEnquiry.type}
-                </p>
-                <div className="tw">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Item</th>
-                        <th>Amount</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {lines.map((l, i) => (
-                        <tr key={i}>
-                          <td data-label="Item">{l.d || "—"}</td>
-                          <td data-label="Amount">
-                            {Number.isNaN(l.a) ? "—" : formatINR(l.a)}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                <p>
-                  <b>Total {formatINR(total)}</b>
-                </p>
-                <p style={{ fontSize: "12px" }}>
-                  On-screen preview only. No PDF file is created.
-                </p>
-                  </div>
-                )}
               </DetailsDialog>
             )}
           </>
@@ -2696,15 +2500,7 @@ const Admn = ({ section = "dashboard" }) => {
                           </tr>
                         ))}
                         <tr>
-                          <td>Subtotal</td>
-                          <td>{formatINR((previewInvoice.invoice.total || 0) - (previewInvoice.invoice.taxAmount || 0))}</td>
-                        </tr>
-                        <tr>
-                          <td>Tax ({previewInvoice.invoice.taxRate || 0}%)</td>
-                          <td>{formatINR(previewInvoice.invoice.taxAmount || 0)}</td>
-                        </tr>
-                        <tr>
-                          <td><b>Grand total</b></td>
+                          <td><b>Total amount</b></td>
                           <td><b>{formatINR(previewInvoice.invoice.total)}</b></td>
                         </tr>
                       </tbody>

@@ -75,9 +75,7 @@ const Dashboard = () => {
       packing: enquiry.pack,
       inventory: enquiry.quote.inventory || [],
       inventoryTotal: enquiry.quote.inventoryTotal ?? 0,
-      lines: (enquiry.quote.lines || []).filter(
-        (line) => !/^transport(?:ation)?\b/i.test(line.d || "")
-      ),
+      lines: [],
       transportationTotal:
         enquiry.quote.transportAmount ??
         transportationLines.reduce(
@@ -493,123 +491,23 @@ const Dashboard = () => {
               <div><span>Enquiry</span><b>{previewInvoice.enquiryId}</b></div>
               <div><span>Booking</span><b>{previewInvoice.bookingReference}</b></div>
               <div><span>Customer</span><b>{previewInvoice.customerName}</b></div>
+              <div><span>Email</span><b>{previewInvoice.customerEmail || "—"}</b></div>
+              <div><span>Phone</span><b>{previewInvoice.customerPhone || "—"}</b></div>
               <div><span>Route</span><b>{previewInvoice.route}</b></div>
               <div><span>Moving date</span><b>{previewInvoice.movingDate}</b></div>
               <div><span>Invoice date</span><b>{previewInvoice.generatedAt}</b></div>
             </div>
-            {previewInvoice.inventory.length > 0 && (
-              <>
-                <h4>Inventory and item pricing</h4>
-                <div className="tw quotation-table-wrap">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Item</th>
-                        <th>Quantity</th>
-                        <th>Price per item</th>
-                        <th>Total</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {previewInvoice.inventory.map((item, index) => (
-                        <tr key={`${item.name}-${index}`}>
-                          <td data-label="Item">{item.name}</td>
-                          <td data-label="Quantity">{item.quantity}</td>
-                          <td data-label="Price per item">
-                            {item.unitPrice == null
-                              ? "—"
-                              : new Intl.NumberFormat("en-IN", {
-                                  style: "currency",
-                                  currency: "INR",
-                                  maximumFractionDigits: 2,
-                                }).format(Number(item.unitPrice))}
-                          </td>
-                          <td data-label="Total">
-                            {item.totalPrice == null
-                              ? "—"
-                              : new Intl.NumberFormat("en-IN", {
-                                  style: "currency",
-                                  currency: "INR",
-                                  maximumFractionDigits: 2,
-                                }).format(Number(item.totalPrice))}
-                          </td>
-                        </tr>
-                      ))}
-                      <tr>
-                        <th colSpan="3">Inventory subtotal</th>
-                        <th>
-                          {previewInvoice.inventoryTotal === null
-                            ? "—"
-                            : new Intl.NumberFormat("en-IN", {
-                                style: "currency",
-                                currency: "INR",
-                                maximumFractionDigits: 2,
-                              }).format(previewInvoice.inventoryTotal)}
-                        </th>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              </>
-            )}
-            <div className="tw">
-              <table>
-                <thead><tr><th>Description</th><th>Amount</th></tr></thead>
-                <tbody>
-                  {previewInvoice.lines.map((line, index) => (
-                    <tr key={`${line.description}-${index}`}>
-                      <td data-label="Description">{line.description}</td>
-                      <td data-label="Amount">{new Intl.NumberFormat("en-IN", {
-                        style: "currency",
-                        currency: "INR",
-                        maximumFractionDigits: 2,
-                      }).format(Number(line.amount) || 0)}</td>
-                    </tr>
-                  ))}
-                  <tr>
-                    <td data-label="Subtotal">Subtotal</td>
-                    <td data-label="Amount">{new Intl.NumberFormat("en-IN", {
-                      style: "currency",
-                      currency: "INR",
-                      maximumFractionDigits: 2,
-                    }).format((Number(previewInvoice.total) || 0) - previewInvoice.taxAmount)}</td>
-                  </tr>
-                  <tr>
-                    <td data-label="Tax">Tax ({previewInvoice.taxRate}%)</td>
-                    <td data-label="Amount">{new Intl.NumberFormat("en-IN", {
-                      style: "currency",
-                      currency: "INR",
-                      maximumFractionDigits: 2,
-                    }).format(previewInvoice.taxAmount)}</td>
-                  </tr>
-                  <tr>
-                    <td data-label="Grand total"><b>Grand total</b></td>
-                    <td data-label="Amount"><b>{new Intl.NumberFormat("en-IN", {
-                      style: "currency",
-                      currency: "INR",
-                      maximumFractionDigits: 2,
-                    }).format(Number(previewInvoice.total) || 0)}</b></td>
-                  </tr>
-                </tbody>
-              </table>
+            <div className="customer-invoice-total">
+              <span>Total amount</span>
+              <strong>{new Intl.NumberFormat("en-IN", {
+                style: "currency",
+                currency: "INR",
+                maximumFractionDigits: 2,
+              }).format(Number(previewInvoice.total) || 0)}</strong>
             </div>
-            {previewInvoice.terms && (
-              <p className="admin-document-terms">
-                <b>Terms and conditions</b><br />{previewInvoice.terms}
-              </p>
-            )}
-            {previewInvoice.paymentInformation && (
-              <p className="admin-document-terms">
-                <b>Payment information</b><br />{previewInvoice.paymentInformation}
-              </p>
-            )}
             <button
               type="button"
               className="b o"
-              disabled={
-                previewInvoice.inventory.length > 0 &&
-                previewInvoice.inventoryTotal === null
-              }
               onClick={() => {
                 const opened = printBusinessDocument({
                   title: "Invoice",
@@ -625,17 +523,8 @@ const Dashboard = () => {
                   route: previewInvoice.route,
                   movingDate: previewInvoice.movingDate,
                   bookingReference: previewInvoice.bookingReference,
-                  inventory: previewInvoice.inventory || [],
-                  inventoryTotal: previewInvoice.inventoryTotal ?? 0,
-                  lines: previewInvoice.lines,
-                  subtotal:
-                    (Number(previewInvoice.total) || 0) -
-                    previewInvoice.taxAmount,
-                  taxRate: previewInvoice.taxRate,
-                  taxAmount: previewInvoice.taxAmount,
                   total: previewInvoice.total,
-                  terms: previewInvoice.terms,
-                  paymentInformation: previewInvoice.paymentInformation,
+                  customerSummaryOnly: true,
                 });
                 if (!opened) {
                   showToast("Allow pop-ups to print or save this invoice as a PDF.");
@@ -786,25 +675,8 @@ const Dashboard = () => {
               <table>
                 <thead><tr><th>Description</th><th>Amount</th></tr></thead>
                 <tbody>
-                  {(previewQuotation.quote.lines || [])
-                    .filter((line) => !/^transport(?:ation)?\b/i.test(line.d || ""))
-                    .map((line, index) => (
-                    <tr key={`${line.d}-${index}`}>
-                      <td data-label="Description">{line.d}</td>
-                      <td data-label="Amount">{new Intl.NumberFormat("en-IN", {
-                        style: "currency",
-                        currency: "INR",
-                        maximumFractionDigits: 2,
-                      }).format(Number(line.a) || 0)}</td>
-                    </tr>
-                  ))}
-                  {!(previewQuotation.quote.lines || []).some(
-                    (line) => !/^transport(?:ation)?\b/i.test(line.d || "")
-                  ) && (
-                    <tr><td colSpan="2">No additional charges</td></tr>
-                  )}
                   <tr>
-                    <td data-label="Transportation charges">Transportation charges</td>
+                    <td data-label="Description">Transportation charges</td>
                     <td data-label="Amount">{new Intl.NumberFormat("en-IN", {
                       style: "currency",
                       currency: "INR",
@@ -817,7 +689,7 @@ const Dashboard = () => {
                     )}</td>
                   </tr>
                   <tr>
-                    <td data-label="Additional charges">Additional charges</td>
+                    <td data-label="Description">Additional charges</td>
                     <td data-label="Amount">{new Intl.NumberFormat("en-IN", {
                       style: "currency",
                       currency: "INR",
@@ -827,24 +699,15 @@ const Dashboard = () => {
                       .reduce((sum, line) => sum + (Number(line.a) || 0), 0))}</td>
                   </tr>
                   <tr>
-                    <td data-label="Subtotal">Subtotal</td>
+                    <td data-label="Description">Inventory subtotal</td>
                     <td data-label="Amount">{new Intl.NumberFormat("en-IN", {
                       style: "currency",
                       currency: "INR",
                       maximumFractionDigits: 2,
-                    }).format((Number(previewQuotation.quote.total) || 0) -
-                      (Number(previewQuotation.quote.taxAmount) || 0))}</td>
+                    }).format(Number(previewQuotation.quote.inventoryTotal) || 0)}</td>
                   </tr>
                   <tr>
-                    <td data-label="Taxes">Taxes ({previewQuotation.quote.taxRate || 0}%)</td>
-                    <td data-label="Amount">{new Intl.NumberFormat("en-IN", {
-                      style: "currency",
-                      currency: "INR",
-                      maximumFractionDigits: 2,
-                    }).format(Number(previewQuotation.quote.taxAmount) || 0)}</td>
-                  </tr>
-                  <tr>
-                    <td data-label="Final quotation amount"><b>Final quotation amount</b></td>
+                    <td data-label="Total amount"><b>Total amount</b></td>
                     <td data-label="Amount"><b>{new Intl.NumberFormat("en-IN", {
                       style: "currency",
                       currency: "INR",

@@ -986,6 +986,21 @@ tr:hover td {
   min-width: 0;
 }
 
+.customer-invoice-total {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 20px 0;
+  padding: 16px;
+  border: 1px solid var(--bd);
+  border-radius: 10px;
+  font-size: 17px;
+}
+
+.customer-invoice-total strong {
+  text-align: right;
+}
+
 .invoice-dialog td {
   white-space: normal;
   overflow-wrap: anywhere;

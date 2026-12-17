@@ -11,6 +11,10 @@ import ApiError from "../utils/ApiError.js";
 import asyncHandler from "../utils/asyncHandler.js";
 import { normalizePhone } from "../utils/normalizers.js";
 import {
+  calculateTransportationCharge,
+  getDistanceKm,
+} from "../../shared/data/mockData.js";
+import {
   createGridFsReference,
   getBucket,
   markEnquiryMediaCommitted,
@@ -108,7 +112,7 @@ export const submitEnquiry = asyncHandler(async (request, response) => {
 
   const createdAt = new Date();
   const settings = await Settings.findOne({ key: "website" })
-    .select("inventoryItems distancePricing defaultRatePerKm")
+    .select("inventoryItems rates")
     .lean();
   const items = settings?.inventoryItems || [];
   const inventory = Object.entries(body.inv || {})
@@ -144,34 +148,17 @@ export const submitEnquiry = asyncHandler(async (request, response) => {
     })
     .filter(Boolean);
 
-  const routeRule = (settings?.distancePricing || []).find(
-    (rule) =>
-      rule.origin.toLowerCase() === body.from.trim().toLowerCase() &&
-      rule.destination.toLowerCase() === body.to.trim().toLowerCase()
-  );
-  const distanceSnapshot = routeRule
-    ? {
-        origin: routeRule.origin,
-        destination: routeRule.destination,
-        distanceKm: routeRule.distanceKm,
-        pricePerKm: routeRule.pricePerKm,
-        minimumCharge: routeRule.minimumCharge,
-        additionalCharge: routeRule.additionalCharge,
-        transportAmount:
-          Math.max(
-            routeRule.minimumCharge,
-            routeRule.distanceKm * routeRule.pricePerKm
-          ) + routeRule.additionalCharge,
-      }
-    : {
-        origin: body.from,
-        destination: body.to,
-        distanceKm: null,
-        pricePerKm: settings?.defaultRatePerKm ?? null,
-        minimumCharge: 0,
-        additionalCharge: 0,
-        transportAmount: null,
-      };
+  const distanceSnapshot = {
+    origin: body.from,
+    destination: body.to,
+    distanceKm: getDistanceKm(body.from, body.to),
+    transportAmount: calculateTransportationCharge({
+      houseType: body.type,
+      fromCity: body.from,
+      toCity: body.to,
+      rates: settings?.rates,
+    }),
+  };
 
   let enquiry;
   let created = false;

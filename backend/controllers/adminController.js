@@ -7,6 +7,10 @@ import Settings from "../models/Settings.js";
 import Shipment from "../models/Shipment.js";
 import User from "../models/User.js";
 import {
+  calculateTransportationCharge,
+  getDistanceKm,
+} from "../../shared/data/mockData.js";
+import {
   calculateQuotationPricing,
   findInventoryCatalogItem,
   resolveInventorySubtotal,
@@ -388,38 +392,22 @@ export const updateEnquiry = asyncHandler(async (request, response) => {
       enquiry.quotation.transportAmount = null;
     }
     const settings = await Settings.findOne({ key: "website" })
-      .select("distancePricing defaultRatePerKm")
+      .select("rates")
       .lean();
-    const routeRule = (settings?.distancePricing || []).find(
-      (rule) =>
-        rule.origin.trim().toLowerCase() ===
-          enquiry.pickup.city.trim().toLowerCase() &&
-        rule.destination.trim().toLowerCase() ===
-          enquiry.destination.city.trim().toLowerCase()
-    );
-    enquiry.distanceSnapshot = routeRule
-      ? {
-          origin: routeRule.origin,
-          destination: routeRule.destination,
-          distanceKm: routeRule.distanceKm,
-          pricePerKm: routeRule.pricePerKm,
-          minimumCharge: routeRule.minimumCharge,
-          additionalCharge: routeRule.additionalCharge,
-          transportAmount:
-            Math.max(
-              routeRule.minimumCharge,
-              routeRule.distanceKm * routeRule.pricePerKm
-            ) + routeRule.additionalCharge,
-        }
-      : {
-          origin: enquiry.pickup.city,
-          destination: enquiry.destination.city,
-          distanceKm: null,
-          pricePerKm: settings?.defaultRatePerKm ?? null,
-          minimumCharge: 0,
-          additionalCharge: 0,
-          transportAmount: null,
-        };
+    enquiry.distanceSnapshot = {
+      origin: enquiry.pickup.city,
+      destination: enquiry.destination.city,
+      distanceKm: getDistanceKm(
+        enquiry.pickup.city,
+        enquiry.destination.city
+      ),
+      transportAmount: calculateTransportationCharge({
+        houseType: enquiry.houseType,
+        fromCity: enquiry.pickup.city,
+        toCity: enquiry.destination.city,
+        rates: settings?.rates,
+      }),
+    };
   }
   if (body.date !== undefined) enquiry.movingDate = body.date;
   if (body.type !== undefined) enquiry.houseType = body.type;
@@ -541,66 +529,24 @@ export const saveQuotation = asyncHandler(async (request, response) => {
   const additionalLines = submittedLines.filter(
     (line) => !/^transport(?:ation)?\b/i.test(line.description.trim())
   );
-  const routeRule = (settings?.distancePricing || []).find(
-    (rule) =>
-      rule.origin.trim().toLowerCase() ===
-        enquiry.pickup.city.trim().toLowerCase() &&
-      rule.destination.trim().toLowerCase() ===
-        enquiry.destination.city.trim().toLowerCase()
+  const distanceKm = getDistanceKm(
+    enquiry.pickup.city,
+    enquiry.destination.city
   );
-  let distanceKm;
-  let distanceRatePerKm;
-  let transportAmount;
-  let transportDescription;
-  if (routeRule) {
-    distanceKm = Number(routeRule.distanceKm);
-    distanceRatePerKm = Number(routeRule.pricePerKm);
-    transportAmount =
-      Math.round(
-        (Math.max(
-          Number(routeRule.minimumCharge || 0),
-          distanceKm * distanceRatePerKm
-        ) +
-          Number(routeRule.additionalCharge || 0)) *
-          100
-      ) / 100;
-    transportDescription = `Transportation · ${routeRule.origin} → ${routeRule.destination}`;
-  } else {
-    const savedDistance = enquiry.quotation?.distanceKm;
-    distanceKm = Number(
-      request.body.distanceKm ??
-        (savedDistance > 0
-          ? savedDistance
-          : enquiry.distanceSnapshot?.distanceKm)
-    );
-    distanceRatePerKm = Number(settings?.defaultRatePerKm);
-    if (!Number.isFinite(distanceRatePerKm) || distanceRatePerKm <= 0) {
-      throw new ApiError(
-        422,
-        "Configure a positive default rate per kilometre before pricing this route."
-      );
-    }
-    if (!Number.isFinite(distanceKm) || distanceKm <= 0) {
-      throw new ApiError(
-        422,
-        "Enter the verified route distance to calculate transportation at the default per-kilometre rate."
-      );
-    }
-    transportAmount =
-      Math.round(distanceKm * distanceRatePerKm * 100) / 100;
-    transportDescription =
-      `Transportation · default rate · ${distanceKm} km × ₹${distanceRatePerKm}/km`;
-  }
+  const distanceRatePerKm = null;
+  const transportAmount = calculateTransportationCharge({
+    houseType: enquiry.houseType,
+    fromCity: enquiry.pickup.city,
+    toCity: enquiry.destination.city,
+    rates: settings?.rates,
+  });
+  const transportDescription =
+    `Transportation · ${enquiry.pickup.city} → ${enquiry.destination.city}`;
   const lines = [
     ...additionalLines,
     { description: transportDescription, amount: transportAmount },
   ];
-  const taxRate = Number(
-    request.body.taxRate ?? settings?.taxRate ?? 0
-  );
-  if (!Number.isFinite(taxRate) || taxRate < 0 || taxRate > 100) {
-    throw new ApiError(422, "Tax rate must be between 0 and 100 percent.");
-  }
+  const taxRate = 0;
   const pricing = calculateQuotationPricing({
     inventory,
     transportAmount,
