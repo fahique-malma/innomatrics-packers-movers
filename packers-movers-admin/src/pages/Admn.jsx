@@ -2153,15 +2153,19 @@ const Admn = ({ section = "dashboard" }) => {
                           <td><b>Total amount</b></td>
                           <td><b>{breakdownTotal === null ? "—" : formatINR(breakdownTotal)}</b></td>
                         </tr>
+                        {estimateCharge && (
+                          <tr>
+                            <td>Discount</td>
+                            <td>{formatINR(discount)}</td>
+                          </tr>
+                        )}
+                        <tr>
+                          <td><b>Grand total</b></td>
+                          <td><b>{total === null ? "—" : formatINR(total)}</b></td>
+                        </tr>
                       </tbody>
                     </table>
                   </div>
-                  {estimateCharge && (
-                    <div className="admin-document-totals">
-                      <p><b>Discount:</b> {formatINR(discount)}</p>
-                      <p><b>Grand total:</b> {total === null ? "—" : formatINR(total)}</p>
-                    </div>
-                  )}
               {hasUnpricedQuotationInventory && (
                 <p className="er" role="alert">
                   Inventory pricing is incomplete. Configure a price for every
@@ -2176,7 +2180,7 @@ const Admn = ({ section = "dashboard" }) => {
               )}
               <p>
                 <b>
-                  Total amount: {total === null ? "—" : formatINR(total)}
+                  Grand total: {total === null ? "—" : formatINR(total)}
                 </b>
                 {" "}·{" "}
                 <span>{statusText}</span>
@@ -2321,19 +2325,13 @@ const Admn = ({ section = "dashboard" }) => {
                           </tr>
                         ))}
                         <tr><td><b>Total amount</b></td><td><b>{breakdownTotal === null ? "—" : formatINR(breakdownTotal)}</b></td></tr>
+                        {estimateCharge && (
+                          <tr><td>Discount</td><td>{formatINR(discount)}</td></tr>
+                        )}
+                        <tr><td><b>Grand total</b></td><td><b>{total === null ? "—" : formatINR(total)}</b></td></tr>
                       </tbody>
                     </table>
                   </div>
-                  {estimateCharge && (
-                    <div className="admin-document-totals">
-                      <p><b>Discount:</b> {formatINR(discount)}</p>
-                      <p><b>Grand total:</b> {total === null ? "—" : formatINR(total)}</p>
-                    </div>
-                  )}
-                  <p>
-                    <b>Validity:</b>{" "}
-                    {selectedEnquiry.quote?.validityDays || 15} days
-                  </p>
                   {selectedEnquiry.quote?.terms && (
                     <div>
                       <b>Terms and conditions</b>
@@ -2394,7 +2392,6 @@ const Admn = ({ section = "dashboard" }) => {
                             unpackingCharge,
                           total,
                           terms: selectedEnquiry.quote?.terms,
-                          validity: selectedEnquiry.quote?.validityDays,
                           paymentInformation:
                             selectedEnquiry.quote?.paymentInformation,
                         });
@@ -2448,7 +2445,6 @@ const Admn = ({ section = "dashboard" }) => {
                             unpackingCharge,
                           total,
                           terms: selectedEnquiry.quote?.terms,
-                          validity: selectedEnquiry.quote?.validityDays,
                           paymentInformation:
                             selectedEnquiry.quote?.paymentInformation,
                         }).catch((error) => {

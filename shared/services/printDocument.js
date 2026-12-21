@@ -78,14 +78,51 @@ function renderRows(rows = []) {
     return '<tr><td colspan="2" class="muted">No additional charges</td></tr>';
   }
   return rows
-    .map(
-      (row) => `
-        <tr>
+    .map((row) => {
+      const rowClass = row.grandTotal ? ' class="grand-total-row"' : "";
+      return `
+        <tr${rowClass}>
           <td>${escapeHtml(row.description)}</td>
           <td class="amount">${escapeHtml(formatCurrency(row.amount))}</td>
-        </tr>`
-    )
+        </tr>`;
+    })
     .join("");
+}
+
+function getPricingRows({
+  lines,
+  totals,
+  housingDescription,
+  breakdownTotal,
+  discount,
+  showDiscount,
+  total,
+}) {
+  return [
+    {
+      description: "Transportation charges",
+      amount: totals.transportation,
+    },
+    ...lines,
+    {
+      description: housingDescription || "Housing charge",
+      amount: totals.housing,
+    },
+    {
+      description: "Inventory subtotal",
+      amount: totals.inventory,
+    },
+    {
+      description: "Total amount",
+      amount: breakdownTotal ?? totals.subtotal,
+    },
+    ...(showDiscount ? [{ description: "Discount", amount: discount }] : []),
+    {
+      description: "Grand total",
+      amount: total,
+      grandTotal: true,
+    },
+  ];
 }
 
 function pdfText(value) {
@@ -182,7 +219,6 @@ export async function downloadBusinessDocument(options) {
     showDiscount = false,
     housingDescription,
     terms,
-    validity,
     paymentInformation,
     customerSummaryOnly = false,
   } = options;
@@ -220,30 +256,43 @@ export async function downloadBusinessDocument(options) {
     document.rect(margin, y - 5, contentWidth, 9, "F");
     addText(value, { size: 12, bold: true, indent: 2 });
   };
-  const addTable = (headers, rows, widths) => {
+  const addTable = (headers, rows, widths, { keepLastRows = 0 } = {}) => {
     const drawHeader = () => {
       document.setFillColor(20, 40, 75);
+      document.rect(margin, y, contentWidth, 8, "F");
       document.setTextColor(255, 255, 255);
       document.setFont("helvetica", "bold");
       document.setFontSize(9);
       let x = margin;
       headers.forEach((header, index) => {
-        document.rect(x, y, widths[index], 8, "F");
         document.text(pdfText(header), x + 2, y + 5.5);
         x += widths[index];
       });
       y += 8;
       document.setTextColor(23, 35, 60);
     };
-    const drawRow = (cells) => {
-      document.setFont("helvetica", "normal");
+    const rowCells = (row) =>
+      Array.isArray(row)
+        ? row
+        : row.cells || [row.description, pdfCurrency(row.amount)];
+    const rowHeight = (row) => {
+      const cells = rowCells(row);
+      document.setFont("helvetica", !Array.isArray(row) && row.bold ? "bold" : "normal");
       document.setFontSize(9);
       const wrapped = cells.map((cell, index) =>
         document.splitTextToSize(pdfText(cell), widths[index] - 4)
       );
-      const rowHeight =
-        Math.max(...wrapped.map((cellLines) => cellLines.length), 1) * 4.5 + 4;
-      if (y + rowHeight > pageHeight - margin) {
+      return Math.max(...wrapped.map((cellLines) => cellLines.length), 1) * 4.5 + 4;
+    };
+    const drawRow = (row) => {
+      const cells = rowCells(row);
+      document.setFont("helvetica", !Array.isArray(row) && row.bold ? "bold" : "normal");
+      document.setFontSize(9);
+      const wrapped = cells.map((cell, index) =>
+        document.splitTextToSize(pdfText(cell), widths[index] - 4)
+      );
+      const height = rowHeight(row);
+      if (y + height > pageHeight - margin) {
         document.addPage();
         y = margin;
         drawHeader();
@@ -251,15 +300,26 @@ export async function downloadBusinessDocument(options) {
       let x = margin;
       wrapped.forEach((cellLines, index) => {
         document.setDrawColor(217, 222, 234);
-        document.rect(x, y, widths[index], rowHeight);
+        document.rect(x, y, widths[index], height);
         document.text(cellLines, x + 2, y + 5);
         x += widths[index];
       });
-      y += rowHeight;
+      y += height;
     };
     ensureSpace(10);
     drawHeader();
-    (rows.length ? rows : [["No additional charges", ""]]).forEach(drawRow);
+    const safeRows = rows.length ? rows : [["No additional charges", ""]];
+    const finalRowCount = Math.min(keepLastRows, safeRows.length);
+    const mainRows = safeRows.slice(0, safeRows.length - finalRowCount);
+    const finalRows = safeRows.slice(safeRows.length - finalRowCount);
+    mainRows.forEach(drawRow);
+    const finalRowsHeight = finalRows.reduce((sum, row) => sum + rowHeight(row), 0);
+    if (finalRows.length && y + finalRowsHeight > pageHeight - margin) {
+      document.addPage();
+      y = margin;
+      drawHeader();
+    }
+    finalRows.forEach(drawRow);
     y += 4;
   };
 
@@ -317,56 +377,50 @@ export async function downloadBusinessDocument(options) {
     addHeading("Inventory");
     addTable(
       ["Item", "Quantity", "Price per item", "Total"],
-      inventory.map((item) => [
-        item.name,
-        item.quantity,
-        item.unitPrice == null ? "—" : pdfCurrency(item.unitPrice),
-        item.totalPrice == null ? "—" : pdfCurrency(item.totalPrice),
-      ]),
-      [contentWidth * 0.4, contentWidth * 0.15, contentWidth * 0.22, contentWidth * 0.23]
+      [
+        ...inventory.map((item) => [
+          item.name,
+          item.quantity,
+          item.unitPrice == null ? "—" : pdfCurrency(item.unitPrice),
+          item.totalPrice == null ? "—" : pdfCurrency(item.totalPrice),
+        ]),
+        {
+          cells: ["Inventory subtotal", "", "", pdfCurrency(totals.inventory)],
+          bold: true,
+        },
+      ],
+      [
+        contentWidth * 0.4,
+        contentWidth * 0.15,
+        contentWidth * 0.22,
+        contentWidth * 0.23,
+      ],
+      { keepLastRows: 1 }
     );
   }
 
   if (!customerSummaryOnly) {
-    if (lines.length) {
-      addHeading(title === "Quotation" ? "Pricing" : "Pricing details");
-      addTable(
-        ["Description", "Amount"],
-        lines.map((line) => [line.description, pdfCurrency(line.amount)]),
-        [contentWidth * 0.72, contentWidth * 0.28]
-      );
-    }
-    addText(`Inventory subtotal: ${pdfCurrency(totals.inventory)}`, {
-      bold: true,
-      indent: contentWidth * 0.45,
-    });
-    addText(
-      `${pdfText(housingDescription || "Housing charge")}: ${pdfCurrency(totals.housing)}`,
-      { indent: contentWidth * 0.45 }
+    addHeading(title === "Quotation" ? "Pricing" : "Pricing details");
+    const pricingRows = getPricingRows({
+      lines,
+      totals,
+      housingDescription,
+      breakdownTotal,
+      discount,
+      showDiscount,
+      total,
+    }).map((row) => ({
+      ...row,
+      bold: row.grandTotal,
+    }));
+    addTable(
+      ["Description", "Amount"],
+      pricingRows,
+      [contentWidth * 0.72, contentWidth * 0.28],
+      { keepLastRows: showDiscount ? 3 : 2 }
     );
-    addText(`Transportation charges: ${pdfCurrency(totals.transportation)}`, {
-      indent: contentWidth * 0.45,
-    });
-    addText(`Additional charges: ${pdfCurrency(totals.additional)}`, {
-      indent: contentWidth * 0.45,
-    });
-    addText(
-      `Total amount: ${pdfCurrency(breakdownTotal ?? totals.subtotal)}`,
-      { indent: contentWidth * 0.45 }
-    );
-    if (showDiscount) {
-      addText(`Discount: ${pdfCurrency(discount)}`, {
-        indent: contentWidth * 0.45,
-      });
-    }
-    addText(`Grand total: ${pdfCurrency(total)}`, {
-      size: 13,
-      bold: true,
-      indent: contentWidth * 0.45,
-    });
   }
   if (!customerSummaryOnly) {
-    if (validity) addText(`Quotation validity: ${validity} days`);
     if (terms) {
       addHeading("Terms and conditions");
       addText(terms);
@@ -413,7 +467,6 @@ export function printBusinessDocument({
   subtotal,
   total,
   terms,
-  validity,
   paymentInformation,
   customerSummaryOnly = false,
 }) {
@@ -432,7 +485,7 @@ export function printBusinessDocument({
   const inventoryTable = inventory.length
     ? `
       <h2>Inventory</h2>
-      <table>
+      <table class="inventory-table">
         <thead><tr><th>Item</th><th>Quantity</th><th>Price / item</th><th>Total</th></tr></thead>
         <tbody>${inventory
           .map(
@@ -445,24 +498,35 @@ export function printBusinessDocument({
               </tr>`
           )
           .join("")}
-          <tr><td colspan="3"><b>Inventory subtotal</b></td><td><b>${escapeHtml(formatCurrency(totals.inventory))}</b></td></tr>
         </tbody>
+        <tfoot><tr><td colspan="3"><b>Inventory subtotal</b></td><td><b>${escapeHtml(formatCurrency(totals.inventory))}</b></td></tr></tfoot>
       </table>`
     : "";
+  const pricingRows = getPricingRows({
+    lines,
+    totals,
+    housingDescription,
+    breakdownTotal,
+    discount,
+    showDiscount,
+    total,
+  });
+  const finalPricingRowCount = showDiscount ? 3 : 2;
+  const pricingBodyRows = pricingRows.slice(
+    0,
+    pricingRows.length - finalPricingRowCount
+  );
+  const pricingFinalRows = pricingRows.slice(-finalPricingRowCount);
   const pricingContent = customerSummaryOnly
     ? `<section class="totals">${showDiscount ? `<div><span>Discount</span><b>${escapeHtml(formatCurrency(discount))}</b></div>` : ""}<div class="grand"><span>Grand total</span><span>${escapeHtml(formatCurrency(total))}</span></div></section>`
     : `
         ${inventoryTable}
-        ${lines.length ? `<h2>${title === "Quotation" ? "Pricing" : "Pricing details"}</h2><table><thead><tr><th>Description</th><th class="amount">Amount</th></tr></thead><tbody>${renderRows(lines)}</tbody></table>` : ""}
-        <section class="totals">
-          <div><span>${escapeHtml(housingDescription || "Housing charge")}</span><b>${escapeHtml(formatCurrency(totals.housing))}</b></div>
-          <div><span>Transportation charges</span><b>${escapeHtml(formatCurrency(totals.transportation))}</b></div>
-          <div><span>Additional charges</span><b>${escapeHtml(formatCurrency(totals.additional))}</b></div>
-          <div><span>Inventory subtotal</span><b>${escapeHtml(formatCurrency(totals.inventory))}</b></div>
-          <div><span>Total amount</span><b>${escapeHtml(formatCurrency(breakdownTotal ?? totals.subtotal))}</b></div>
-          ${showDiscount ? `<div><span>Discount</span><b>${escapeHtml(formatCurrency(discount))}</b></div>` : ""}
-          <div class="grand"><span>Grand total</span><span>${escapeHtml(formatCurrency(total))}</span></div>
-        </section>`;
+        <h2>${title === "Quotation" ? "Pricing" : "Pricing details"}</h2>
+        <table class="pricing-table">
+          <thead><tr><th>Description</th><th class="amount">Amount</th></tr></thead>
+          <tbody>${renderRows(pricingBodyRows)}</tbody>
+          <tfoot>${renderRows(pricingFinalRows)}</tfoot>
+        </table>`;
   const safeLogoUrl = safeImageUrl(logoUrl);
   const escapedTitle = escapeHtml(title);
   popup.document.open();
@@ -481,10 +545,13 @@ export function printBusinessDocument({
           table{width:100%;border-collapse:collapse;margin:12px 0 20px}
           th,td{border:1px solid #d9deea;padding:9px;text-align:left;vertical-align:top}
           th{background:#f5f7fb}.amount{text-align:right;white-space:nowrap}
+          .pricing-table tfoot{display:table-row-group;break-inside:avoid;page-break-inside:avoid}
+          .pricing-table tfoot tr,.inventory-table tfoot tr{break-inside:avoid;page-break-inside:avoid}
+          .pricing-table .grand-total-row td{border-top:2px solid #17233c;font-size:16px;font-weight:bold}
           .totals{margin-left:auto;width:min(400px,100%)}.totals div{display:flex;justify-content:space-between;gap:16px;padding:6px 0}
           .grand{border-top:2px solid #17233c;font-size:17px;font-weight:bold;margin-top:5px;padding-top:10px!important}
           .terms{white-space:pre-wrap}.actions{margin:24px 0}.actions button{padding:10px 16px}
-          @media print{body{margin:0 auto;padding:0 12px}.actions{display:none}header{break-inside:avoid}table{break-inside:auto}tr{break-inside:avoid}}
+          @media print{body{margin:0 auto;padding:0 12px}.actions{display:none}header{break-inside:avoid}table{break-inside:auto}tr{break-inside:avoid}.pricing-table tfoot{break-inside:avoid;page-break-inside:avoid}}
           @media(max-width:600px){body{margin:20px auto;padding:0 12px}header{display:block}.meta{text-align:left;margin-top:16px}.details{grid-template-columns:1fr}}
         </style>
       </head>
@@ -505,7 +572,6 @@ export function printBusinessDocument({
           <div><b>Move details</b><br>Enquiry: ${escapeHtml(enquiryId || "—")}<br>${escapeHtml(pickup || route || "—")} → ${escapeHtml(destination || "")}<br>Moving date: ${escapeHtml(movingDate || "—")}<br>House type: ${escapeHtml(houseType || "—")}<br>Packing: ${escapeHtml(packing || "—")}<br>${bookingReference ? `Booking: ${escapeHtml(bookingReference)}` : ""}</div>
         </section>
         ${pricingContent}
-        ${!customerSummaryOnly && validity ? `<h2>Quotation validity</h2><p>Valid for ${escapeHtml(validity)} days from the quotation date.</p>` : ""}
         ${!customerSummaryOnly && terms ? `<h2>Terms and conditions</h2><p class="terms">${escapeHtml(terms)}</p>` : ""}
         ${!customerSummaryOnly && paymentInformation ? `<h2>Payment information</h2><p class="terms">${escapeHtml(paymentInformation)}</p>` : ""}
         <div class="actions"><button type="button" onclick="window.print()">Print</button></div>
