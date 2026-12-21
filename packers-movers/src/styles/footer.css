@@ -203,6 +203,14 @@
   transition: transform 180ms ease;
 }
 
+.site-footer-logo img {
+  display: block;
+  width: auto;
+  max-width: 230px;
+  height: 70px;
+  object-fit: contain;
+}
+
 .site-footer-logo svg {
   color: var(--or);
   transition: transform 220ms cubic-bezier(0.2, 0.75, 0.25, 1);

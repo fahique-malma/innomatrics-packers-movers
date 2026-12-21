@@ -51,7 +51,7 @@ const AdminLoginForm = () => {
           <input
             id="admin-login-id"
             type="text"
-            placeholder="99999 00000 or admin@swiftmove.in"
+            placeholder="99999 00000 or admin@naavikamovers.in"
             value={identifier}
             onChange={(event) => {
               setIdentifier(event.target.value);

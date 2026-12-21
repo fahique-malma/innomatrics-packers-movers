@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from "react";
-import UiIcon from "./UiIcon";
 import "../styles/preloader.css";
 
 const WebsitePreloader = ({ visible, onComplete, brand }) => {
@@ -47,8 +46,6 @@ const WebsitePreloader = ({ visible, onComplete, brand }) => {
 
   if (!visible) return null;
 
-  const brandHead = brand.slice(0, 5);
-  const brandTail = brand.slice(5);
 
   return (
     <div
@@ -60,11 +57,11 @@ const WebsitePreloader = ({ visible, onComplete, brand }) => {
       <div className="website-preloader-glow" aria-hidden="true" />
       <div className="website-preloader-center">
         <div className="website-preloader-logo">
-          <span>
-            {brandHead}
-            <b>{brandTail}</b>
-          </span>
-          <UiIcon name="truck" size={28} className="website-preloader-icon" />
+          <img
+            src="/naavika-movers-logo.png"
+            alt={`${brand} logo`}
+            className="website-preloader-brand"
+          />
         </div>
         <div className="website-preloader-line" aria-hidden="true">
           <span style={{ transform: `scaleX(${progress / 100})` }} />

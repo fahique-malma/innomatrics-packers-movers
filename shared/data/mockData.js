@@ -1,4 +1,4 @@
-export const BRAND = "SwiftMove";
+export const BRAND = "Naavika Movers";
 export const PHONE = "+91 95863 21047";
 export const CITIES = [
   "Bengaluru",
@@ -392,6 +392,9 @@ export function calculateEstimate({
     mid: round100(totalMid),
     lo: round100(totalMid * 0.9),
     hi: round100(totalMid * 1.15),
+    packingCost: round100(packingCost),
+    insuranceCost: ex?.ins ? 1500 : 0,
+    unpackingCost: ex?.unp ? 2000 : 0,
     distanceKm,
     routeLabel,
   };

@@ -7,6 +7,7 @@ import Settings from "../models/Settings.js";
 import Shipment from "../models/Shipment.js";
 import User from "../models/User.js";
 import {
+  calculateEstimate,
   calculateHousingCharge,
   calculateTransportationCharge,
   getDistanceKm,
@@ -579,9 +580,37 @@ export const saveQuotation = asyncHandler(async (request, response) => {
   });
   const transportDescription =
     `Transportation · ${enquiry.pickup.city} → ${enquiry.destination.city}`;
+  const chargeEstimate = calculateEstimate({
+    houseType: enquiry.houseType,
+    fromCity: enquiry.pickup.city,
+    toCity: enquiry.destination.city,
+    packing: enquiry.packing,
+    inv:
+      enquiry.inventory instanceof Map
+        ? Object.fromEntries(enquiry.inventory)
+        : enquiry.inventory || {},
+    ex: {
+      ins: Boolean(enquiry.extras?.insurance),
+      unp: Boolean(enquiry.extras?.unpacking),
+    },
+    lift: enquiry.lift ? "Yes" : "No",
+    floor: enquiry.floor,
+    rates: settings?.rates,
+  });
+  const packingAmount = chargeEstimate.packingCost || 0;
+  const insuranceAmount = chargeEstimate.insuranceCost || 0;
+  const unpackingAmount = chargeEstimate.unpackingCost || 0;
+  const inventoryAmount =
+    resolveInventorySubtotal(inventory, enquiry.quotation?.inventoryTotal) ||
+    0;
   const lines = [
-    ...additionalLines,
     { description: transportDescription, amount: transportAmount },
+    { description: "Packing charges", amount: packingAmount },
+    { description: "Housing charge", amount: roundedHousingAmount },
+    { description: "Inventory total", amount: inventoryAmount },
+    { description: "Insurance charges", amount: insuranceAmount },
+    { description: "Unpacking charges", amount: unpackingAmount },
+    ...additionalLines,
   ];
   const taxRate = 0;
   const pricing = calculateQuotationPricing({
@@ -589,6 +618,9 @@ export const saveQuotation = asyncHandler(async (request, response) => {
     transportAmount,
     additionalCharges: [
       roundedHousingAmount,
+      packingAmount,
+      insuranceAmount,
+      unpackingAmount,
       ...(estimateCharge ? [estimateCharge.amount] : []),
       ...additionalLines.map((line) => line.amount),
     ],

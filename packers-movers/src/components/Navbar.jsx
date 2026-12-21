@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
-import UiIcon from "@shared/components/UiIcon";
 import { useUserApp } from "../context/useUserApp";
 import "../styles/navbar.css";
 
@@ -42,8 +41,6 @@ const Navbar = () => {
     return () => window.removeEventListener("keydown", closeOnEscape);
   }, [menuOpen]);
 
-  const brandHead = brand.slice(0, 5);
-  const brandTail = brand.slice(5);
 
   const isServicesActive =
     pathname === "/services" ||
@@ -67,9 +64,11 @@ const Navbar = () => {
     <header className={`site-header${scrolled ? " is-scrolled" : ""}`}>
       <div className="bar">
         <Link to="/" className="logo" onClick={() => setMenuOpen(false)}>
-          {brandHead}
-          <b>{brandTail}</b>
-          <UiIcon name="truck" size={18} className="logo-icon" />
+          <img
+            src="/naavika-movers-logo.png"
+            alt={`${brand} logo`}
+            className="brand-logo"
+          />
         </Link>
 
         <button

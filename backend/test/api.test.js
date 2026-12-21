@@ -1006,7 +1006,7 @@ test("creates enquiries, quotations, bookings, shipments, and invoices", async (
   assert.equal(inventoryOnlyQuotation.body.data.quotation.housingAmount, 12000);
   assert.equal(inventoryOnlyQuotation.body.data.quotation.taxRate, 0);
   assert.equal(inventoryOnlyQuotation.body.data.quotation.taxAmount, 0);
-  assert.equal(inventoryOnlyQuotation.body.data.quotation.total, 32100);
+  assert.equal(inventoryOnlyQuotation.body.data.quotation.total, 38200);
 
   const manualHousingPrice = await request(app)
     .put(`/api/admin/enquiries/${enquiryId}/quotation`)
@@ -1063,7 +1063,7 @@ test("creates enquiries, quotations, bookings, shipments, and invoices", async (
   );
   assert.equal(quotation.body.data.quotation.transportAmount, 23300);
   assert.equal(quotation.body.data.quotation.taxAmount, 0);
-  assert.equal(quotation.body.data.quotation.total, 47100);
+  assert.equal(quotation.body.data.quotation.total, 54500);
 
   const fallbackRoute = await request(app)
     .patch(`/api/admin/enquiries/${enquiryId}`)
@@ -1091,7 +1091,7 @@ test("creates enquiries, quotations, bookings, shipments, and invoices", async (
     description: "Updated estimate package",
     amount: 6000,
   });
-  assert.equal(fallbackQuotation.body.data.quotation.total, 49700);
+  assert.equal(fallbackQuotation.body.data.quotation.total, 57500);
 
   const quotedUserEnquiries = await request(app)
     .get("/api/user/enquiries")
@@ -1107,7 +1107,7 @@ test("creates enquiries, quotations, bookings, shipments, and invoices", async (
     description: "Updated estimate package",
     amount: 6000,
   });
-  assert.equal(quotedUserEnquiries.body.data[0].quotation.total, 49700);
+  assert.equal(quotedUserEnquiries.body.data[0].quotation.total, 57500);
 
   const approve = await request(app)
     .post(`/api/admin/enquiries/${enquiryId}/approve`)
@@ -1217,7 +1217,7 @@ test("creates enquiries, quotations, bookings, shipments, and invoices", async (
       (line) => line.description === "Insurance" && line.amount === 300
     )
   );
-  assert.equal(invoice.body.data.invoice.total, 49700);
+  assert.equal(invoice.body.data.invoice.total, 57500);
 
   const unsharedInvoices = await request(app)
     .get("/api/user/invoices")

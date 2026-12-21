@@ -75,8 +75,7 @@ function Footer() {
           <div className="site-footer-main">
             <div className="site-footer-brand">
               <Link to="/" className="site-footer-logo" aria-label={`${brand} home`}>
-                <span>{brand}</span>
-                <Truck size={19} aria-hidden="true" />
+                <img src="/naavika-movers-logo.png" alt={`${brand} logo`} />
               </Link>
               <span className="site-footer-tagline">PACKERS &amp; MOVERS</span>
               <p>
@@ -122,7 +121,7 @@ function Footer() {
           <span>&copy; {CURRENT_YEAR} {brand}. All rights reserved by innomatrics technologies.</span>
           <p>
             Verify service details and payment information directly with the
-            SwiftMove team.
+            Naavika Movers team.
           </p>
           <div className="footer-legal-links">
             <Link to="/contact">Get in touch</Link>

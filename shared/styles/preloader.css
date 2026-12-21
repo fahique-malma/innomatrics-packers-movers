@@ -77,6 +77,14 @@
   color: #f07c1a;
 }
 
+.website-preloader-brand {
+  display: block;
+  width: min(360px, 82vw);
+  max-height: 180px;
+  object-fit: contain;
+  filter: drop-shadow(0 12px 32px #07183255);
+}
+
 .website-preloader-icon {
   color: #ffb264;
   filter: drop-shadow(0 6px 12px #f07c1a55);

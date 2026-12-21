@@ -5,7 +5,7 @@ const LEGAL_COPY = {
   terms: {
     title: "Terms & Conditions",
     intro:
-      "These prototype terms explain how the SwiftMove demo website may be used.",
+      "These prototype terms explain how the Naavika Movers demo website may be used.",
     paragraphs: [
       "The website presents sample moving services, quotations, customer records, and shipment information. It is not a live booking or payment service.",
       "Prices, availability, coverage, and service details shown here are illustrative. Confirm every service, charge, policy, and payment instruction directly with your moving provider.",

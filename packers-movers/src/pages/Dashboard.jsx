@@ -498,10 +498,10 @@ const Dashboard = () => {
           >
             <div className="invoice-dialog-header">
               <div>
-                {previewInvoice.company?.logoUrl && (
+                {(previewInvoice.company?.logoUrl || "/naavika-movers-logo.png") && (
                   <img
                     className="invoice-company-logo"
-                    src={previewInvoice.company.logoUrl}
+                    src={previewInvoice.company.logoUrl || "/naavika-movers-logo.png"}
                     alt={`${previewInvoice.company.brand || "Company"} logo`}
                   />
                 )}
@@ -588,10 +588,10 @@ const Dashboard = () => {
           >
             <div className="invoice-dialog-header">
               <div>
-                {previewQuotation.quote.company?.logoUrl && (
+                {(previewQuotation.quote.company?.logoUrl || "/naavika-movers-logo.png") && (
                   <img
                     className="invoice-company-logo"
-                    src={previewQuotation.quote.company.logoUrl}
+                    src={previewQuotation.quote.company.logoUrl || "/naavika-movers-logo.png"}
                     alt={`${previewQuotation.quote.company.brand || BRAND} logo`}
                   />
                 )}

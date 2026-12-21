@@ -13,6 +13,7 @@ import {
   INVENTORY_CATEGORIES,
   PHONE,
   SHIPMENT_STAGES,
+  calculateEstimate,
   calculateHousingCharge,
   calculateTransportationCharge,
   formatINR,
@@ -927,6 +928,24 @@ export function AdminProvider({ children }) {
       transportAmount,
       additionalCharges: [
         housingAmount,
+        ...(() => {
+          const estimate = calculateEstimate({
+            houseType: enquiry.type,
+            fromCity: enquiry.from,
+            toCity: enquiry.to,
+            packing: enquiry.pack,
+            inv: enquiry.inv,
+            ex: enquiry.ex,
+            lift: enquiry.lift,
+            floor: enquiry.floor,
+            rates,
+          });
+          return [
+            estimate.packingCost || 0,
+            estimate.insuranceCost || 0,
+            estimate.unpackingCost || 0,
+          ];
+        })(),
         ...(cleanEstimateCharge ? [cleanEstimateCharge.amount] : []),
         ...cleanAdditionalCharges.map((charge) => charge.a),
       ],

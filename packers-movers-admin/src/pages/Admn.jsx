@@ -1685,6 +1685,20 @@ const Admn = ({ section = "dashboard" }) => {
               ) + estimateChargeAmount) * 100
             ) / 100
           : null;
+        const breakdownEstimate = calculateEstimate({
+          houseType: selectedEnquiry.type,
+          fromCity: selectedEnquiry.from,
+          toCity: selectedEnquiry.to,
+          packing: selectedEnquiry.pack,
+          inv: selectedEnquiry.inv,
+          ex: selectedEnquiry.ex,
+          lift: selectedEnquiry.lift,
+          floor: selectedEnquiry.floor,
+          rates,
+        });
+        const packingCharge = breakdownEstimate.packingCost || 0;
+        const insuranceCharge = breakdownEstimate.insuranceCost || 0;
+        const unpackingCharge = breakdownEstimate.unpackingCost || 0;
         const quotationPricing = calculateQuotationPricing({
           inventory: quotationInventory,
           transportAmount: transportTotal,
@@ -1692,6 +1706,9 @@ const Admn = ({ section = "dashboard" }) => {
             housingPriceValid && additionalTotal !== null
               ? [
                   housingPrice,
+                  packingCharge,
+                  insuranceCharge,
+                  unpackingCharge,
                   ...(estimateCharge ? [estimateChargeAmount] : []),
                   ...quotationAdditionalCharges.map((charge) =>
                     Math.round(Number(charge.a) * 100) / 100
@@ -2076,12 +2093,28 @@ const Admn = ({ section = "dashboard" }) => {
                           <td>{transportPricingReady ? formatINR(transportTotal) : "—"}</td>
                         </tr>
                         <tr>
+                          <td>Packing charges</td>
+                          <td>{formatINR(packingCharge)}</td>
+                        </tr>
+                        <tr>
                           <td>{housingDescription || "Housing charge"}</td>
                           <td>{housingPriceValid ? formatINR(housingPrice) : "—"}</td>
                         </tr>
+                        <tr>
+                          <td>Inventory total</td>
+                          <td>{inventoryTotal === null ? "—" : formatINR(inventoryTotal)}</td>
+                        </tr>
+                        <tr>
+                          <td>Insurance charges</td>
+                          <td>{formatINR(insuranceCharge)}</td>
+                        </tr>
+                        <tr>
+                          <td>Unpacking charges</td>
+                          <td>{formatINR(unpackingCharge)}</td>
+                        </tr>
                         {estimateCharge && (
                           <tr>
-                            <td>{estimateChargeDescription}</td>
+                            <td>{estimateChargeDescription || "Additional charge"}</td>
                             <td>
                               {estimateChargeValid
                                 ? formatINR(estimateChargeAmount)
@@ -2089,10 +2122,6 @@ const Admn = ({ section = "dashboard" }) => {
                             </td>
                           </tr>
                         )}
-                        <tr>
-                          <td>Inventory total</td>
-                          <td>{inventoryTotal === null ? "—" : formatINR(inventoryTotal)}</td>
-                        </tr>
                         {quotationAdditionalCharges.map((charge, index) => (
                           <tr key={`editable-charge-${index}`}>
                             <td>{charge.d || `Additional charge ${index + 1}`}</td>
@@ -2166,10 +2195,10 @@ const Admn = ({ section = "dashboard" }) => {
                 <div className="admin-document-preview" style={{ marginTop: "14px" }}>
                   <div className="admin-document-header">
                     <div>
-                      {(selectedEnquiry.quote?.company?.logoUrl || logoUrl) && (
+                      {(selectedEnquiry.quote?.company?.logoUrl || logoUrl || "/naavika-movers-logo.png") && (
                         <img
                           className="admin-document-logo"
-                          src={selectedEnquiry.quote?.company?.logoUrl || logoUrl}
+                          src={selectedEnquiry.quote?.company?.logoUrl || logoUrl || "/naavika-movers-logo.png"}
                           alt={`${selectedEnquiry.quote?.company?.brand || brand} logo`}
                         />
                       )}
@@ -2255,12 +2284,13 @@ const Admn = ({ section = "dashboard" }) => {
                       <thead><tr><th>Description</th><th>Amount</th></tr></thead>
                       <tbody>
                         <tr><td>Transportation · {selectedEnquiry.from} → {selectedEnquiry.to}</td><td>{transportPricingReady ? formatINR(transportTotal) : "—"}</td></tr>
+                        <tr><td>Packing charges</td><td>{formatINR(packingCharge)}</td></tr>
                         <tr><td>{housingDescription || "Housing charge"}</td><td>{housingPriceValid ? formatINR(housingPrice) : "—"}</td></tr>
+                        <tr><td>Inventory total</td><td>{inventoryTotal === null ? "—" : formatINR(inventoryTotal)}</td></tr>
+                        <tr><td>Insurance charges</td><td>{formatINR(insuranceCharge)}</td></tr>
+                        <tr><td>Unpacking charges</td><td>{formatINR(unpackingCharge)}</td></tr>
                         {estimateCharge && (
-                          <tr>
-                            <td>{estimateChargeDescription}</td>
-                            <td>{estimateChargeValid ? formatINR(estimateChargeAmount) : "—"}</td>
-                          </tr>
+                          <tr><td>{estimateChargeDescription || "Additional charge"}</td><td>{estimateChargeValid ? formatINR(estimateChargeAmount) : "—"}</td></tr>
                         )}
                         {quotationAdditionalCharges.map((charge, index) => (
                           <tr key={`pricing-charge-${index}`}>
@@ -2273,7 +2303,6 @@ const Admn = ({ section = "dashboard" }) => {
                             </td>
                           </tr>
                         ))}
-                        <tr><td>Inventory total</td><td>{inventoryTotal === null ? "—" : formatINR(inventoryTotal)}</td></tr>
                         <tr><td><b>Total amount</b></td><td><b>{total === null ? "—" : formatINR(total)}</b></td></tr>
                       </tbody>
                     </table>
@@ -2736,10 +2765,10 @@ const Admn = ({ section = "dashboard" }) => {
                 <div className="admin-document-preview">
                   <div className="admin-document-header">
                     <div>
-                      {previewInvoice.invoice.company?.logoUrl && (
+                      {(previewInvoice.invoice.company?.logoUrl || "/naavika-movers-logo.png") && (
                         <img
                           className="admin-document-logo"
-                          src={previewInvoice.invoice.company.logoUrl}
+                          src={previewInvoice.invoice.company.logoUrl || "/naavika-movers-logo.png"}
                           alt={`${previewInvoice.invoice.company.brand || brand} logo`}
                         />
                       )}
