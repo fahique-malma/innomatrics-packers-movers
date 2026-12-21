@@ -67,7 +67,7 @@ const Dashboard = () => {
       brand: enquiry.quote.company?.brand || BRAND,
       phone: enquiry.quote.company?.phone || PHONE,
       contactEmail: enquiry.quote.company?.contactEmail || "",
-      logoUrl: enquiry.quote.company?.logoUrl || "",
+      logoUrl: `${window.location.origin}/naavika-movers-logo.jpeg`,
       documentId: enquiry.quote.id,
       enquiryId: enquiry.id,
       date: enquiry.quote.saved,
@@ -81,20 +81,17 @@ const Dashboard = () => {
       packing: enquiry.pack,
       inventory: enquiry.quote.inventory || [],
       inventoryTotal: enquiry.quote.inventoryTotal ?? 0,
-      estimateCharge: enquiry.quote.estimateCharge,
       housingDescription: `Housing charge · ${enquiry.type}`,
       housingAmount: enquiry.quote.housingAmount || 0,
       lines: [
-        ...(enquiry.quote.estimateCharge
-          ? [
-              {
-                description: enquiry.quote.estimateCharge.d,
-                amount: enquiry.quote.estimateCharge.a,
-              },
-            ]
-          : []),
         ...(enquiry.quote.lines || [])
-          .filter((line) => !/transport/i.test(line.d || ""))
+          .filter(
+            (line) =>
+              !/transport/i.test(line.d || "") &&
+              !/^(housing charge|inventory total)$/i.test(
+                String(line.d || "").trim()
+              )
+          )
           .map((line) => ({
             description: line.d,
             amount: line.a,
@@ -107,9 +104,17 @@ const Dashboard = () => {
           0
         ),
       additionalTotal: (enquiry.quote.lines || [])
-        .filter((line) => !/transport/i.test(line.d))
-        .reduce((sum, line) => sum + (Number(line.a) || 0), 0) +
-        (Number(enquiry.quote.estimateCharge?.a) || 0),
+        .filter(
+          (line) =>
+            !/transport/i.test(line.d) &&
+            !/^(housing charge|inventory total)$/i.test(
+              String(line.d || "").trim()
+            )
+        )
+        .reduce((sum, line) => sum + (Number(line.a) || 0), 0),
+      breakdownTotal: enquiry.quote.breakdownTotal ?? enquiry.quote.total,
+      discount: enquiry.quote.discount || 0,
+      showDiscount: Boolean(enquiry.quote.estimateCharge),
       total: enquiry.quote.total,
       terms: enquiry.quote.terms || "",
       validity: enquiry.quote.validityDays || 15,
@@ -498,13 +503,11 @@ const Dashboard = () => {
           >
             <div className="invoice-dialog-header">
               <div>
-                {(previewInvoice.company?.logoUrl || "/naavika-movers-logo.png") && (
-                  <img
+                <img
                     className="invoice-company-logo"
-                    src={previewInvoice.company.logoUrl || "/naavika-movers-logo.png"}
+                    src="/naavika-movers-logo.jpeg"
                     alt={`${previewInvoice.company.brand || "Company"} logo`}
                   />
-                )}
                 <h2 id="customer-invoice-title">
                   {previewInvoice.company?.brand || "Invoice"}
                 </h2>
@@ -534,8 +537,18 @@ const Dashboard = () => {
               <div><span>Moving date</span><b>{previewInvoice.movingDate}</b></div>
               <div><span>Invoice date</span><b>{previewInvoice.generatedAt}</b></div>
             </div>
+            {previewInvoice.estimateCharge && (
+              <div className="customer-invoice-total">
+                <span>Discount</span>
+                <strong>{new Intl.NumberFormat("en-IN", {
+                  style: "currency",
+                  currency: "INR",
+                  maximumFractionDigits: 2,
+                }).format(Number(previewInvoice.discount) || 0)}</strong>
+              </div>
+            )}
             <div className="customer-invoice-total">
-              <span>Total amount</span>
+              <span>Grand total</span>
               <strong>{new Intl.NumberFormat("en-IN", {
                 style: "currency",
                 currency: "INR",
@@ -551,7 +564,7 @@ const Dashboard = () => {
                   brand: previewInvoice.company?.brand,
                   phone: previewInvoice.company?.phone,
                   contactEmail: previewInvoice.company?.contactEmail,
-                  logoUrl: previewInvoice.company?.logoUrl,
+                  logoUrl: `${window.location.origin}/naavika-movers-logo.jpeg`,
                   documentId: previewInvoice.invoiceId,
                   date: previewInvoice.generatedAt,
                   customerName: previewInvoice.customerName,
@@ -560,6 +573,8 @@ const Dashboard = () => {
                   route: previewInvoice.route,
                   movingDate: previewInvoice.movingDate,
                   bookingReference: previewInvoice.bookingReference,
+                  discount: previewInvoice.discount,
+                  showDiscount: Boolean(previewInvoice.estimateCharge),
                   total: previewInvoice.total,
                   customerSummaryOnly: true,
                 });
@@ -588,13 +603,11 @@ const Dashboard = () => {
           >
             <div className="invoice-dialog-header">
               <div>
-                {(previewQuotation.quote.company?.logoUrl || "/naavika-movers-logo.png") && (
-                  <img
+                <img
                     className="invoice-company-logo"
-                    src={previewQuotation.quote.company.logoUrl || "/naavika-movers-logo.png"}
+                    src="/naavika-movers-logo.jpeg"
                     alt={`${previewQuotation.quote.company.brand || BRAND} logo`}
                   />
-                )}
                 <h2 id="customer-quotation-title">
                   {previewQuotation.quote.company?.brand || BRAND}
                 </h2>
@@ -725,29 +738,6 @@ const Dashboard = () => {
                           .reduce((sum, line) => sum + (Number(line.a) || 0), 0)
                     )}</td>
                   </tr>
-                  <tr>
-                    <td data-label="Description">
-                      {previewQuotation.quote.housingDescription ||
-                        `Housing charge · ${previewQuotation.type}`}
-                    </td>
-                    <td data-label="Amount">{new Intl.NumberFormat("en-IN", {
-                      style: "currency",
-                      currency: "INR",
-                      maximumFractionDigits: 2,
-                    }).format(Number(previewQuotation.quote.housingAmount) || 0)}</td>
-                  </tr>
-                  {previewQuotation.quote.estimateCharge && (
-                    <tr>
-                      <td data-label="Description">
-                        {previewQuotation.quote.estimateCharge.d}
-                      </td>
-                      <td data-label="Amount">{new Intl.NumberFormat("en-IN", {
-                        style: "currency",
-                        currency: "INR",
-                        maximumFractionDigits: 2,
-                      }).format(Number(previewQuotation.quote.estimateCharge.a) || 0)}</td>
-                    </tr>
-                  )}
                   {(previewQuotation.quote.lines || [])
                     .filter((line) => !/transport/i.test(line.d || ""))
                     .map((line, index) => (
@@ -761,26 +751,26 @@ const Dashboard = () => {
                       </tr>
                     ))}
                   <tr>
-                    <td data-label="Description">Additional charges total</td>
-                    <td data-label="Amount">{new Intl.NumberFormat("en-IN", {
-                      style: "currency",
-                      currency: "INR",
-                      maximumFractionDigits: 2,
-                    }).format((previewQuotation.quote.lines || [])
-                      .filter((line) => !/transport/i.test(line.d || ""))
-                      .reduce((sum, line) => sum + (Number(line.a) || 0), 0) +
-                      (Number(previewQuotation.quote.estimateCharge?.a) || 0))}</td>
-                  </tr>
-                  <tr>
-                    <td data-label="Description">Inventory subtotal</td>
-                    <td data-label="Amount">{new Intl.NumberFormat("en-IN", {
-                      style: "currency",
-                      currency: "INR",
-                      maximumFractionDigits: 2,
-                    }).format(Number(previewQuotation.quote.inventoryTotal) || 0)}</td>
-                  </tr>
-                  <tr>
                     <td data-label="Total amount"><b>Total amount</b></td>
+                    <td data-label="Amount"><b>{new Intl.NumberFormat("en-IN", {
+                      style: "currency",
+                      currency: "INR",
+                      maximumFractionDigits: 2,
+                    }).format(Number(previewQuotation.quote.breakdownTotal ?? previewQuotation.quote.total) || 0)}</b></td>
+                  </tr>
+                  {(previewQuotation.quote.discount > 0 ||
+                    previewQuotation.quote.estimateCharge) && (
+                    <tr>
+                      <td data-label="Discount">Discount</td>
+                      <td data-label="Amount">{new Intl.NumberFormat("en-IN", {
+                        style: "currency",
+                        currency: "INR",
+                        maximumFractionDigits: 2,
+                      }).format(Number(previewQuotation.quote.discount) || 0)}</td>
+                    </tr>
+                  )}
+                  <tr>
+                    <td data-label="Grand total"><b>Grand total</b></td>
                     <td data-label="Amount"><b>{new Intl.NumberFormat("en-IN", {
                       style: "currency",
                       currency: "INR",

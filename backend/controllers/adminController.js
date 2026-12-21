@@ -11,6 +11,7 @@ import {
   calculateHousingCharge,
   calculateTransportationCharge,
   getDistanceKm,
+  normalizeBrand,
 } from "../../shared/data/mockData.js";
 import {
   calculateQuotationPricing,
@@ -621,7 +622,6 @@ export const saveQuotation = asyncHandler(async (request, response) => {
       packingAmount,
       insuranceAmount,
       unpackingAmount,
-      ...(estimateCharge ? [estimateCharge.amount] : []),
       ...additionalLines.map((line) => line.amount),
     ],
     taxRate,
@@ -629,7 +629,12 @@ export const saveQuotation = asyncHandler(async (request, response) => {
   if (!pricing) {
     throw new ApiError(422, "Quotation pricing contains an invalid amount.");
   }
-  const { inventoryTotal, taxAmount, total } = pricing;
+  const { inventoryTotal, taxAmount } = pricing;
+  const breakdownTotal = pricing.total;
+  const total = estimateCharge ? estimateCharge.amount : breakdownTotal;
+  const discount = estimateCharge
+    ? Math.round(Math.abs(breakdownTotal - total) * 100) / 100
+    : 0;
   if (total <= 0) {
     throw new ApiError(422, "Quotation total must be greater than zero.");
   }
@@ -644,6 +649,8 @@ export const saveQuotation = asyncHandler(async (request, response) => {
     estimateCharge,
     housingDescription,
     housingAmount: roundedHousingAmount,
+    breakdownTotal,
+    discount,
     taxRate,
     taxAmount,
     distanceKm,
@@ -652,7 +659,7 @@ export const saveQuotation = asyncHandler(async (request, response) => {
     total,
     savedAt: new Date(),
     company: {
-      brand: settings?.brand || "",
+      brand: normalizeBrand(settings?.brand),
       phone: settings?.phone || "",
       contactEmail: settings?.contactEmail || "",
       logoUrl: settings?.logoUrl || "",
@@ -904,7 +911,7 @@ export const createInvoice = asyncHandler(async (request, response) => {
     route: booking.route,
     movingDate: booking.movingDate,
     company: {
-      brand: settings?.brand || "",
+      brand: normalizeBrand(settings?.brand),
       phone: settings?.phone || "",
       contactEmail: settings?.contactEmail || "",
       logoUrl: settings?.logoUrl || "",
@@ -918,6 +925,9 @@ export const createInvoice = asyncHandler(async (request, response) => {
     estimateCharge: enquiry.quotation?.estimateCharge || null,
     housingDescription: enquiry.quotation?.housingDescription || "Housing charge",
     housingAmount: enquiry.quotation?.housingAmount || 0,
+    breakdownTotal:
+      enquiry.quotation?.breakdownTotal ?? enquiry.quotation?.total ?? booking.amount,
+    discount: enquiry.quotation?.discount || 0,
     taxRate: enquiry.quotation?.taxRate || 0,
     taxAmount: enquiry.quotation?.taxAmount || 0,
     total: booking.amount,

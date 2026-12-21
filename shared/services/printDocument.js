@@ -177,6 +177,9 @@ export async function downloadBusinessDocument(options) {
     inventory = [],
     lines = [],
     total,
+    breakdownTotal,
+    discount = 0,
+    showDiscount = false,
     housingDescription,
     terms,
     validity,
@@ -302,7 +305,13 @@ export async function downloadBusinessDocument(options) {
   if (bookingReference) addText(`Booking ID: ${bookingReference}`);
 
   if (customerSummaryOnly) {
-    addHeading("Total amount");
+    if (showDiscount) {
+      addText(`Discount: ${pdfCurrency(discount)}`, {
+        bold: true,
+        indent: contentWidth * 0.45,
+      });
+    }
+    addHeading("Grand total");
     addText(pdfCurrency(total), { size: 13, bold: true });
   } else if (inventory.length) {
     addHeading("Inventory");
@@ -341,7 +350,16 @@ export async function downloadBusinessDocument(options) {
     addText(`Additional charges: ${pdfCurrency(totals.additional)}`, {
       indent: contentWidth * 0.45,
     });
-    addText(`Total amount: ${pdfCurrency(total)}`, {
+    addText(
+      `Total amount: ${pdfCurrency(breakdownTotal ?? totals.subtotal)}`,
+      { indent: contentWidth * 0.45 }
+    );
+    if (showDiscount) {
+      addText(`Discount: ${pdfCurrency(discount)}`, {
+        indent: contentWidth * 0.45,
+      });
+    }
+    addText(`Grand total: ${pdfCurrency(total)}`, {
       size: 13,
       bold: true,
       indent: contentWidth * 0.45,
@@ -385,6 +403,9 @@ export function printBusinessDocument({
   inventory = [],
   lines = [],
   inventoryTotal,
+  breakdownTotal,
+  discount = 0,
+  showDiscount = false,
   housingDescription,
   housingAmount = 0,
   transportationTotal,
@@ -429,7 +450,7 @@ export function printBusinessDocument({
       </table>`
     : "";
   const pricingContent = customerSummaryOnly
-    ? `<section class="totals"><div class="grand"><span>Total amount</span><span>${escapeHtml(formatCurrency(total))}</span></div></section>`
+    ? `<section class="totals">${showDiscount ? `<div><span>Discount</span><b>${escapeHtml(formatCurrency(discount))}</b></div>` : ""}<div class="grand"><span>Grand total</span><span>${escapeHtml(formatCurrency(total))}</span></div></section>`
     : `
         ${inventoryTable}
         ${lines.length ? `<h2>${title === "Quotation" ? "Pricing" : "Pricing details"}</h2><table><thead><tr><th>Description</th><th class="amount">Amount</th></tr></thead><tbody>${renderRows(lines)}</tbody></table>` : ""}
@@ -438,7 +459,9 @@ export function printBusinessDocument({
           <div><span>Transportation charges</span><b>${escapeHtml(formatCurrency(totals.transportation))}</b></div>
           <div><span>Additional charges</span><b>${escapeHtml(formatCurrency(totals.additional))}</b></div>
           <div><span>Inventory subtotal</span><b>${escapeHtml(formatCurrency(totals.inventory))}</b></div>
-          <div class="grand"><span>Total amount</span><span>${escapeHtml(formatCurrency(total))}</span></div>
+          <div><span>Total amount</span><b>${escapeHtml(formatCurrency(breakdownTotal ?? totals.subtotal))}</b></div>
+          ${showDiscount ? `<div><span>Discount</span><b>${escapeHtml(formatCurrency(discount))}</b></div>` : ""}
+          <div class="grand"><span>Grand total</span><span>${escapeHtml(formatCurrency(total))}</span></div>
         </section>`;
   const safeLogoUrl = safeImageUrl(logoUrl);
   const escapedTitle = escapeHtml(title);

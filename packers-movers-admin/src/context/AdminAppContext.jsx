@@ -18,6 +18,7 @@ import {
   calculateTransportationCharge,
   formatINR,
   isQuoteSavedMatch,
+  normalizeBrand,
 } from "@shared/data/mockData";
 import {
   calculateInventoryItemTotal,
@@ -76,10 +77,7 @@ function normalizeAdminSettings(settings = {}) {
   );
 
   return {
-    brand:
-      typeof settings.brand === "string" && settings.brand.trim()
-        ? settings.brand
-        : BRAND,
+    brand: normalizeBrand(settings.brand),
     phone:
       typeof settings.phone === "string" &&
       settings.phone.trim() &&
@@ -203,7 +201,12 @@ function mapBooking(booking) {
           customerPhone: invoice.customerPhone || "",
           customerName: invoice.customerName || "",
           generatedAt: invoice.generatedAt || "",
-          company: invoice.company || {},
+          company: {
+            ...invoice.company,
+            brand: normalizeBrand(invoice.company?.brand),
+          },
+          breakdownTotal: Number(invoice.breakdownTotal) || Number(invoice.total) || 0,
+          discount: Number(invoice.discount) || 0,
           terms: invoice.terms || "",
           paymentInformation: invoice.paymentInformation || "",
         }
@@ -363,10 +366,16 @@ function mapEnquiry(enquiry, inventoryCatalog = DEFAULT_INVENTORY_ITEMS) {
           distanceRatePerKm: quotation.distanceRatePerKm ?? null,
           transportAmount: quotation.transportAmount ?? null,
           total: quotation.total,
+          breakdownTotal:
+            Number(quotation.breakdownTotal) || Number(quotation.total) || 0,
+          discount: Number(quotation.discount) || 0,
           saved: formatDate(quotation.savedAt),
           approved: Boolean(quotation.approvedAt),
           accepted: Boolean(quotation.acceptedAt),
-          company: quotation.company || {},
+          company: {
+            ...quotation.company,
+            brand: normalizeBrand(quotation.company?.brand),
+          },
           terms: quotation.terms || "",
           validityDays: quotation.validityDays || 15,
           paymentInformation: quotation.paymentInformation || "",
@@ -923,30 +932,25 @@ export function AdminProvider({ children }) {
       d: String(charge.d).trim(),
       a: Math.round(Number(charge.a) * 100) / 100,
     }));
+    const estimate = calculateEstimate({
+      houseType: enquiry.type,
+      fromCity: enquiry.from,
+      toCity: enquiry.to,
+      packing: enquiry.pack,
+      inv: enquiry.inv,
+      ex: enquiry.ex,
+      lift: enquiry.lift,
+      floor: enquiry.floor,
+      rates,
+    });
     const pricing = calculateQuotationPricing({
       inventory,
       transportAmount,
       additionalCharges: [
         housingAmount,
-        ...(() => {
-          const estimate = calculateEstimate({
-            houseType: enquiry.type,
-            fromCity: enquiry.from,
-            toCity: enquiry.to,
-            packing: enquiry.pack,
-            inv: enquiry.inv,
-            ex: enquiry.ex,
-            lift: enquiry.lift,
-            floor: enquiry.floor,
-            rates,
-          });
-          return [
-            estimate.packingCost || 0,
-            estimate.insuranceCost || 0,
-            estimate.unpackingCost || 0,
-          ];
-        })(),
-        ...(cleanEstimateCharge ? [cleanEstimateCharge.amount] : []),
+        estimate.packingCost || 0,
+        estimate.insuranceCost || 0,
+        estimate.unpackingCost || 0,
         ...cleanAdditionalCharges.map((charge) => charge.a),
       ],
       taxRate: 0,
@@ -954,7 +958,8 @@ export function AdminProvider({ children }) {
     if (!pricing) {
       return "Quotation pricing contains an invalid amount.";
     }
-    if (pricing.total <= 0) {
+    const grandTotal = cleanEstimateCharge?.amount ?? pricing.total;
+    if (grandTotal <= 0) {
       return "The quotation total must be greater than ₹0.";
     }
 

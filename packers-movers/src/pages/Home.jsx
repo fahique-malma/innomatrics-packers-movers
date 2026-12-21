@@ -783,7 +783,7 @@ const Home = () => {
                 </form>
               </div>
               <aside className="estimate-pass-stub" aria-label="Move summary">
-                <span className="estimate-stub-brand">Naavika Movers</span>
+                <span className="estimate-stub-brand">Naavika movers</span>
                 <div className="estimate-stub-row">
                   <span>Moving from</span>
                   <strong>{fromCity || "—"}</strong>
@@ -818,9 +818,9 @@ const Home = () => {
       <section
         className="home-service-marquee"
         data-reveal
-        aria-label="Naavika Movers moving services"
+        aria-label="Naavika movers moving services"
       >
-        <h2 className="home-service-marquee-label">Moving with Naavika Movers</h2>
+        <h2 className="home-service-marquee-label">Moving with Naavika movers</h2>
         <div className="home-service-marquee-window">
           <div className="home-service-marquee-track">
             {[0, 1].map((group) => (

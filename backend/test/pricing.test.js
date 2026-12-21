@@ -10,7 +10,13 @@ import {
 import {
   calculateHousingCharge,
   calculateTransportationCharge,
+  normalizeBrand,
 } from "../../shared/data/mockData.js";
+
+test("legacy SwiftMove brand values normalize to Naavika movers", () => {
+  assert.equal(normalizeBrand("SwiftMove"), "Naavika movers");
+  assert.equal(normalizeBrand("Swift Move"), "Naavika movers");
+});
 
 test("housing charge follows the configured rate for the selected house type", () => {
   assert.equal(

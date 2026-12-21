@@ -1,5 +1,11 @@
-export const BRAND = "Naavika Movers";
+export const BRAND = "Naavika movers";
 export const PHONE = "+91 95863 21047";
+
+export function normalizeBrand(value) {
+  const brand = String(value || "").trim();
+  return !brand || /^swift\s*move$/i.test(brand) ? BRAND : brand;
+}
+
 export const CITIES = [
   "Bengaluru",
   "Mumbai",

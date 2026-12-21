@@ -24,6 +24,16 @@ import {
 } from "@shared/data/pricing.js";
 import "../styles/admin.css";
 
+function isStandardQuotationLine(description) {
+  const value = String(description || "").trim();
+  return (
+    /^transport(?:ation)?\b/i.test(value) ||
+    /^(packing charges|housing charge|inventory total|insurance charges|unpacking charges)$/i.test(
+      value
+    )
+  );
+}
+
 function EnquiriesTable({
   rows,
   onOpen,
@@ -857,7 +867,6 @@ const Admn = ({ section = "dashboard" }) => {
     brand,
     phone,
     contactEmail,
-    logoUrl,
     rates,
     inventoryItems,
     saveAdminSettings,
@@ -1035,49 +1044,57 @@ const Admn = ({ section = "dashboard" }) => {
   const previewInvoiceHasUnpricedInventory = previewInvoiceInventory.some(
     (item) => calculateInventoryItemTotal(item) === null
   );
-  const invoiceDocument = () => ({
-    title: "Invoice",
-    brand: previewInvoice.invoice.company?.brand || brand,
-    phone: previewInvoice.invoice.company?.phone || phone,
-    contactEmail:
-      previewInvoice.invoice.company?.contactEmail || contactEmail,
-    logoUrl: previewInvoice.invoice.company?.logoUrl || "",
-    documentId: previewInvoice.invoice.invoiceId,
-    date: previewInvoice.invoice.generatedAt
-      ? new Date(previewInvoice.invoice.generatedAt).toLocaleDateString("en-IN")
-      : "",
-    customerName:
-      previewInvoice.invoice.customerName || previewInvoice.cust,
-    customerEmail:
-      previewInvoice.invoice.customerEmail || previewInvoice.email,
-    customerPhone:
-      previewInvoice.invoice.customerPhone || previewInvoice.phone,
-    route: previewInvoice.route,
-    movingDate: previewInvoice.date,
-    bookingReference: previewInvoice.id,
-    inventory: previewInvoiceInventory,
-    inventoryTotal: previewInvoiceInventoryTotal,
-    housingDescription:
-      previewInvoice.invoice.housingDescription || "Housing charge",
-    housingAmount: previewInvoice.invoice.housingAmount,
-    lines: [
-      ...(previewInvoice.invoice.estimateCharge
-        ? [
-            {
-              description: previewInvoice.invoice.estimateCharge.d,
-              amount: previewInvoice.invoice.estimateCharge.a,
-            },
-          ]
-        : []),
-      ...previewInvoiceLines.map((line) => ({
+  const invoiceDocument = () => {
+    const invoiceLines = previewInvoiceLines.filter(
+      (line) =>
+        !/transport/i.test(line.d || "") &&
+        !/^(housing charge|inventory total)$/i.test(String(line.d || "").trim())
+    );
+    const transportationTotal = previewInvoiceLines
+      .filter((line) => /transport/i.test(line.d || ""))
+      .reduce((sum, line) => sum + (Number(line.a) || 0), 0);
+    return {
+      title: "Invoice",
+      brand: previewInvoice.invoice.company?.brand || brand,
+      phone: previewInvoice.invoice.company?.phone || phone,
+      contactEmail:
+        previewInvoice.invoice.company?.contactEmail || contactEmail,
+      logoUrl: `${window.location.origin}/naavika-movers-logo.jpeg`,
+      documentId: previewInvoice.invoice.invoiceId,
+      date: previewInvoice.invoice.generatedAt
+        ? new Date(previewInvoice.invoice.generatedAt).toLocaleDateString("en-IN")
+        : "",
+      customerName:
+        previewInvoice.invoice.customerName || previewInvoice.cust,
+      customerEmail:
+        previewInvoice.invoice.customerEmail || previewInvoice.email,
+      customerPhone:
+        previewInvoice.invoice.customerPhone || previewInvoice.phone,
+      route: previewInvoice.route,
+      movingDate: previewInvoice.date,
+      bookingReference: previewInvoice.id,
+      inventory: previewInvoiceInventory,
+      inventoryTotal: previewInvoiceInventoryTotal,
+      housingDescription:
+        previewInvoice.invoice.housingDescription || "Housing charge",
+      housingAmount: previewInvoice.invoice.housingAmount,
+      lines: invoiceLines.map((line) => ({
         description: line.d,
         amount: line.a,
       })),
-    ],
-    total: previewInvoice.invoice.total,
-    terms: previewInvoice.invoice.terms,
-    paymentInformation: previewInvoice.invoice.paymentInformation,
-  });
+      transportationTotal,
+      additionalTotal: invoiceLines.reduce(
+        (sum, line) => sum + (Number(line.a) || 0),
+        0
+      ),
+      breakdownTotal: previewInvoice.invoice.breakdownTotal,
+      discount: previewInvoice.invoice.discount,
+      showDiscount: Boolean(previewInvoice.invoice.estimateCharge),
+      total: previewInvoice.invoice.total,
+      terms: previewInvoice.invoice.terms,
+      paymentInformation: previewInvoice.invoice.paymentInformation,
+    };
+  };
 
   const filteredEnquiries = useMemo(() => {
     const search = searchTerm.trim().toLowerCase();
@@ -1186,7 +1203,7 @@ const Admn = ({ section = "dashboard" }) => {
     );
     setQuotationAdditionalCharges(
       (selectedQuotation.quote?.lines || [])
-        .filter((line) => !/^transport(?:ation)?\b/i.test(line.d || ""))
+        .filter((line) => !isStandardQuotationLine(line.d))
         .map((line) => ({ d: line.d, a: line.a }))
     );
   }, [
@@ -1679,10 +1696,10 @@ const Admn = ({ section = "dashboard" }) => {
         const additionalTotal =
           additionalChargesValid && estimateChargeValid
           ? Math.round(
-              (quotationAdditionalCharges.reduce(
+              quotationAdditionalCharges.reduce(
                 (sum, charge) => sum + Math.round(Number(charge.a) * 100) / 100,
                 0
-              ) + estimateChargeAmount) * 100
+              ) * 100
             ) / 100
           : null;
         const breakdownEstimate = calculateEstimate({
@@ -1709,7 +1726,6 @@ const Admn = ({ section = "dashboard" }) => {
                   packingCharge,
                   insuranceCharge,
                   unpackingCharge,
-                  ...(estimateCharge ? [estimateChargeAmount] : []),
                   ...quotationAdditionalCharges.map((charge) =>
                     Math.round(Number(charge.a) * 100) / 100
                   ),
@@ -1728,9 +1744,20 @@ const Admn = ({ section = "dashboard" }) => {
           additionalTotal !== null &&
           additionalChargesValid &&
           quotationPricing !== null;
-        const total = pricingReady ? quotationPricing.total : null;
+        const breakdownTotal = pricingReady ? quotationPricing.total : null;
+        const total = pricingReady
+          ? estimateCharge
+            ? estimateChargeAmount
+            : quotationPricing.total
+          : null;
+        const discount =
+          pricingReady && estimateCharge
+            ? Math.round(
+                Math.abs(quotationPricing.total - estimateChargeAmount) * 100
+              ) / 100
+            : 0;
         const savedAdditionalCharges = (selectedEnquiry.quote?.lines || [])
-          .filter((line) => !/^transport(?:ation)?\b/i.test(line.d || ""))
+          .filter((line) => !isStandardQuotationLine(line.d))
           .map((line) => ({
             d: String(line.d || "").trim(),
             a: Math.round(Number(line.a) * 100) / 100,
@@ -1745,14 +1772,9 @@ const Admn = ({ section = "dashboard" }) => {
           JSON.stringify(savedAdditionalCharges) ===
           JSON.stringify(currentAdditionalCharges);
         const quotationDocumentLines = [
-          ...(estimateCharge
-            ? [
-                {
-                  description: estimateChargeDescription,
-                  amount: estimateChargeAmount,
-                },
-              ]
-            : []),
+          { description: "Packing charges", amount: packingCharge },
+          { description: "Insurance charges", amount: insuranceCharge },
+          { description: "Unpacking charges", amount: unpackingCharge },
           ...quotationAdditionalCharges.map((charge) => ({
             description: charge.d,
             amount: Number(charge.a),
@@ -1921,8 +1943,12 @@ const Admn = ({ section = "dashboard" }) => {
                 <div className="c w">
                   <h3>Quotation</h3>
                   <label htmlFor="quotation-estimate-description">
-                    Estimate charge
+                    Estimate and final Grand Total
                   </label>
+                  <p className="mu">
+                    This amount becomes the Grand Total. The difference from
+                    the pricing breakdown is shown as the discount.
+                  </p>
                   <div className="r2 admin-quotation-charge-row">
                     <input
                       id="quotation-estimate-description"
@@ -1943,7 +1969,7 @@ const Admn = ({ section = "dashboard" }) => {
                       disabled={isLocked}
                       value={quotationEstimateAmount}
                       placeholder="Amount (₹)"
-                      aria-label="Estimate charge amount"
+                      aria-label="Estimate amount and grand total"
                       onChange={(event) => {
                         setQuoteErr("");
                         setQuotationEstimateAmount(event.target.value);
@@ -2112,16 +2138,6 @@ const Admn = ({ section = "dashboard" }) => {
                           <td>Unpacking charges</td>
                           <td>{formatINR(unpackingCharge)}</td>
                         </tr>
-                        {estimateCharge && (
-                          <tr>
-                            <td>{estimateChargeDescription || "Additional charge"}</td>
-                            <td>
-                              {estimateChargeValid
-                                ? formatINR(estimateChargeAmount)
-                                : "—"}
-                            </td>
-                          </tr>
-                        )}
                         {quotationAdditionalCharges.map((charge, index) => (
                           <tr key={`editable-charge-${index}`}>
                             <td>{charge.d || `Additional charge ${index + 1}`}</td>
@@ -2135,11 +2151,17 @@ const Admn = ({ section = "dashboard" }) => {
                         ))}
                         <tr>
                           <td><b>Total amount</b></td>
-                          <td><b>{total === null ? "—" : formatINR(total)}</b></td>
+                          <td><b>{breakdownTotal === null ? "—" : formatINR(breakdownTotal)}</b></td>
                         </tr>
                       </tbody>
                     </table>
                   </div>
+                  {estimateCharge && (
+                    <div className="admin-document-totals">
+                      <p><b>Discount:</b> {formatINR(discount)}</p>
+                      <p><b>Grand total:</b> {total === null ? "—" : formatINR(total)}</p>
+                    </div>
+                  )}
               {hasUnpricedQuotationInventory && (
                 <p className="er" role="alert">
                   Inventory pricing is incomplete. Configure a price for every
@@ -2195,13 +2217,11 @@ const Admn = ({ section = "dashboard" }) => {
                 <div className="admin-document-preview" style={{ marginTop: "14px" }}>
                   <div className="admin-document-header">
                     <div>
-                      {(selectedEnquiry.quote?.company?.logoUrl || logoUrl || "/naavika-movers-logo.png") && (
-                        <img
+                      <img
                           className="admin-document-logo"
-                          src={selectedEnquiry.quote?.company?.logoUrl || logoUrl || "/naavika-movers-logo.png"}
+                          src="/naavika-movers-logo.jpeg"
                           alt={`${selectedEnquiry.quote?.company?.brand || brand} logo`}
                         />
-                      )}
                       <h2>{selectedEnquiry.quote?.company?.brand || brand}</h2>
                       <p>
                         {selectedEnquiry.quote?.company?.phone || phone}
@@ -2289,9 +2309,6 @@ const Admn = ({ section = "dashboard" }) => {
                         <tr><td>Inventory total</td><td>{inventoryTotal === null ? "—" : formatINR(inventoryTotal)}</td></tr>
                         <tr><td>Insurance charges</td><td>{formatINR(insuranceCharge)}</td></tr>
                         <tr><td>Unpacking charges</td><td>{formatINR(unpackingCharge)}</td></tr>
-                        {estimateCharge && (
-                          <tr><td>{estimateChargeDescription || "Additional charge"}</td><td>{estimateChargeValid ? formatINR(estimateChargeAmount) : "—"}</td></tr>
-                        )}
                         {quotationAdditionalCharges.map((charge, index) => (
                           <tr key={`pricing-charge-${index}`}>
                             <td>{charge.d}</td>
@@ -2303,10 +2320,16 @@ const Admn = ({ section = "dashboard" }) => {
                             </td>
                           </tr>
                         ))}
-                        <tr><td><b>Total amount</b></td><td><b>{total === null ? "—" : formatINR(total)}</b></td></tr>
+                        <tr><td><b>Total amount</b></td><td><b>{breakdownTotal === null ? "—" : formatINR(breakdownTotal)}</b></td></tr>
                       </tbody>
                     </table>
                   </div>
+                  {estimateCharge && (
+                    <div className="admin-document-totals">
+                      <p><b>Discount:</b> {formatINR(discount)}</p>
+                      <p><b>Grand total:</b> {total === null ? "—" : formatINR(total)}</p>
+                    </div>
+                  )}
                   <p>
                     <b>Validity:</b>{" "}
                     {selectedEnquiry.quote?.validityDays || 15} days
@@ -2340,7 +2363,7 @@ const Admn = ({ section = "dashboard" }) => {
                             selectedEnquiry.quote?.company?.contactEmail ||
                             contactEmail,
                           logoUrl:
-                            selectedEnquiry.quote?.company?.logoUrl || logoUrl,
+                            `${window.location.origin}/naavika-movers-logo.jpeg`,
                           documentId:
                             selectedEnquiry.quote?.id || selectedEnquiry.id,
                           enquiryId: selectedEnquiry.id,
@@ -2357,11 +2380,18 @@ const Admn = ({ section = "dashboard" }) => {
                           packing: selectedEnquiry.pack,
                           inventory: quotationInventory,
                           inventoryTotal,
+                          breakdownTotal,
+                          discount,
+                          showDiscount: Boolean(estimateCharge),
                           housingDescription,
                           housingAmount: housingPrice,
                           lines: quotationDocumentLines,
                           transportationTotal: transportTotal,
-                          additionalTotal,
+                          additionalTotal:
+                            additionalTotal +
+                            packingCharge +
+                            insuranceCharge +
+                            unpackingCharge,
                           total,
                           terms: selectedEnquiry.quote?.terms,
                           validity: selectedEnquiry.quote?.validityDays,
@@ -2387,7 +2417,7 @@ const Admn = ({ section = "dashboard" }) => {
                             selectedEnquiry.quote?.company?.contactEmail ||
                             contactEmail,
                           logoUrl:
-                            selectedEnquiry.quote?.company?.logoUrl || logoUrl,
+                            `${window.location.origin}/naavika-movers-logo.jpeg`,
                           documentId:
                             selectedEnquiry.quote?.id || selectedEnquiry.id,
                           enquiryId: selectedEnquiry.id,
@@ -2404,11 +2434,18 @@ const Admn = ({ section = "dashboard" }) => {
                           packing: selectedEnquiry.pack,
                           inventory: quotationInventory,
                           inventoryTotal,
+                          breakdownTotal,
+                          discount,
+                          showDiscount: Boolean(estimateCharge),
                           housingDescription,
                           housingAmount: housingPrice,
                           lines: quotationDocumentLines,
                           transportationTotal: transportTotal,
-                          additionalTotal,
+                          additionalTotal:
+                            additionalTotal +
+                            packingCharge +
+                            insuranceCharge +
+                            unpackingCharge,
                           total,
                           terms: selectedEnquiry.quote?.terms,
                           validity: selectedEnquiry.quote?.validityDays,
@@ -2765,13 +2802,11 @@ const Admn = ({ section = "dashboard" }) => {
                 <div className="admin-document-preview">
                   <div className="admin-document-header">
                     <div>
-                      {(previewInvoice.invoice.company?.logoUrl || "/naavika-movers-logo.png") && (
-                        <img
+                      <img
                           className="admin-document-logo"
-                          src={previewInvoice.invoice.company.logoUrl || "/naavika-movers-logo.png"}
+                          src="/naavika-movers-logo.jpeg"
                           alt={`${previewInvoice.invoice.company.brand || brand} logo`}
                         />
-                      )}
                       <h2>{previewInvoice.invoice.company?.brand || brand}</h2>
                       <p>
                         {previewInvoice.invoice.company?.phone || phone}
@@ -2862,29 +2897,27 @@ const Admn = ({ section = "dashboard" }) => {
                             <td>{formatINR(line.a)}</td>
                           </tr>
                         ))}
-                        <tr>
-                          <td>
-                            {previewInvoice.invoice.housingDescription ||
-                              "Housing charge"}
-                          </td>
-                          <td>
-                            {formatINR(previewInvoice.invoice.housingAmount)}
-                          </td>
-                        </tr>
-                        {previewInvoice.invoice.estimateCharge && (
+                        {!previewInvoiceLines.some((line) =>
+                          /housing charge/i.test(line.d || "")
+                        ) && (
                           <tr>
-                            <td>
-                              {previewInvoice.invoice.estimateCharge.d}
-                            </td>
-                            <td>
-                              {formatINR(
-                                previewInvoice.invoice.estimateCharge.a
-                              )}
-                            </td>
+                            <td>{previewInvoice.invoice.housingDescription || "Housing charge"}</td>
+                            <td>{formatINR(previewInvoice.invoice.housingAmount)}</td>
                           </tr>
                         )}
                         <tr>
                           <td><b>Total amount</b></td>
+                          <td><b>{formatINR(previewInvoice.invoice.breakdownTotal)}</b></td>
+                        </tr>
+                        {(previewInvoice.invoice.discount > 0 ||
+                          previewInvoice.invoice.estimateCharge) && (
+                          <tr>
+                            <td>Discount</td>
+                            <td>{formatINR(previewInvoice.invoice.discount)}</td>
+                          </tr>
+                        )}
+                        <tr>
+                          <td><b>Grand total</b></td>
                           <td><b>{formatINR(previewInvoice.invoice.total)}</b></td>
                         </tr>
                       </tbody>
@@ -3356,7 +3389,11 @@ const Admn = ({ section = "dashboard" }) => {
           to="/admin"
           onClick={() => setMobileNavOpen(false)}
         >
-          <span className="admin-brand-mark">S</span>
+          <img
+            className="admin-brand-mark"
+            src="/naavika-movers-logo.jpeg"
+            alt={`${brand} logo`}
+          />
           <span>
             <strong>{brand}</strong>
             <small>ADMIN CONSOLE</small>

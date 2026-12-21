@@ -774,7 +774,7 @@ test("manages users, settings, services, FAQs, and contact messages", async () =
     .put("/api/admin/content/settings")
     .set("Authorization", `Bearer ${adminToken}`)
     .send({
-      brand: "SwiftMove",
+      brand: "Naavika movers",
       phone: "9586321047",
       contactEmail: "contact@example.com",
       rates: { "2 BHK": 12000 },
@@ -783,7 +783,7 @@ test("manages users, settings, services, FAQs, and contact messages", async () =
 
   const publicSettings = await request(app).get("/api/content/settings");
   assert.equal(publicSettings.status, 200);
-  assert.equal(publicSettings.body.data.brand, "SwiftMove");
+  assert.equal(publicSettings.body.data.brand, "Naavika movers");
   assert.equal(publicSettings.body.data.phone, "9586321047");
 
   const service = await request(app)
@@ -842,7 +842,7 @@ test("manages users, settings, services, FAQs, and contact messages", async () =
   assert.equal(publicContent.status, 200);
   assert.equal(publicContent.body.data.services.length, 1);
   assert.equal(publicContent.body.data.faqs.length, 1);
-  assert.equal(publicContent.body.data.settings.brand, "SwiftMove");
+  assert.equal(publicContent.body.data.settings.brand, "Naavika movers");
   assert.equal(publicContent.body.data.settings.rates["2 BHK"], 12000);
 
   const deletedFaq = await request(app)
@@ -890,7 +890,7 @@ test("creates enquiries, quotations, bookings, shipments, and invoices", async (
     .put("/api/admin/content/settings")
     .set("Authorization", `Bearer ${adminToken}`)
     .send({
-      brand: "SwiftMove",
+      brand: "Naavika movers",
       phone: "+91 95863 21047",
       contactEmail: "support@example.com",
       rates: {
@@ -1004,9 +1004,32 @@ test("creates enquiries, quotations, bookings, shipments, and invoices", async (
   assert.equal(inventoryOnlyQuotation.body.data.quotation.inventoryTotal, 2000);
   assert.equal(inventoryOnlyQuotation.body.data.quotation.transportAmount, 18100);
   assert.equal(inventoryOnlyQuotation.body.data.quotation.housingAmount, 12000);
+  assert.equal(
+    inventoryOnlyQuotation.body.data.quotation.breakdownTotal,
+    38200
+  );
+  assert.equal(inventoryOnlyQuotation.body.data.quotation.discount, 0);
   assert.equal(inventoryOnlyQuotation.body.data.quotation.taxRate, 0);
   assert.equal(inventoryOnlyQuotation.body.data.quotation.taxAmount, 0);
   assert.equal(inventoryOnlyQuotation.body.data.quotation.total, 38200);
+
+  const estimateAboveBreakdown = await request(app)
+    .put(`/api/admin/enquiries/${enquiryId}/quotation`)
+    .set("Authorization", `Bearer ${adminToken}`)
+    .send({
+      estimateCharge: {
+        description: "Final estimate",
+        amount: 50000,
+      },
+      lines: [],
+    });
+  assert.equal(estimateAboveBreakdown.status, 200);
+  assert.equal(
+    estimateAboveBreakdown.body.data.quotation.breakdownTotal,
+    38200
+  );
+  assert.equal(estimateAboveBreakdown.body.data.quotation.discount, 11800);
+  assert.equal(estimateAboveBreakdown.body.data.quotation.total, 50000);
 
   const manualHousingPrice = await request(app)
     .put(`/api/admin/enquiries/${enquiryId}/quotation`)
@@ -1063,7 +1086,9 @@ test("creates enquiries, quotations, bookings, shipments, and invoices", async (
   );
   assert.equal(quotation.body.data.quotation.transportAmount, 23300);
   assert.equal(quotation.body.data.quotation.taxAmount, 0);
-  assert.equal(quotation.body.data.quotation.total, 54500);
+  assert.equal(quotation.body.data.quotation.breakdownTotal, 49500);
+  assert.equal(quotation.body.data.quotation.discount, 44500);
+  assert.equal(quotation.body.data.quotation.total, 5000);
 
   const fallbackRoute = await request(app)
     .patch(`/api/admin/enquiries/${enquiryId}`)
@@ -1091,7 +1116,9 @@ test("creates enquiries, quotations, bookings, shipments, and invoices", async (
     description: "Updated estimate package",
     amount: 6000,
   });
-  assert.equal(fallbackQuotation.body.data.quotation.total, 57500);
+  assert.equal(fallbackQuotation.body.data.quotation.breakdownTotal, 51500);
+  assert.equal(fallbackQuotation.body.data.quotation.discount, 45500);
+  assert.equal(fallbackQuotation.body.data.quotation.total, 6000);
 
   const quotedUserEnquiries = await request(app)
     .get("/api/user/enquiries")
@@ -1107,7 +1134,7 @@ test("creates enquiries, quotations, bookings, shipments, and invoices", async (
     description: "Updated estimate package",
     amount: 6000,
   });
-  assert.equal(quotedUserEnquiries.body.data[0].quotation.total, 57500);
+  assert.equal(quotedUserEnquiries.body.data[0].quotation.total, 6000);
 
   const approve = await request(app)
     .post(`/api/admin/enquiries/${enquiryId}/approve`)
@@ -1217,7 +1244,9 @@ test("creates enquiries, quotations, bookings, shipments, and invoices", async (
       (line) => line.description === "Insurance" && line.amount === 300
     )
   );
-  assert.equal(invoice.body.data.invoice.total, 57500);
+  assert.equal(invoice.body.data.invoice.breakdownTotal, 51500);
+  assert.equal(invoice.body.data.invoice.discount, 45500);
+  assert.equal(invoice.body.data.invoice.total, 6000);
 
   const unsharedInvoices = await request(app)
     .get("/api/user/invoices")

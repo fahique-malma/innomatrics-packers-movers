@@ -65,7 +65,7 @@ const Navbar = () => {
       <div className="bar">
         <Link to="/" className="logo" onClick={() => setMenuOpen(false)}>
           <img
-            src="/naavika-movers-logo.png"
+            src="/naavika-movers-logo.jpeg"
             alt={`${brand} logo`}
             className="brand-logo"
           />

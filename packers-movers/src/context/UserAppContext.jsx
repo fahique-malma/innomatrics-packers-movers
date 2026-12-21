@@ -6,9 +6,9 @@ import React, {
 } from "react";
 import { UserAppContext } from "./useUserApp";
 import {
-  BRAND,
   HOUSE_RATES,
   PHONE,
+  normalizeBrand,
   validateQuoteStep,
 } from "@shared/data/mockData";
 import {
@@ -95,10 +95,7 @@ function normalizeSettings(settings) {
   );
 
   return {
-    brand:
-      typeof settings.brand === "string" && settings.brand.trim()
-        ? settings.brand
-        : BRAND,
+    brand: normalizeBrand(settings.brand),
     phone:
       typeof settings.phone === "string" &&
       settings.phone.trim() &&
@@ -211,7 +208,13 @@ function mapUserEnquiry(enquiry, userId, invoice) {
           accepted: quotation.acceptedAt
             ? formatRecordDate(quotation.acceptedAt)
             : "",
-          company: quotation.company || {},
+          company: {
+            ...quotation.company,
+            brand: normalizeBrand(quotation.company?.brand),
+          },
+          breakdownTotal:
+            Number(quotation.breakdownTotal) || Number(quotation.total) || 0,
+          discount: Number(quotation.discount) || 0,
           terms: quotation.terms || "",
           validityDays: quotation.validityDays || 15,
           paymentInformation: quotation.paymentInformation || "",
@@ -235,7 +238,13 @@ function mapUserInvoice(invoice) {
     route: invoice.route,
     movingDate: formatRecordDate(invoice.movingDate),
     generatedAt: formatRecordDate(invoice.generatedAt),
-    company: invoice.company || {},
+    company: {
+      ...invoice.company,
+      brand: normalizeBrand(invoice.company?.brand),
+    },
+    breakdownTotal:
+      Number(invoice.breakdownTotal) || Number(invoice.total) || 0,
+    discount: Number(invoice.discount) || 0,
     lines: (invoice.lines || []).map((line) => ({
       description: line.description,
       amount: line.amount,

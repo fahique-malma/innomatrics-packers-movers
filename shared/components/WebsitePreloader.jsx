@@ -58,7 +58,7 @@ const WebsitePreloader = ({ visible, onComplete, brand }) => {
       <div className="website-preloader-center">
         <div className="website-preloader-logo">
           <img
-            src="/naavika-movers-logo.png"
+            src="/naavika-movers-logo.jpeg"
             alt={`${brand} logo`}
             className="website-preloader-brand"
           />
