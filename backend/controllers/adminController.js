@@ -9,6 +9,7 @@ import User from "../models/User.js";
 import {
   calculateEstimate,
   calculateHousingCharge,
+  calculateInsuranceCharge,
   calculateTransportationCharge,
   getDistanceKm,
   normalizeBrand,
@@ -597,13 +598,16 @@ export const saveQuotation = asyncHandler(async (request, response) => {
     lift: enquiry.lift ? "Yes" : "No",
     floor: enquiry.floor,
     rates: settings?.rates,
+    insuranceRate: settings?.insuranceRate,
   });
   const packingAmount = chargeEstimate.packingCost || 0;
-  const insuranceAmount = chargeEstimate.insuranceCost || 0;
   const unpackingAmount = chargeEstimate.unpackingCost || 0;
   const inventoryAmount =
     resolveInventorySubtotal(inventory, enquiry.quotation?.inventoryTotal) ||
     0;
+  const insuranceAmount = enquiry.extras?.insurance
+    ? calculateInsuranceCharge(inventoryAmount, settings?.insuranceRate) ?? 0
+    : 0;
   const lines = [
     { description: transportDescription, amount: transportAmount },
     { description: "Packing charges", amount: packingAmount },

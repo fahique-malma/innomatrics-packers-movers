@@ -13,6 +13,7 @@ import {
   SHIPMENT_STAGES,
   calculateHousingCharge,
   calculateEstimate,
+  calculateInsuranceCharge,
   calculateTransportationCharge,
   formatINR,
 } from "@shared/data/mockData";
@@ -868,6 +869,7 @@ const Admn = ({ section = "dashboard" }) => {
     phone,
     contactEmail,
     rates,
+    insuranceRate,
     inventoryItems,
     saveAdminSettings,
     saveAdminProfile,
@@ -931,6 +933,7 @@ const Admn = ({ section = "dashboard" }) => {
     phone,
     contactEmail,
     rates: { ...rates },
+    insuranceRate,
     inventoryItems: [...inventoryItems],
   }));
   const [settingsError, setSettingsError] = useState("");
@@ -958,6 +961,7 @@ const Admn = ({ section = "dashboard" }) => {
       phone,
       contactEmail,
       rates: { ...rates },
+      insuranceRate,
       inventoryItems: [...inventoryItems],
     });
   }, [
@@ -966,6 +970,7 @@ const Admn = ({ section = "dashboard" }) => {
     inventoryItems,
     phone,
     rates,
+    insuranceRate,
   ]);
 
   useEffect(() => {
@@ -1712,9 +1717,19 @@ const Admn = ({ section = "dashboard" }) => {
           lift: selectedEnquiry.lift,
           floor: selectedEnquiry.floor,
           rates,
+          insuranceRate,
         });
         const packingCharge = breakdownEstimate.packingCost || 0;
-        const insuranceCharge = breakdownEstimate.insuranceCost || 0;
+        const savedInsuranceCharge = selectedEnquiry.quote?.lines?.find(
+          (line) => /^insurance charges$/i.test(String(line.d || "").trim())
+        )?.a;
+        const calculatedInsuranceCharge = selectedEnquiry.ex?.ins
+          ? calculateInsuranceCharge(inventoryTotal, insuranceRate) ?? 0
+          : 0;
+        const insuranceCharge =
+          isLocked && Number.isFinite(Number(savedInsuranceCharge))
+            ? Number(savedInsuranceCharge)
+            : calculatedInsuranceCharge;
         const unpackingCharge = breakdownEstimate.unpackingCost || 0;
         const quotationPricing = calculateQuotationPricing({
           inventory: quotationInventory,
@@ -1808,6 +1823,7 @@ const Admn = ({ section = "dashboard" }) => {
           lift: selectedEnquiry.lift,
           floor: selectedEnquiry.floor,
           rates,
+          insuranceRate,
         });
         const quotationSaved =
           !!selectedEnquiry.quote &&
@@ -3052,6 +3068,26 @@ const Admn = ({ section = "dashboard" }) => {
             <p className="mu">
               These rates set the housing charge and provide the base for
               route-based transportation pricing.
+            </p>
+            <label htmlFor="insurance-rate">Transit insurance rate (%)</label>
+            <input
+              id="insurance-rate"
+              type="number"
+              min="0"
+              max="100"
+              step="0.01"
+              value={settingsDraft.insuranceRate}
+              onChange={(e) => {
+                setSettingsError("");
+                setSettingsDraft((prev) => ({
+                  ...prev,
+                  insuranceRate: e.target.value,
+                }));
+              }}
+            />
+            <p className="mu">
+              Applied to the inventory subtotal when transit insurance is
+              selected.
             </p>
             <PricingSettings
               draft={settingsDraft}

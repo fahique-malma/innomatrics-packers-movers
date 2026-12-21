@@ -9,6 +9,8 @@ import {
 } from "../../shared/data/pricing.js";
 import {
   calculateHousingCharge,
+  calculateEstimate,
+  calculateInsuranceCharge,
   calculateTransportationCharge,
   normalizeBrand,
 } from "../../shared/data/mockData.js";
@@ -32,6 +34,17 @@ test("housing charge follows the configured rate for the selected house type", (
       rates: {},
     }),
     12000
+  );
+});
+
+test("insurance charge is the configured percentage of inventory subtotal", () => {
+  assert.equal(calculateInsuranceCharge(2000, 3), 60);
+  assert.equal(calculateInsuranceCharge(123.45, 3), 3.7);
+  assert.equal(calculateInsuranceCharge(2000, 0), 0);
+  assert.equal(calculateInsuranceCharge(null, 3), null);
+  assert.equal(
+    calculateEstimate({ inv: { Sofa: 2 }, ex: { ins: false } }).insuranceCost,
+    0
   );
 });
 

@@ -50,6 +50,7 @@ export const APPLIANCES = [
 ];
 
 export const DEFAULT_RATE_PER_KM = 15;
+export const DEFAULT_INSURANCE_RATE = 3;
 
 export const INVENTORY_CATEGORIES = {
   "Living room": ["Sofa", "Television", "TV unit", "Centre table", "Chairs"],
@@ -324,6 +325,27 @@ export function calculateHousingCharge({
   return Number(HOUSE_RATES[houseType]) || 0;
 }
 
+export function calculateInsuranceCharge(
+  inventorySubtotal,
+  insuranceRate = DEFAULT_INSURANCE_RATE
+) {
+  const subtotal = Number(inventorySubtotal);
+  const rate = Number(insuranceRate);
+  if (
+    inventorySubtotal === null ||
+    inventorySubtotal === undefined ||
+    inventorySubtotal === "" ||
+    !Number.isFinite(subtotal) ||
+    subtotal < 0 ||
+    !Number.isFinite(rate) ||
+    rate < 0 ||
+    rate > 100
+  ) {
+    return null;
+  }
+  return Math.round((subtotal * rate)) / 100;
+}
+
 export function calculateEstimate({
   houseType = "2 BHK",
   fromCity = "",
@@ -334,6 +356,7 @@ export function calculateEstimate({
   lift = "Yes",
   floor = "",
   rates = HOUSE_RATES,
+  insuranceRate = DEFAULT_INSURANCE_RATE,
 } = {}) {
   const baseRate = Number(rates[houseType]) || 12000;
   const f = String(fromCity || "").trim().toLowerCase();
@@ -373,7 +396,10 @@ export function calculateEstimate({
 
   const distanceBase = baseRate * multiplier;
   const packingCost = (distanceBase + invCost) * packingRate;
-  const addonsCost = (ex?.ins ? 1500 : 0) + (ex?.unp ? 2000 : 0);
+  const insuranceCost = ex?.ins
+    ? calculateInsuranceCharge(invCost, insuranceRate)
+    : 0;
+  const addonsCost = insuranceCost + (ex?.unp ? 2000 : 0);
   const stairsCost = lift === "No" ? (Number(floor) || 0) * 300 : 0;
   const totalMid =
     distanceBase + invCost + packingCost + addonsCost + stairsCost;
@@ -399,7 +425,7 @@ export function calculateEstimate({
     lo: round100(totalMid * 0.9),
     hi: round100(totalMid * 1.15),
     packingCost: round100(packingCost),
-    insuranceCost: ex?.ins ? 1500 : 0,
+    insuranceCost,
     unpackingCost: ex?.unp ? 2000 : 0,
     distanceKm,
     routeLabel,

@@ -8,6 +8,7 @@ import { AdminAppContext } from "./useAdminApp";
 import {
   BRAND,
   DEFAULT_INVENTORY_ITEMS,
+  DEFAULT_INSURANCE_RATE,
   DEFAULT_RATE_PER_KM,
   HOUSE_RATES,
   INVENTORY_CATEGORIES,
@@ -15,6 +16,7 @@ import {
   SHIPMENT_STAGES,
   calculateEstimate,
   calculateHousingCharge,
+  calculateInsuranceCharge,
   calculateTransportationCharge,
   formatINR,
   isQuoteSavedMatch,
@@ -88,6 +90,12 @@ function normalizeAdminSettings(settings = {}) {
       typeof settings.contactEmail === "string" ? settings.contactEmail : "",
     logoUrl: typeof settings.logoUrl === "string" ? settings.logoUrl : "",
     rates,
+    insuranceRate:
+      Number.isFinite(Number(settings.insuranceRate)) &&
+      Number(settings.insuranceRate) >= 0 &&
+      Number(settings.insuranceRate) <= 100
+        ? Number(settings.insuranceRate)
+        : DEFAULT_INSURANCE_RATE,
     inventoryItems: (Array.isArray(settings.inventoryItems)
       ? settings.inventoryItems
       : DEFAULT_INVENTORY_ITEMS
@@ -428,6 +436,7 @@ export function AdminProvider({ children }) {
   const [contactEmail, setContactEmail] = useState("");
   const [logoUrl, setLogoUrl] = useState("");
   const [rates, setRates] = useState(HOUSE_RATES);
+  const [insuranceRate, setInsuranceRate] = useState(DEFAULT_INSURANCE_RATE);
   const [inventoryItems, setInventoryItems] = useState(() =>
     DEFAULT_INVENTORY_ITEMS.map((item) => ({ ...item, id: "" }))
   );
@@ -631,6 +640,7 @@ export function AdminProvider({ children }) {
         setContactEmail(normalized.contactEmail);
         setLogoUrl(normalized.logoUrl);
         setRates(normalized.rates);
+        setInsuranceRate(normalized.insuranceRate);
         setInventoryItems(normalized.inventoryItems);
         setDistancePricing(normalized.distancePricing);
         setDefaultRatePerKm(normalized.defaultRatePerKm);
@@ -746,10 +756,19 @@ export function AdminProvider({ children }) {
     const nextBrand = String(settings.brand || "").trim();
     const nextPhone = String(settings.phone || "").trim();
     const nextContactEmail = String(settings.contactEmail || "").trim();
+    const nextInsuranceRate = Number(settings.insuranceRate);
     if (!nextBrand) return "Enter a company name.";
     if (!nextPhone) return "Enter a phone number.";
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(nextContactEmail)) {
       return "Enter a valid contact email.";
+    }
+    if (
+      String(settings.insuranceRate ?? "").trim() === "" ||
+      !Number.isFinite(nextInsuranceRate) ||
+      nextInsuranceRate < 0 ||
+      nextInsuranceRate > 100
+    ) {
+      return "Enter an insurance rate between 0 and 100 percent.";
     }
 
     const nextRates = {};
@@ -796,6 +815,7 @@ export function AdminProvider({ children }) {
         phone: nextPhone,
         contactEmail: nextContactEmail,
         rates: nextRates,
+        insuranceRate: nextInsuranceRate,
         inventoryItems: inventoryCatalog,
       });
       const nextSettings = normalizeAdminSettings(payload.data);
@@ -805,6 +825,7 @@ export function AdminProvider({ children }) {
       setContactEmail(nextSettings.contactEmail);
       setLogoUrl(nextSettings.logoUrl);
       setRates(nextSettings.rates);
+      setInsuranceRate(nextSettings.insuranceRate);
       setInventoryItems(nextSettings.inventoryItems);
       setDistancePricing(nextSettings.distancePricing);
       setDefaultRatePerKm(nextSettings.defaultRatePerKm);
@@ -942,14 +963,21 @@ export function AdminProvider({ children }) {
       lift: enquiry.lift,
       floor: enquiry.floor,
       rates,
+      insuranceRate,
     });
+    const insuranceAmount = enquiry.ex?.ins
+      ? calculateInsuranceCharge(
+          calculateInventorySubtotal(inventory),
+          insuranceRate
+        ) ?? 0
+      : 0;
     const pricing = calculateQuotationPricing({
       inventory,
       transportAmount,
       additionalCharges: [
         housingAmount,
         estimate.packingCost || 0,
-        estimate.insuranceCost || 0,
+        insuranceAmount,
         estimate.unpackingCost || 0,
         ...cleanAdditionalCharges.map((charge) => charge.a),
       ],
@@ -1275,6 +1303,7 @@ export function AdminProvider({ children }) {
     contactEmail,
     logoUrl,
     rates,
+    insuranceRate,
     inventoryItems,
     distancePricing,
     defaultRatePerKm,

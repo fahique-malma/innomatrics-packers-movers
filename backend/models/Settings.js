@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import {
   DEFAULT_INVENTORY_ITEMS,
+  DEFAULT_INSURANCE_RATE,
   DEFAULT_RATE_PER_KM,
 } from "../../shared/data/mockData.js";
 
@@ -59,6 +60,12 @@ const settingsSchema = new mongoose.Schema(
       type: Map,
       of: Number,
       default: {},
+    },
+    insuranceRate: {
+      type: Number,
+      min: 0,
+      max: 100,
+      default: DEFAULT_INSURANCE_RATE,
     },
     inventoryItems: {
       type: [inventoryItemSchema],

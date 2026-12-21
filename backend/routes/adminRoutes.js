@@ -345,6 +345,7 @@ router.put(
   body("contactEmail").isEmail().normalizeEmail(),
   body("rates").isObject(),
   body("rates.*").isFloat({ min: 0 }),
+  body("insuranceRate").optional().isFloat({ min: 0, max: 100 }).toFloat(),
   body("inventoryItems").optional().isArray({ max: 200 }),
   body("inventoryItems.*.name")
     .optional()

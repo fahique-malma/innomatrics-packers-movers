@@ -23,7 +23,7 @@ import {
 export const getPublicContent = asyncHandler(async (_request, response) => {
   const [settings, services, faqs] = await Promise.all([
     Settings.findOne({ key: "website" })
-      .select("brand phone contactEmail rates")
+      .select("brand phone contactEmail rates insuranceRate")
       .lean(),
     Service.find({ published: true }).sort({ order: 1, title: 1 }).lean(),
     Faq.find({ published: true }).sort({ order: 1, createdAt: 1 }).lean(),
@@ -41,7 +41,7 @@ export const getPublicContent = asyncHandler(async (_request, response) => {
 
 export const getSettings = asyncHandler(async (_request, response) => {
   const settings = await Settings.findOne({ key: "website" })
-    .select("brand phone contactEmail rates")
+    .select("brand phone contactEmail rates insuranceRate")
     .lean();
   response.json({ success: true, data: settings });
 });
@@ -440,6 +440,7 @@ export const adminUpdateSettings = asyncHandler(async (request, response) => {
     "distancePricing",
     "defaultRatePerKm",
     "taxRate",
+    "insuranceRate",
   ];
   optionalSettings.forEach((key) => {
     if (body[key] !== undefined) set[key] = body[key];
