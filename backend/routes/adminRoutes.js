@@ -250,6 +250,10 @@ router.put(
     .optional({ values: "null" })
     .isFloat({ min: 0 })
     .toFloat(),
+  body("advanceAmount")
+    .optional({ values: "null" })
+    .isFloat({ min: 0 })
+    .toFloat(),
   body("lines").isArray({ min: 0 }),
   body("lines.*.description").trim().isLength({ min: 1, max: 200 }),
   body("lines.*.amount").isFloat({ min: 0 }).toFloat(),

@@ -926,6 +926,7 @@ const Admn = ({ section = "dashboard" }) => {
   );
   const [quotationAmountOverrides, setQuotationAmountOverrides] =
     useState(() => normalizeQuotationAmountOverrides(null));
+  const [quotationAdvanceAmount, setQuotationAdvanceAmount] = useState(0);
   const [editingBreakdownKey, setEditingBreakdownKey] = useState("");
   const [editingBreakdownAmount, setEditingBreakdownAmount] = useState("");
   const [inventoryDetailsOpen, setInventoryDetailsOpen] = useState(false);
@@ -1206,6 +1207,7 @@ const Admn = ({ section = "dashboard" }) => {
       setQuotationEstimateCharge(null);
       setQuotationAdditionalCharges([]);
       setQuotationAmountOverrides(normalizeQuotationAmountOverrides(null));
+      setQuotationAdvanceAmount(0);
       return;
     }
     const savedEstimateCharge = selectedQuotation.quote?.estimateCharge || null;
@@ -1224,6 +1226,9 @@ const Admn = ({ section = "dashboard" }) => {
         selectedQuotation.quote?.amountOverrides
       )
     );
+    setQuotationAdvanceAmount(
+      Number(selectedQuotation.quote?.advanceAmount) || 0
+    );
   }, [
     selectedQuotation?.id,
     selectedQuotation?.type,
@@ -1231,6 +1236,7 @@ const Admn = ({ section = "dashboard" }) => {
     selectedQuotation?.quote?.estimateCharge?.a,
     selectedQuotation?.quote?.lines,
     selectedQuotation?.quote?.amountOverrides,
+    selectedQuotation?.quote?.advanceAmount,
   ]);
 
   const handleOpenEnquiry = (id, to) => {
@@ -1787,11 +1793,20 @@ const Admn = ({ section = "dashboard" }) => {
           additionalChargesValid &&
           quotationPricing !== null;
         const breakdownTotal = pricingReady ? quotationPricing.total : null;
-        const total = pricingReady
+        const advanceAmount = Number(quotationAdvanceAmount) || 0;
+        const preAdvanceTotal = pricingReady
           ? estimateCharge
             ? estimateChargeAmount
             : quotationPricing.total
           : null;
+        const advanceAmountValid =
+          Number.isFinite(advanceAmount) &&
+          advanceAmount >= 0 &&
+          (preAdvanceTotal === null || advanceAmount < preAdvanceTotal);
+        const total =
+          pricingReady && advanceAmountValid
+            ? Math.round((preAdvanceTotal - advanceAmount) * 100) / 100
+            : null;
         const discount =
           pricingReady && estimateCharge
             ? Math.round(
@@ -1872,7 +1887,9 @@ const Admn = ({ section = "dashboard" }) => {
               Number(selectedEnquiry.quote?.inventoryTotal) === inventoryTotal &&
               Number(selectedEnquiry.quote?.transportAmount) ===
                 transportTotal &&
-              Number(selectedEnquiry.quote?.total) === total));
+              Number(selectedEnquiry.quote?.total) === total &&
+              Number(selectedEnquiry.quote?.advanceAmount || 0) ===
+                advanceAmount));
         const statusText =
           (isLocked
             ? `Booked as ${selectedEnquiry.bookingId} (locked)`
@@ -1909,7 +1926,18 @@ const Admn = ({ section = "dashboard" }) => {
             return;
           }
           const roundedAmount = Math.round(amount * 100) / 100;
-          if (editingBreakdownKey.startsWith("additional-")) {
+          if (editingBreakdownKey === "advance") {
+            if (
+              preAdvanceTotal !== null &&
+              roundedAmount >= preAdvanceTotal
+            ) {
+              setQuoteErr(
+                "Advance amount must be less than the total amount."
+              );
+              return;
+            }
+            setQuotationAdvanceAmount(roundedAmount);
+          } else if (editingBreakdownKey.startsWith("additional-")) {
             const chargeIndex = Number(
               editingBreakdownKey.slice("additional-".length)
             );
@@ -2344,6 +2372,11 @@ const Admn = ({ section = "dashboard" }) => {
                           <td><b>{breakdownTotal === null ? "—" : formatINR(breakdownTotal)}</b></td>
                           <td>—</td>
                         </tr>
+                        {renderBreakdownRow({
+                          rowKey: "advance",
+                          description: "Advance amount",
+                          amount: advanceAmount,
+                        })}
                         {estimateCharge && (
                           <tr>
                             <td>Discount</td>
@@ -2371,6 +2404,12 @@ const Admn = ({ section = "dashboard" }) => {
                   additional charge.
                 </p>
               )}
+              {pricingReady && !advanceAmountValid && (
+                <p className="er" role="alert">
+                  Enter an advance amount that is non-negative and less than
+                  the total amount.
+                </p>
+              )}
               <p>
                 <b>
                   Grand total: {total === null ? "—" : formatINR(total)}
@@ -2396,7 +2435,8 @@ const Admn = ({ section = "dashboard" }) => {
                       selectedEnquiry.id,
                       estimateCharge,
                       quotationAdditionalCharges,
-                      quotationAmountOverrides
+                      quotationAmountOverrides,
+                      advanceAmount
                     ).then(setQuoteErr)
                   }
                 >
@@ -2519,6 +2559,7 @@ const Admn = ({ section = "dashboard" }) => {
                           </tr>
                         ))}
                         <tr><td><b>Total amount</b></td><td><b>{breakdownTotal === null ? "—" : formatINR(breakdownTotal)}</b></td></tr>
+                        <tr><td>Advance amount</td><td>{formatINR(advanceAmount)}</td></tr>
                         {estimateCharge && (
                           <tr><td>Discount</td><td>{formatINR(discount)}</td></tr>
                         )}
@@ -2575,6 +2616,7 @@ const Admn = ({ section = "dashboard" }) => {
                           breakdownTotal,
                           discount,
                           showDiscount: Boolean(estimateCharge),
+                          advanceAmount,
                           housingDescription,
                           housingAmount: housingPrice,
                           lines: quotationDocumentLines,
@@ -2628,6 +2670,7 @@ const Admn = ({ section = "dashboard" }) => {
                           breakdownTotal,
                           discount,
                           showDiscount: Boolean(estimateCharge),
+                          advanceAmount,
                           housingDescription,
                           housingAmount: housingPrice,
                           lines: quotationDocumentLines,

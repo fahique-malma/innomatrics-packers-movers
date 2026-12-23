@@ -380,7 +380,8 @@ export async function saveAdminQuotation(
   enquiryId,
   lines,
   estimateCharge,
-  amountOverrides
+  amountOverrides,
+  advanceAmount
 ) {
   return request(`/admin/enquiries/${enquiryId}/quotation`, {
     method: "PUT",
@@ -391,6 +392,7 @@ export async function saveAdminQuotation(
         amount: Number(line.a),
       })),
       ...(amountOverrides ? { amountOverrides } : {}),
+      ...(advanceAmount !== undefined ? { advanceAmount } : {}),
     },
   });
 }

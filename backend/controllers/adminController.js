@@ -558,6 +558,22 @@ export const saveQuotation = asyncHandler(async (request, response) => {
   const hasAmountOverrides = Object.values(amountOverrides).some(
     (value) => value !== null
   );
+  const submittedAdvanceAmount = request.body.advanceAmount;
+  let advanceAmount = 0;
+  if (
+    submittedAdvanceAmount !== undefined &&
+    submittedAdvanceAmount !== null &&
+    String(submittedAdvanceAmount).trim() !== ""
+  ) {
+    const parsedAdvanceAmount = Number(submittedAdvanceAmount);
+    if (!Number.isFinite(parsedAdvanceAmount) || parsedAdvanceAmount < 0) {
+      throw new ApiError(
+        422,
+        "Advance amount must be a non-negative amount."
+      );
+    }
+    advanceAmount = Math.round(parsedAdvanceAmount * 100) / 100;
+  }
   const settings = await Settings.findOne({ key: "website" }).lean();
   const housingDescription = `Housing charge · ${enquiry.houseType}`;
   const roundedHousingAmount =
@@ -674,9 +690,19 @@ export const saveQuotation = asyncHandler(async (request, response) => {
   }
   const { inventoryTotal, taxAmount } = pricing;
   const breakdownTotal = pricing.total;
-  const total = estimateCharge ? estimateCharge.amount : breakdownTotal;
+  const preAdvanceTotal = estimateCharge ? estimateCharge.amount : breakdownTotal;
+  if (preAdvanceTotal <= 0) {
+    throw new ApiError(422, "Quotation total must be greater than zero.");
+  }
+  if (advanceAmount >= preAdvanceTotal) {
+    throw new ApiError(
+      422,
+      "Advance amount must be less than the quotation total."
+    );
+  }
+  const total = Math.round((preAdvanceTotal - advanceAmount) * 100) / 100;
   const discount = estimateCharge
-    ? Math.round(Math.abs(breakdownTotal - total) * 100) / 100
+    ? Math.round(Math.abs(breakdownTotal - preAdvanceTotal) * 100) / 100
     : 0;
   if (total <= 0) {
     throw new ApiError(422, "Quotation total must be greater than zero.");
@@ -694,6 +720,7 @@ export const saveQuotation = asyncHandler(async (request, response) => {
     housingDescription,
     housingAmount: roundedHousingAmount,
     breakdownTotal,
+    advanceAmount,
     discount,
     taxRate,
     taxAmount,

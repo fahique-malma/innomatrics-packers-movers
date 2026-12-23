@@ -214,6 +214,7 @@ function mapUserEnquiry(enquiry, userId, invoice) {
           },
           breakdownTotal:
             Number(quotation.breakdownTotal) || Number(quotation.total) || 0,
+          advanceAmount: Number(quotation.advanceAmount) || 0,
           discount: Number(quotation.discount) || 0,
           terms: quotation.terms || "",
           validityDays: quotation.validityDays || 15,

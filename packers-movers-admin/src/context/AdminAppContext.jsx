@@ -382,6 +382,7 @@ function mapEnquiry(enquiry, inventoryCatalog = DEFAULT_INVENTORY_ITEMS) {
           total: quotation.total,
           breakdownTotal:
             Number(quotation.breakdownTotal) || Number(quotation.total) || 0,
+          advanceAmount: Number(quotation.advanceAmount) || 0,
           discount: Number(quotation.discount) || 0,
           saved: formatDate(quotation.savedAt),
           approved: Boolean(quotation.approvedAt),
@@ -902,7 +903,8 @@ export function AdminProvider({ children }) {
     enquiryId,
     estimateCharge,
     additionalCharges = [],
-    amountOverrides = {}
+    amountOverrides = {},
+    advanceAmount = 0
   ) => {
     const enquiry = enquiries.find((item) => item.id === enquiryId);
     if (!enquiry) return "Enquiry not found.";
@@ -1019,9 +1021,21 @@ export function AdminProvider({ children }) {
     if (!pricing) {
       return "Quotation pricing contains an invalid amount.";
     }
-    const grandTotal = cleanEstimateCharge?.amount ?? pricing.total;
-    if (grandTotal <= 0) {
+    const parsedAdvanceAmount = Number(advanceAmount ?? 0);
+    if (
+      !Number.isFinite(parsedAdvanceAmount) ||
+      parsedAdvanceAmount < 0
+    ) {
+      return "Advance amount must be a non-negative amount.";
+    }
+    const cleanAdvanceAmount =
+      Math.round(parsedAdvanceAmount * 100) / 100;
+    const preAdvanceTotal = cleanEstimateCharge?.amount ?? pricing.total;
+    if (preAdvanceTotal <= 0) {
       return "The quotation total must be greater than ₹0.";
+    }
+    if (cleanAdvanceAmount >= preAdvanceTotal) {
+      return "Advance amount must be less than the total amount.";
     }
 
     try {
@@ -1029,7 +1043,8 @@ export function AdminProvider({ children }) {
         enquiry.mongoId,
         cleanAdditionalCharges,
         cleanEstimateCharge,
-        cleanAmountOverrides
+        cleanAmountOverrides,
+        cleanAdvanceAmount
       );
       const updatedEnquiry = mapEnquiry(payload.data, inventoryItems);
       setEnquiries((previous) =>

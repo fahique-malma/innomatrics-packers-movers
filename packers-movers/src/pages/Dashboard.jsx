@@ -113,6 +113,7 @@ const Dashboard = () => {
         )
         .reduce((sum, line) => sum + (Number(line.a) || 0), 0),
       breakdownTotal: enquiry.quote.breakdownTotal ?? enquiry.quote.total,
+      advanceAmount: Number(enquiry.quote.advanceAmount) || 0,
       discount: enquiry.quote.discount || 0,
       showDiscount: Boolean(enquiry.quote.estimateCharge),
       total: enquiry.quote.total,
@@ -757,6 +758,14 @@ const Dashboard = () => {
                       currency: "INR",
                       maximumFractionDigits: 2,
                     }).format(Number(previewQuotation.quote.breakdownTotal ?? previewQuotation.quote.total) || 0)}</b></td>
+                  </tr>
+                  <tr>
+                    <td data-label="Advance amount">Advance amount</td>
+                    <td data-label="Amount">{new Intl.NumberFormat("en-IN", {
+                      style: "currency",
+                      currency: "INR",
+                      maximumFractionDigits: 2,
+                    }).format(Number(previewQuotation.quote.advanceAmount) || 0)}</td>
                   </tr>
                   {(previewQuotation.quote.discount > 0 ||
                     previewQuotation.quote.estimateCharge) && (

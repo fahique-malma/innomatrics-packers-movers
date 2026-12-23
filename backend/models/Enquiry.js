@@ -52,6 +52,7 @@ const quotationSchema = new mongoose.Schema(
     housingDescription: { type: String, trim: true, default: "Housing charge" },
     housingAmount: { type: Number, min: 0, default: 0 },
     breakdownTotal: { type: Number, min: 0, default: 0 },
+    advanceAmount: { type: Number, min: 0, default: 0 },
     discount: { type: Number, min: 0, default: 0 },
     taxRate: { type: Number, min: 0, max: 100, default: 0 },
     taxAmount: { type: Number, min: 0, default: 0 },

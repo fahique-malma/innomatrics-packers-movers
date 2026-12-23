@@ -96,6 +96,7 @@ function getPricingRows({
   breakdownTotal,
   discount,
   showDiscount,
+  advanceAmount = 0,
   total,
 }) {
   return [
@@ -116,6 +117,9 @@ function getPricingRows({
       description: "Total amount",
       amount: breakdownTotal ?? totals.subtotal,
     },
+    ...(Number(advanceAmount) > 0
+      ? [{ description: "Advance amount", amount: advanceAmount }]
+      : []),
     ...(showDiscount ? [{ description: "Discount", amount: discount }] : []),
     {
       description: "Grand total",
@@ -217,6 +221,7 @@ export async function downloadBusinessDocument(options) {
     breakdownTotal,
     discount = 0,
     showDiscount = false,
+    advanceAmount = 0,
     housingDescription,
     terms,
     paymentInformation,
@@ -365,6 +370,12 @@ export async function downloadBusinessDocument(options) {
   if (bookingReference) addText(`Booking ID: ${bookingReference}`);
 
   if (customerSummaryOnly) {
+    if (Number(advanceAmount) > 0) {
+      addText(`Advance amount: ${pdfCurrency(advanceAmount)}`, {
+        bold: true,
+        indent: contentWidth * 0.45,
+      });
+    }
     if (showDiscount) {
       addText(`Discount: ${pdfCurrency(discount)}`, {
         bold: true,
@@ -408,16 +419,19 @@ export async function downloadBusinessDocument(options) {
       breakdownTotal,
       discount,
       showDiscount,
+      advanceAmount,
       total,
     }).map((row) => ({
       ...row,
       bold: row.grandTotal,
     }));
+    const finalRowCount =
+      2 + (showDiscount ? 1 : 0) + (Number(advanceAmount) > 0 ? 1 : 0);
     addTable(
       ["Description", "Amount"],
       pricingRows,
       [contentWidth * 0.72, contentWidth * 0.28],
-      { keepLastRows: showDiscount ? 3 : 2 }
+      { keepLastRows: finalRowCount }
     );
   }
   if (!customerSummaryOnly) {
@@ -460,6 +474,7 @@ export function printBusinessDocument({
   breakdownTotal,
   discount = 0,
   showDiscount = false,
+  advanceAmount = 0,
   housingDescription,
   housingAmount = 0,
   transportationTotal,
@@ -509,16 +524,18 @@ export function printBusinessDocument({
     breakdownTotal,
     discount,
     showDiscount,
+    advanceAmount,
     total,
   });
-  const finalPricingRowCount = showDiscount ? 3 : 2;
+  const finalPricingRowCount =
+    2 + (showDiscount ? 1 : 0) + (Number(advanceAmount) > 0 ? 1 : 0);
   const pricingBodyRows = pricingRows.slice(
     0,
     pricingRows.length - finalPricingRowCount
   );
   const pricingFinalRows = pricingRows.slice(-finalPricingRowCount);
   const pricingContent = customerSummaryOnly
-    ? `<section class="totals">${showDiscount ? `<div><span>Discount</span><b>${escapeHtml(formatCurrency(discount))}</b></div>` : ""}<div class="grand"><span>Grand total</span><span>${escapeHtml(formatCurrency(total))}</span></div></section>`
+    ? `<section class="totals">${Number(advanceAmount) > 0 ? `<div><span>Advance amount</span><b>${escapeHtml(formatCurrency(advanceAmount))}</b></div>` : ""}${showDiscount ? `<div><span>Discount</span><b>${escapeHtml(formatCurrency(discount))}</b></div>` : ""}<div class="grand"><span>Grand total</span><span>${escapeHtml(formatCurrency(total))}</span></div></section>`
     : `
         ${inventoryTable}
         <h2>${title === "Quotation" ? "Pricing" : "Pricing details"}</h2>
