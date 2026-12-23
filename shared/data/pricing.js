@@ -8,6 +8,18 @@ function normalizedName(value) {
   return String(value || "").trim().toLowerCase();
 }
 
+export function normalizeQuotationAmountOverrides(value) {
+  const source = value && typeof value === "object" ? value : {};
+  return {
+    transport: amountOrNull(source.transport),
+    packing: amountOrNull(source.packing),
+    housing: amountOrNull(source.housing),
+    inventoryTotal: amountOrNull(source.inventoryTotal),
+    insurance: amountOrNull(source.insurance),
+    unpacking: amountOrNull(source.unpacking),
+  };
+}
+
 export function findInventoryCatalogItem(item, catalog = []) {
   const itemId = String(item?.itemId || item?._id || "").trim();
   const itemName = normalizedName(item?.name);
@@ -66,11 +78,15 @@ export function calculateInventorySubtotal(items = []) {
 
 export function calculateQuotationPricing({
   inventory = [],
+  inventoryTotal: inventoryTotalOverride,
   transportAmount,
   additionalCharges = [],
   taxRate = 0,
 } = {}) {
-  const inventoryTotal = calculateInventorySubtotal(inventory);
+  const inventoryTotal =
+    inventoryTotalOverride === undefined
+      ? calculateInventorySubtotal(inventory)
+      : amountOrNull(inventoryTotalOverride);
   const transportation = amountOrNull(transportAmount);
   const rate = Number(taxRate);
   const additionalAmounts = additionalCharges.map(amountOrNull);

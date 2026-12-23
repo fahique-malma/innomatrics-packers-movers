@@ -27,6 +27,7 @@ import {
   calculateInventorySubtotal,
   calculateQuotationPricing,
   findInventoryCatalogItem,
+  normalizeQuotationAmountOverrides,
   resolveInventorySubtotal,
   resolveInventoryUnitPrice,
 } from "@shared/data/pricing.js";
@@ -297,8 +298,12 @@ function mapEnquiry(enquiry, inventoryCatalog = DEFAULT_INVENTORY_ITEMS) {
   const calculatedInventoryTotal =
     calculateInventorySubtotal(quotationInventory);
   const savedInventoryTotal = Number(quotation?.inventoryTotal);
+  const quotationAmountOverrides = normalizeQuotationAmountOverrides(
+    quotation?.amountOverrides
+  );
   const quotationInventoryTotal =
-    quotation?.approvedAt
+    quotationAmountOverrides.inventoryTotal ??
+    (quotation?.approvedAt
       ? resolveInventorySubtotal(
           quotationInventory,
           quotation.inventoryTotal
@@ -307,7 +312,7 @@ function mapEnquiry(enquiry, inventoryCatalog = DEFAULT_INVENTORY_ITEMS) {
         ? calculatedInventoryTotal
         : Number.isFinite(savedInventoryTotal) && savedInventoryTotal > 0
           ? savedInventoryTotal
-          : null;
+          : null);
   return {
     id: enquiry.reference || enquiry._id,
     mongoId: enquiry._id,
@@ -366,6 +371,7 @@ function mapEnquiry(enquiry, inventoryCatalog = DEFAULT_INVENTORY_ITEMS) {
                 a: Number(quotation.estimateCharge.amount) || 0,
               }
             : null,
+          amountOverrides: quotationAmountOverrides,
           housingDescription: `Housing charge · ${enquiry.houseType}`,
           housingAmount: Number(quotation.housingAmount) || 0,
           taxRate: Number(quotation.taxRate) || 0,
@@ -895,7 +901,8 @@ export function AdminProvider({ children }) {
   const saveQuotation = async (
     enquiryId,
     estimateCharge,
-    additionalCharges = []
+    additionalCharges = [],
+    amountOverrides = {}
   ) => {
     const enquiry = enquiries.find((item) => item.id === enquiryId);
     if (!enquiry) return "Enquiry not found.";
@@ -906,10 +913,26 @@ export function AdminProvider({ children }) {
     const inventory = enquiry.quote?.inventory?.length
       ? enquiry.quote.inventory
       : enquiry.inventorySnapshot || [];
-    const inventoryTotal = calculateInventorySubtotal(inventory);
-    if (inventoryTotal === null) {
+    const baseInventoryTotal = calculateInventorySubtotal(inventory);
+    if (baseInventoryTotal === null) {
       return "Configure a price for every inventory item before saving this quotation.";
     }
+    const rawAmountOverrides =
+      amountOverrides && typeof amountOverrides === "object"
+        ? amountOverrides
+        : {};
+    const invalidOverride = Object.values(rawAmountOverrides).some(
+      (value) =>
+        value !== null &&
+        value !== undefined &&
+        String(value).trim() !== "" &&
+        (!Number.isFinite(Number(value)) || Number(value) < 0)
+    );
+    if (invalidOverride) {
+      return "Quotation amount overrides must be non-negative amounts.";
+    }
+    const cleanAmountOverrides =
+      normalizeQuotationAmountOverrides(rawAmountOverrides);
     if (
       estimateCharge &&
       (!String(estimateCharge.d || "").trim() ||
@@ -931,18 +954,22 @@ export function AdminProvider({ children }) {
       return "Each additional charge needs a description and a non-negative amount.";
     }
     const transportAmount =
-      enquiry.quote?.approved && Number.isFinite(Number(enquiry.quote.transportAmount))
+      cleanAmountOverrides.transport ??
+      (enquiry.quote?.approved &&
+      Number.isFinite(Number(enquiry.quote.transportAmount))
         ? Number(enquiry.quote.transportAmount)
         : calculateTransportationCharge({
             houseType: enquiry.type,
             fromCity: enquiry.from,
             toCity: enquiry.to,
             rates,
-          });
-    const housingAmount = calculateHousingCharge({
-      houseType: enquiry.type,
-      rates,
-    });
+          }));
+    const housingAmount =
+      cleanAmountOverrides.housing ??
+      calculateHousingCharge({
+        houseType: enquiry.type,
+        rates,
+      });
     const cleanEstimateCharge = estimateCharge
       ? {
           description: String(estimateCharge.d).trim(),
@@ -965,20 +992,26 @@ export function AdminProvider({ children }) {
       rates,
       insuranceRate,
     });
-    const insuranceAmount = enquiry.ex?.ins
-      ? calculateInsuranceCharge(
-          calculateInventorySubtotal(inventory),
-          insuranceRate
-        ) ?? 0
-      : 0;
+    const inventoryTotal =
+      cleanAmountOverrides.inventoryTotal ?? baseInventoryTotal;
+    const packingAmount =
+      cleanAmountOverrides.packing ?? (estimate.packingCost || 0);
+    const unpackingAmount =
+      cleanAmountOverrides.unpacking ?? (estimate.unpackingCost || 0);
+    const insuranceAmount =
+      cleanAmountOverrides.insurance ??
+      (enquiry.ex?.ins
+        ? calculateInsuranceCharge(baseInventoryTotal, insuranceRate) ?? 0
+        : 0);
     const pricing = calculateQuotationPricing({
       inventory,
+      inventoryTotal,
       transportAmount,
       additionalCharges: [
         housingAmount,
-        estimate.packingCost || 0,
+        packingAmount,
         insuranceAmount,
-        estimate.unpackingCost || 0,
+        unpackingAmount,
         ...cleanAdditionalCharges.map((charge) => charge.a),
       ],
       taxRate: 0,
@@ -995,7 +1028,8 @@ export function AdminProvider({ children }) {
       const payload = await saveAdminQuotationRequest(
         enquiry.mongoId,
         cleanAdditionalCharges,
-        cleanEstimateCharge
+        cleanEstimateCharge,
+        cleanAmountOverrides
       );
       const updatedEnquiry = mapEnquiry(payload.data, inventoryItems);
       setEnquiries((previous) =>

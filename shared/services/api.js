@@ -376,7 +376,12 @@ export async function getAdminSettings() {
   return request("/admin/content/settings");
 }
 
-export async function saveAdminQuotation(enquiryId, lines, estimateCharge) {
+export async function saveAdminQuotation(
+  enquiryId,
+  lines,
+  estimateCharge,
+  amountOverrides
+) {
   return request(`/admin/enquiries/${enquiryId}/quotation`, {
     method: "PUT",
     body: {
@@ -385,6 +390,7 @@ export async function saveAdminQuotation(enquiryId, lines, estimateCharge) {
         description: line.d,
         amount: Number(line.a),
       })),
+      ...(amountOverrides ? { amountOverrides } : {}),
     },
   });
 }

@@ -225,6 +225,31 @@ router.put(
     .trim()
     .isLength({ min: 1, max: 120 }),
   body("estimateCharge.amount").optional().isFloat({ min: 0 }).toFloat(),
+  body("amountOverrides").optional({ values: "null" }).isObject(),
+  body("amountOverrides.transport")
+    .optional({ values: "null" })
+    .isFloat({ min: 0 })
+    .toFloat(),
+  body("amountOverrides.packing")
+    .optional({ values: "null" })
+    .isFloat({ min: 0 })
+    .toFloat(),
+  body("amountOverrides.housing")
+    .optional({ values: "null" })
+    .isFloat({ min: 0 })
+    .toFloat(),
+  body("amountOverrides.inventoryTotal")
+    .optional({ values: "null" })
+    .isFloat({ min: 0 })
+    .toFloat(),
+  body("amountOverrides.insurance")
+    .optional({ values: "null" })
+    .isFloat({ min: 0 })
+    .toFloat(),
+  body("amountOverrides.unpacking")
+    .optional({ values: "null" })
+    .isFloat({ min: 0 })
+    .toFloat(),
   body("lines").isArray({ min: 0 }),
   body("lines.*.description").trim().isLength({ min: 1, max: 200 }),
   body("lines.*.amount").isFloat({ min: 0 }).toFloat(),

@@ -16,6 +16,18 @@ const estimateChargeSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const amountOverridesSchema = new mongoose.Schema(
+  {
+    transport: { type: Number, min: 0, default: null },
+    packing: { type: Number, min: 0, default: null },
+    housing: { type: Number, min: 0, default: null },
+    inventoryTotal: { type: Number, min: 0, default: null },
+    insurance: { type: Number, min: 0, default: null },
+    unpacking: { type: Number, min: 0, default: null },
+  },
+  { _id: false }
+);
+
 const inventorySnapshotSchema = new mongoose.Schema(
   {
     itemId: { type: mongoose.Schema.Types.ObjectId, default: null },
@@ -36,6 +48,7 @@ const quotationSchema = new mongoose.Schema(
     inventory: { type: [inventorySnapshotSchema], default: [] },
     inventoryTotal: { type: Number, min: 0, default: 0 },
     estimateCharge: { type: estimateChargeSchema, default: null },
+    amountOverrides: { type: amountOverridesSchema, default: null },
     housingDescription: { type: String, trim: true, default: "Housing charge" },
     housingAmount: { type: Number, min: 0, default: 0 },
     breakdownTotal: { type: Number, min: 0, default: 0 },

@@ -530,12 +530,42 @@ export const saveQuotation = asyncHandler(async (request, response) => {
       "Every quotation charge needs a description and a non-negative amount."
     );
   }
+  const submittedAmountOverrides =
+    request.body.amountOverrides &&
+    typeof request.body.amountOverrides === "object"
+      ? request.body.amountOverrides
+      : {};
+  const resolveAmountOverride = (key) => {
+    const raw = submittedAmountOverrides[key];
+    if (raw === undefined || raw === null || raw === "") return null;
+    const amount = Number(raw);
+    if (!Number.isFinite(amount) || amount < 0) {
+      throw new ApiError(
+        422,
+        "Quotation amount overrides must be non-negative amounts."
+      );
+    }
+    return Math.round(amount * 100) / 100;
+  };
+  const amountOverrides = {
+    transport: resolveAmountOverride("transport"),
+    packing: resolveAmountOverride("packing"),
+    housing: resolveAmountOverride("housing"),
+    inventoryTotal: resolveAmountOverride("inventoryTotal"),
+    insurance: resolveAmountOverride("insurance"),
+    unpacking: resolveAmountOverride("unpacking"),
+  };
+  const hasAmountOverrides = Object.values(amountOverrides).some(
+    (value) => value !== null
+  );
   const settings = await Settings.findOne({ key: "website" }).lean();
   const housingDescription = `Housing charge · ${enquiry.houseType}`;
-  const roundedHousingAmount = calculateHousingCharge({
-    houseType: enquiry.houseType,
-    rates: settings?.rates,
-  });
+  const roundedHousingAmount =
+    amountOverrides.housing ??
+    calculateHousingCharge({
+      houseType: enquiry.houseType,
+      rates: settings?.rates,
+    });
   const configuredItems = settings?.inventoryItems || [];
   const legacyInventoryEntries =
     enquiry.inventory instanceof Map
@@ -574,12 +604,14 @@ export const saveQuotation = asyncHandler(async (request, response) => {
     enquiry.destination.city
   );
   const distanceRatePerKm = null;
-  const transportAmount = calculateTransportationCharge({
-    houseType: enquiry.houseType,
-    fromCity: enquiry.pickup.city,
-    toCity: enquiry.destination.city,
-    rates: settings?.rates,
-  });
+  const transportAmount =
+    amountOverrides.transport ??
+    calculateTransportationCharge({
+      houseType: enquiry.houseType,
+      fromCity: enquiry.pickup.city,
+      toCity: enquiry.destination.city,
+      rates: settings?.rates,
+    });
   const transportDescription =
     `Transportation · ${enquiry.pickup.city} → ${enquiry.destination.city}`;
   const chargeEstimate = calculateEstimate({
@@ -600,14 +632,20 @@ export const saveQuotation = asyncHandler(async (request, response) => {
     rates: settings?.rates,
     insuranceRate: settings?.insuranceRate,
   });
-  const packingAmount = chargeEstimate.packingCost || 0;
-  const unpackingAmount = chargeEstimate.unpackingCost || 0;
-  const inventoryAmount =
+  const packingAmount =
+    amountOverrides.packing ?? (chargeEstimate.packingCost || 0);
+  const unpackingAmount =
+    amountOverrides.unpacking ?? (chargeEstimate.unpackingCost || 0);
+  const baseInventoryAmount =
     resolveInventorySubtotal(inventory, enquiry.quotation?.inventoryTotal) ||
     0;
-  const insuranceAmount = enquiry.extras?.insurance
-    ? calculateInsuranceCharge(inventoryAmount, settings?.insuranceRate) ?? 0
+  const inventoryAmount =
+    amountOverrides.inventoryTotal ?? baseInventoryAmount;
+  const baseInsuranceAmount = enquiry.extras?.insurance
+    ? calculateInsuranceCharge(baseInventoryAmount, settings?.insuranceRate) ?? 0
     : 0;
+  const insuranceAmount =
+    amountOverrides.insurance ?? baseInsuranceAmount;
   const lines = [
     { description: transportDescription, amount: transportAmount },
     { description: "Packing charges", amount: packingAmount },
@@ -620,6 +658,7 @@ export const saveQuotation = asyncHandler(async (request, response) => {
   const taxRate = 0;
   const pricing = calculateQuotationPricing({
     inventory,
+    inventoryTotal: inventoryAmount,
     transportAmount,
     additionalCharges: [
       roundedHousingAmount,
@@ -651,6 +690,7 @@ export const saveQuotation = asyncHandler(async (request, response) => {
     inventory,
     inventoryTotal,
     estimateCharge,
+    amountOverrides: hasAmountOverrides ? amountOverrides : null,
     housingDescription,
     housingAmount: roundedHousingAmount,
     breakdownTotal,

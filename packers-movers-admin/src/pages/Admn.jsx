@@ -21,6 +21,7 @@ import {
   calculateInventoryItemTotal,
   calculateInventorySubtotal,
   calculateQuotationPricing,
+  normalizeQuotationAmountOverrides,
   resolveInventorySubtotal,
 } from "@shared/data/pricing.js";
 import "../styles/admin.css";
@@ -923,6 +924,10 @@ const Admn = ({ section = "dashboard" }) => {
   const [quotationAdditionalCharges, setQuotationAdditionalCharges] = useState(
     []
   );
+  const [quotationAmountOverrides, setQuotationAmountOverrides] =
+    useState(() => normalizeQuotationAmountOverrides(null));
+  const [editingBreakdownKey, setEditingBreakdownKey] = useState("");
+  const [editingBreakdownAmount, setEditingBreakdownAmount] = useState("");
   const [inventoryDetailsOpen, setInventoryDetailsOpen] = useState(false);
   const [quotationDetailsOpen, setQuotationDetailsOpen] = useState(false);
   const [shipmentDetailsOpen, setShipmentDetailsOpen] = useState(false);
@@ -1193,11 +1198,14 @@ const Admn = ({ section = "dashboard" }) => {
     null;
 
   useEffect(() => {
+    setEditingBreakdownKey("");
+    setEditingBreakdownAmount("");
     if (!selectedQuotation) {
       setQuotationEstimateDescription("");
       setQuotationEstimateAmount("");
       setQuotationEstimateCharge(null);
       setQuotationAdditionalCharges([]);
+      setQuotationAmountOverrides(normalizeQuotationAmountOverrides(null));
       return;
     }
     const savedEstimateCharge = selectedQuotation.quote?.estimateCharge || null;
@@ -1211,12 +1219,18 @@ const Admn = ({ section = "dashboard" }) => {
         .filter((line) => !isStandardQuotationLine(line.d))
         .map((line) => ({ d: line.d, a: line.a }))
     );
+    setQuotationAmountOverrides(
+      normalizeQuotationAmountOverrides(
+        selectedQuotation.quote?.amountOverrides
+      )
+    );
   }, [
     selectedQuotation?.id,
     selectedQuotation?.type,
     selectedQuotation?.quote?.estimateCharge?.d,
     selectedQuotation?.quote?.estimateCharge?.a,
     selectedQuotation?.quote?.lines,
+    selectedQuotation?.quote?.amountOverrides,
   ]);
 
   const handleOpenEnquiry = (id, to) => {
@@ -1623,7 +1637,7 @@ const Admn = ({ section = "dashboard" }) => {
         const isLocked = !!selectedEnquiry.bookingId;
         const calculatedInventoryTotal =
           calculateInventorySubtotal(quotationInventory);
-        const inventoryTotal = isLocked
+        const baseInventoryTotal = isLocked
           ? resolveInventorySubtotal(
               quotationInventory,
               selectedEnquiry.quote?.inventoryTotal
@@ -1631,10 +1645,12 @@ const Admn = ({ section = "dashboard" }) => {
           : calculatedInventoryTotal !== null
             ? calculatedInventoryTotal
             : selectedEnquiry.quote?.inventoryTotal ?? null;
+        const inventoryTotal =
+          quotationAmountOverrides.inventoryTotal ?? baseInventoryTotal;
         const hasUnpricedQuotationInventory = quotationInventory.some(
           (item) => calculateInventoryItemTotal(item) === null
         );
-        const transportTotal = isLocked
+        const baseTransportTotal = isLocked
           ? selectedEnquiry.quote?.transportAmount !== null &&
             selectedEnquiry.quote?.transportAmount !== undefined
             ? Number(selectedEnquiry.quote.transportAmount)
@@ -1650,16 +1666,20 @@ const Admn = ({ section = "dashboard" }) => {
               toCity: selectedEnquiry.to,
               rates,
             });
+        const transportTotal =
+          quotationAmountOverrides.transport ?? baseTransportTotal;
         const housingDescription = `Housing charge · ${selectedEnquiry.type}`;
         const configuredHousingPrice = calculateHousingCharge({
           houseType: selectedEnquiry.type,
           rates,
         });
-        const housingPrice = isLocked
+        const baseHousingPrice = isLocked
           ? Number(
               selectedEnquiry.quote?.housingAmount ?? configuredHousingPrice
             )
           : configuredHousingPrice;
+        const housingPrice =
+          quotationAmountOverrides.housing ?? baseHousingPrice;
         const housingPriceValid =
           Number.isFinite(housingPrice) && housingPrice >= 0;
         const estimateCharge = isLocked
@@ -1719,20 +1739,27 @@ const Admn = ({ section = "dashboard" }) => {
           rates,
           insuranceRate,
         });
-        const packingCharge = breakdownEstimate.packingCost || 0;
+        const basePackingCharge = breakdownEstimate.packingCost || 0;
+        const packingCharge =
+          quotationAmountOverrides.packing ?? basePackingCharge;
         const savedInsuranceCharge = selectedEnquiry.quote?.lines?.find(
           (line) => /^insurance charges$/i.test(String(line.d || "").trim())
         )?.a;
         const calculatedInsuranceCharge = selectedEnquiry.ex?.ins
-          ? calculateInsuranceCharge(inventoryTotal, insuranceRate) ?? 0
+          ? calculateInsuranceCharge(baseInventoryTotal, insuranceRate) ?? 0
           : 0;
-        const insuranceCharge =
+        const baseInsuranceCharge =
           isLocked && Number.isFinite(Number(savedInsuranceCharge))
             ? Number(savedInsuranceCharge)
             : calculatedInsuranceCharge;
-        const unpackingCharge = breakdownEstimate.unpackingCost || 0;
+        const insuranceCharge =
+          quotationAmountOverrides.insurance ?? baseInsuranceCharge;
+        const baseUnpackingCharge = breakdownEstimate.unpackingCost || 0;
+        const unpackingCharge =
+          quotationAmountOverrides.unpacking ?? baseUnpackingCharge;
         const quotationPricing = calculateQuotationPricing({
           inventory: quotationInventory,
+          inventoryTotal,
           transportAmount: transportTotal,
           additionalCharges:
             housingPriceValid && additionalTotal !== null
@@ -1813,6 +1840,15 @@ const Admn = ({ section = "dashboard" }) => {
         const estimateChargeSaved =
           JSON.stringify(savedEstimateCharge) ===
           JSON.stringify(currentEstimateCharge);
+        const savedAmountOverrides = normalizeQuotationAmountOverrides(
+          selectedEnquiry.quote?.amountOverrides
+        );
+        const currentAmountOverrides = normalizeQuotationAmountOverrides(
+          quotationAmountOverrides
+        );
+        const amountOverridesSaved =
+          JSON.stringify(savedAmountOverrides) ===
+          JSON.stringify(currentAmountOverrides);
         const staffEstimate = calculateEstimate({
           houseType: selectedEnquiry.type,
           fromCity: selectedEnquiry.from,
@@ -1829,6 +1865,7 @@ const Admn = ({ section = "dashboard" }) => {
           !!selectedEnquiry.quote &&
           additionalChargesSaved &&
           estimateChargeSaved &&
+          amountOverridesSaved &&
           (isLocked ||
             (Number(selectedEnquiry.quote?.housingAmount || 0) ===
                 housingPrice &&
@@ -1847,6 +1884,132 @@ const Admn = ({ section = "dashboard" }) => {
           (selectedEnquiry.quote?.accepted && !isLocked
             ? ` · Customer accepted on ${selectedEnquiry.quote.accepted}`
             : "");
+
+        const startBreakdownEdit = (key, value) => {
+          setQuoteErr("");
+          setEditingBreakdownKey(key);
+          setEditingBreakdownAmount(
+            value === null || value === undefined || value === ""
+              ? ""
+              : String(value)
+          );
+        };
+        const cancelBreakdownEdit = () => {
+          setEditingBreakdownKey("");
+          setEditingBreakdownAmount("");
+        };
+        const saveBreakdownEdit = () => {
+          const amount = Number(editingBreakdownAmount);
+          if (
+            String(editingBreakdownAmount ?? "").trim() === "" ||
+            !Number.isFinite(amount) ||
+            amount < 0
+          ) {
+            setQuoteErr("Enter a valid non-negative amount.");
+            return;
+          }
+          const roundedAmount = Math.round(amount * 100) / 100;
+          if (editingBreakdownKey.startsWith("additional-")) {
+            const chargeIndex = Number(
+              editingBreakdownKey.slice("additional-".length)
+            );
+            setQuotationAdditionalCharges((current) =>
+              current.map((item, itemIndex) =>
+                itemIndex === chargeIndex
+                  ? { ...item, a: roundedAmount }
+                  : item
+              )
+            );
+          } else {
+            setQuotationAmountOverrides((current) => ({
+              ...current,
+              [editingBreakdownKey]: roundedAmount,
+            }));
+          }
+          setQuoteErr("");
+          cancelBreakdownEdit();
+        };
+        const renderBreakdownRow = ({
+          rowKey,
+          description,
+          amount,
+          editable = true,
+        }) => {
+          const isEditing = editingBreakdownKey === rowKey;
+          const hasAmount =
+            amount !== null &&
+            amount !== undefined &&
+            Number.isFinite(Number(amount));
+          return (
+            <tr key={rowKey}>
+              <td>{description}</td>
+              <td>
+                {isEditing ? (
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    className="admin-quotation-breakdown-input"
+                    value={editingBreakdownAmount}
+                    aria-label={`Edit amount for ${description}`}
+                    autoFocus
+                    onChange={(event) => {
+                      setQuoteErr("");
+                      setEditingBreakdownAmount(event.target.value);
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        saveBreakdownEdit();
+                      } else if (event.key === "Escape") {
+                        cancelBreakdownEdit();
+                      }
+                    }}
+                  />
+                ) : hasAmount ? (
+                  formatINR(amount)
+                ) : (
+                  "—"
+                )}
+              </td>
+              <td>
+                {editable ? (
+                  isEditing ? (
+                    <div className="admin-quotation-breakdown-actions">
+                      <button
+                        type="button"
+                        disabled={isLocked}
+                        className="b s"
+                        onClick={saveBreakdownEdit}
+                      >
+                        Save
+                      </button>
+                      <button
+                        type="button"
+                        className="b l s"
+                        onClick={cancelBreakdownEdit}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={isLocked}
+                      className="b l s"
+                      aria-label={`Edit amount for ${description}`}
+                      onClick={() => startBreakdownEdit(rowKey, amount)}
+                    >
+                      Edit
+                    </button>
+                  )
+                ) : (
+                  "—"
+                )}
+              </td>
+            </tr>
+          );
+        };
 
         return (
           <>
@@ -2127,57 +2290,71 @@ const Admn = ({ section = "dashboard" }) => {
                   <div className="tw admin-table-wrap">
                     <table className="admin-data-table">
                       <thead>
-                        <tr><th>Description</th><th>Amount</th></tr>
+                        <tr>
+                          <th>Description</th>
+                          <th>Amount</th>
+                          <th>Action</th>
+                        </tr>
                       </thead>
                       <tbody>
-                        <tr>
-                          <td>Transportation · {selectedEnquiry.from} → {selectedEnquiry.to}</td>
-                          <td>{transportPricingReady ? formatINR(transportTotal) : "—"}</td>
-                        </tr>
-                        <tr>
-                          <td>Packing charges</td>
-                          <td>{formatINR(packingCharge)}</td>
-                        </tr>
-                        <tr>
-                          <td>{housingDescription || "Housing charge"}</td>
-                          <td>{housingPriceValid ? formatINR(housingPrice) : "—"}</td>
-                        </tr>
-                        <tr>
-                          <td>Inventory total</td>
-                          <td>{inventoryTotal === null ? "—" : formatINR(inventoryTotal)}</td>
-                        </tr>
-                        <tr>
-                          <td>Insurance charges</td>
-                          <td>{formatINR(insuranceCharge)}</td>
-                        </tr>
-                        <tr>
-                          <td>Unpacking charges</td>
-                          <td>{formatINR(unpackingCharge)}</td>
-                        </tr>
-                        {quotationAdditionalCharges.map((charge, index) => (
-                          <tr key={`editable-charge-${index}`}>
-                            <td>{charge.d || `Additional charge ${index + 1}`}</td>
-                            <td>
-                              {String(charge.a ?? "").trim() !== "" &&
+                        {renderBreakdownRow({
+                          rowKey: "transport",
+                          description: `Transportation · ${selectedEnquiry.from} → ${selectedEnquiry.to}`,
+                          amount: transportPricingReady ? transportTotal : null,
+                        })}
+                        {renderBreakdownRow({
+                          rowKey: "packing",
+                          description: "Packing charges",
+                          amount: packingCharge,
+                        })}
+                        {renderBreakdownRow({
+                          rowKey: "housing",
+                          description: housingDescription || "Housing charge",
+                          amount: housingPriceValid ? housingPrice : null,
+                        })}
+                        {renderBreakdownRow({
+                          rowKey: "inventoryTotal",
+                          description: "Inventory total",
+                          amount: inventoryTotal,
+                        })}
+                        {renderBreakdownRow({
+                          rowKey: "insurance",
+                          description: "Insurance charges",
+                          amount: insuranceCharge,
+                        })}
+                        {renderBreakdownRow({
+                          rowKey: "unpacking",
+                          description: "Unpacking charges",
+                          amount: unpackingCharge,
+                        })}
+                        {quotationAdditionalCharges.map((charge, index) =>
+                          renderBreakdownRow({
+                            rowKey: `additional-${index}`,
+                            description:
+                              charge.d || `Additional charge ${index + 1}`,
+                            amount:
+                              String(charge.a ?? "").trim() !== "" &&
                               Number.isFinite(Number(charge.a))
-                                ? formatINR(Number(charge.a))
-                                : "—"}
-                            </td>
-                          </tr>
-                        ))}
+                                ? Number(charge.a)
+                                : null,
+                          })
+                        )}
                         <tr>
                           <td><b>Total amount</b></td>
                           <td><b>{breakdownTotal === null ? "—" : formatINR(breakdownTotal)}</b></td>
+                          <td>—</td>
                         </tr>
                         {estimateCharge && (
                           <tr>
                             <td>Discount</td>
                             <td>{formatINR(discount)}</td>
+                            <td>—</td>
                           </tr>
                         )}
                         <tr>
                           <td><b>Grand total</b></td>
                           <td><b>{total === null ? "—" : formatINR(total)}</b></td>
+                          <td>—</td>
                         </tr>
                       </tbody>
                     </table>
@@ -2218,7 +2395,8 @@ const Admn = ({ section = "dashboard" }) => {
                     saveQuotation(
                       selectedEnquiry.id,
                       estimateCharge,
-                      quotationAdditionalCharges
+                      quotationAdditionalCharges,
+                      quotationAmountOverrides
                     ).then(setQuoteErr)
                   }
                 >
