@@ -2532,7 +2532,7 @@ const Admn = ({ section = "dashboard" }) => {
                           </tr>
                         )}
                         <tr>
-                          <td><b>Grand total</b></td>
+                          <td><b>Payable</b></td>
                           <td><b>{total === null ? "—" : formatINR(total)}</b></td>
                           <td>—</td>
                         </tr>
@@ -2559,7 +2559,7 @@ const Admn = ({ section = "dashboard" }) => {
               )}
               <p>
                 <b>
-                  Grand total: {total === null ? "—" : formatINR(total)}
+                  Payable: {total === null ? "—" : formatINR(total)}
                 </b>
                 {" "}·{" "}
                 <span>{statusText}</span>
@@ -2710,7 +2710,7 @@ const Admn = ({ section = "dashboard" }) => {
                         {estimateCharge && (
                           <tr><td>Discount</td><td>{formatINR(discount)}</td></tr>
                         )}
-                        <tr><td><b>Grand total</b></td><td><b>{total === null ? "—" : formatINR(total)}</b></td></tr>
+                        <tr><td><b>Payable</b></td><td><b>{total === null ? "—" : formatINR(total)}</b></td></tr>
                       </tbody>
                     </table>
                   </div>
