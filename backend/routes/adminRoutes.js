@@ -182,6 +182,12 @@ router.patch(
         )
     ),
   body("notes").optional().isString().isLength({ max: 1000 }),
+  body("inventoryItemPrice").optional().isObject(),
+  body("inventoryItemPrice.index").optional().isInt({ min: 0 }).toInt(),
+  body("inventoryItemPrice.unitPrice")
+    .optional()
+    .isFloat({ min: 0 })
+    .toFloat(),
   body().custom(
     (value) =>
       value &&

@@ -45,7 +45,7 @@ export function resolveInventoryUnitPrice(
       ? Math.round((savedTotal / quantity) * 100) / 100
       : null;
   const snapshotPrice = savedUnitPrice ?? inferredSnapshotPrice;
-  if (snapshotOnly) return snapshotPrice;
+  if (snapshotOnly || item?.priceOverridden) return snapshotPrice;
   const configuredPrice = amountOrNull(
     findInventoryCatalogItem(item, catalog)?.price
   );

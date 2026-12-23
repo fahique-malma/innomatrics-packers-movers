@@ -170,6 +170,31 @@ test("admin pricing settings publish active items and snapshot enquiry pricing",
   });
   assert.equal(adminEnquiry.body.data.distanceSnapshot.transportAmount, 18100);
 
+  const updatedInventoryPrice = await request(app)
+    .patch(`/api/admin/enquiries/${enquiry.body.data.id}`)
+    .set("Authorization", `Bearer ${adminToken}`)
+    .send({ inventoryItemPrice: { index: 0, unitPrice: 3500 } });
+  assert.equal(updatedInventoryPrice.status, 200);
+  assert.equal(updatedInventoryPrice.body.data.inventorySnapshot[0].unitPrice, 3500);
+  assert.equal(updatedInventoryPrice.body.data.inventorySnapshot[0].totalPrice, 7000);
+  assert.equal(
+    updatedInventoryPrice.body.data.inventorySnapshot[0].priceOverridden,
+    true
+  );
+  const quotationWithUpdatedInventory = await request(app)
+    .put(`/api/admin/enquiries/${enquiry.body.data.id}/quotation`)
+    .set("Authorization", `Bearer ${adminToken}`)
+    .send({ lines: [] });
+  assert.equal(quotationWithUpdatedInventory.status, 200);
+  assert.equal(
+    quotationWithUpdatedInventory.body.data.quotation.inventory[0].unitPrice,
+    3500
+  );
+  assert.equal(
+    quotationWithUpdatedInventory.body.data.quotation.inventoryTotal,
+    7000
+  );
+
   const inactiveItemEnquiry = await request(app)
     .post("/api/content/enquiries")
     .set("Authorization", `Bearer ${userRegistration.body.data.token}`)

@@ -929,6 +929,10 @@ const Admn = ({ section = "dashboard" }) => {
   const [quotationAdvanceAmount, setQuotationAdvanceAmount] = useState(0);
   const [editingBreakdownKey, setEditingBreakdownKey] = useState("");
   const [editingBreakdownAmount, setEditingBreakdownAmount] = useState("");
+  const [editingInventoryIndex, setEditingInventoryIndex] = useState(null);
+  const [editingInventoryPrice, setEditingInventoryPrice] = useState("");
+  const [inventoryPriceErr, setInventoryPriceErr] = useState("");
+  const [savingInventoryPrice, setSavingInventoryPrice] = useState(false);
   const [inventoryDetailsOpen, setInventoryDetailsOpen] = useState(false);
   const [quotationDetailsOpen, setQuotationDetailsOpen] = useState(false);
   const [shipmentDetailsOpen, setShipmentDetailsOpen] = useState(false);
@@ -999,6 +1003,13 @@ const Admn = ({ section = "dashboard" }) => {
     setQuotationDetailsOpen(false);
     setShipmentDetailsOpen(false);
   }, [section]);
+
+  useEffect(() => {
+    setEditingInventoryIndex(null);
+    setEditingInventoryPrice("");
+    setInventoryPriceErr("");
+    setSavingInventoryPrice(false);
+  }, [inventoryDetailsOpen, selectedEnquiryId]);
 
   const activeShipmentId = shipments[adminShipId]
     ? adminShipId
@@ -1459,16 +1470,83 @@ const Admn = ({ section = "dashboard" }) => {
                 unitPrice: null,
                 totalPrice: null,
               }));
+        const inventoryRows = inventoryDetails.map((item, index) => {
+          if (editingInventoryIndex !== index) {
+            return { ...item, isEditing: false };
+          }
+          const draftText = String(editingInventoryPrice ?? "").trim();
+          const draftPrice = Number(draftText);
+          const draftValid =
+            draftText !== "" && Number.isFinite(draftPrice) && draftPrice >= 0;
+          const roundedDraftPrice = draftValid
+            ? Math.round(draftPrice * 100) / 100
+            : null;
+          return {
+            ...item,
+            isEditing: true,
+            unitPrice: roundedDraftPrice,
+            totalPrice:
+              roundedDraftPrice === null
+                ? null
+                : Math.round(
+                    roundedDraftPrice * Number(item.quantity) * 100
+                  ) / 100,
+          };
+        });
         const hasUnpricedInventory = inventoryDetails.some(
           (item) => item.totalPrice === null || item.totalPrice === undefined
         );
-        const pricedInventoryTotal = hasUnpricedInventory
+        const pricedInventoryTotal = inventoryRows.some(
+          (item) => item.totalPrice === null || item.totalPrice === undefined
+        )
           ? null
-          : inventoryDetails.reduce(
+          : inventoryRows.reduce(
               (sum, item) => sum + (Number(item.totalPrice) || 0),
               0
             );
+        const inventoryPricingLocked = Boolean(selectedEnquiry.bookingId);
         const files = selectedEnquiry.files || [];
+        const startInventoryPriceEdit = (index, item) => {
+          setInventoryPriceErr("");
+          setEditingInventoryIndex(index);
+          setEditingInventoryPrice(
+            item.unitPrice === null || item.unitPrice === undefined
+              ? ""
+              : String(item.unitPrice)
+          );
+        };
+        const cancelInventoryPriceEdit = () => {
+          setEditingInventoryIndex(null);
+          setEditingInventoryPrice("");
+          setInventoryPriceErr("");
+        };
+        const saveInventoryPriceEdit = async () => {
+          if (editingInventoryIndex === null || savingInventoryPrice) return;
+          const rawPrice = String(editingInventoryPrice ?? "").trim();
+          const amount = Number(rawPrice);
+          if (!rawPrice || !Number.isFinite(amount) || amount < 0) {
+            setInventoryPriceErr(
+              "Enter a valid non-negative price per item."
+            );
+            return;
+          }
+          const roundedAmount = Math.round(amount * 100) / 100;
+          setSavingInventoryPrice(true);
+          const saveError = await updateEnquiry(selectedEnquiry.mongoId, {
+            inventoryItemPrice: {
+              index: editingInventoryIndex,
+              unitPrice: roundedAmount,
+            },
+          });
+          setSavingInventoryPrice(false);
+          if (saveError) {
+            setInventoryPriceErr(saveError);
+            return;
+          }
+          setEditingInventoryIndex(null);
+          setEditingInventoryPrice("");
+          setInventoryPriceErr("");
+        };
 
         return (
           <>
@@ -1554,7 +1632,7 @@ const Admn = ({ section = "dashboard" }) => {
                 )}
                 <div className="c w">
                   <h3>Inventory</h3>
-                  {inventoryDetails.length ? (
+                  {inventoryRows.length ? (
                     <div className="tw">
                       <table>
                         <thead>
@@ -1563,22 +1641,84 @@ const Admn = ({ section = "dashboard" }) => {
                             <th>Quantity</th>
                             <th>Price per item</th>
                             <th>Total price</th>
+                            <th>Action</th>
                           </tr>
                         </thead>
                         <tbody>
-                          {inventoryDetails.map((item, index) => (
+                          {inventoryRows.map((item, index) => (
                             <tr key={`${item.name}-${index}`}>
                               <td data-label="Item">{item.name}</td>
                               <td data-label="Quantity">{item.quantity}</td>
                               <td data-label="Price per item">
-                                {item.unitPrice === null || item.unitPrice === undefined
-                                  ? "—"
-                                  : formatINR(item.unitPrice)}
+                                {item.isEditing ? (
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    step="0.01"
+                                    className="admin-quotation-breakdown-input"
+                                    value={editingInventoryPrice}
+                                    aria-label={`Price per item for ${item.name}`}
+                                    autoFocus
+                                    disabled={savingInventoryPrice}
+                                    onChange={(event) => {
+                                      setInventoryPriceErr("");
+                                      setEditingInventoryPrice(event.target.value);
+                                    }}
+                                    onKeyDown={(event) => {
+                                      if (event.key === "Enter") {
+                                        event.preventDefault();
+                                        void saveInventoryPriceEdit();
+                                      } else if (event.key === "Escape") {
+                                        cancelInventoryPriceEdit();
+                                      }
+                                    }}
+                                  />
+                                ) : item.unitPrice === null ||
+                                  item.unitPrice === undefined ? (
+                                  "—"
+                                ) : (
+                                  formatINR(item.unitPrice)
+                                )}
                               </td>
                               <td data-label="Total price">
-                                {item.totalPrice === null || item.totalPrice === undefined
+                                {item.totalPrice === null ||
+                                item.totalPrice === undefined
                                   ? "—"
                                   : formatINR(item.totalPrice)}
+                              </td>
+                              <td data-label="Action">
+                                {item.isEditing ? (
+                                  <div className="admin-quotation-breakdown-actions">
+                                    <button
+                                      type="button"
+                                      className="b s"
+                                      disabled={savingInventoryPrice}
+                                      onClick={() => void saveInventoryPriceEdit()}
+                                    >
+                                      {savingInventoryPrice ? "Saving..." : "Save"}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="b l s"
+                                      disabled={savingInventoryPrice}
+                                      onClick={cancelInventoryPriceEdit}
+                                    >
+                                      Cancel
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    className="b l s"
+                                    disabled={inventoryPricingLocked}
+                                    aria-label={`Edit price for ${item.name}`}
+                                    onClick={() =>
+                                      startInventoryPriceEdit(index, item)
+                                    }
+                                  >
+                                    Edit
+                                  </button>
+                                )}
                               </td>
                             </tr>
                           ))}
@@ -1593,12 +1733,18 @@ const Admn = ({ section = "dashboard" }) => {
                                   : formatINR(pricedInventoryTotal)}
                               </b>
                             </td>
+                            <td>—</td>
                           </tr>
                         </tbody>
                       </table>
                     </div>
                   ) : (
                     <p className="mu">No items recorded.</p>
+                  )}
+                  {inventoryPriceErr && (
+                    <p className="er" role="alert">
+                      {inventoryPriceErr}
+                    </p>
                   )}
                   {hasUnpricedInventory && (
                     <p className="mu">
@@ -2344,6 +2490,7 @@ const Admn = ({ section = "dashboard" }) => {
                           rowKey: "inventoryTotal",
                           description: "Inventory total",
                           amount: inventoryTotal,
+                          editable: false,
                         })}
                         {renderBreakdownRow({
                           rowKey: "insurance",

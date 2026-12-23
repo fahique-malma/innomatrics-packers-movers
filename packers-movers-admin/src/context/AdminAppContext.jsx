@@ -279,11 +279,17 @@ function mapEnquiry(enquiry, inventoryCatalog = DEFAULT_INVENTORY_ITEMS) {
       description: item.description || configuredItem?.description || "",
       quantity: item.quantity,
       unitPrice,
-        totalPrice: calculateInventoryItemTotal(pricedItem),
+      totalPrice: calculateInventoryItemTotal(pricedItem),
+      ...(item.priceOverridden ? { priceOverridden: true } : {}),
     };
   });
-  const quotationInventorySource =
-    quotation?.inventory?.length > 0 ? quotation.inventory : inventorySnapshot;
+  const quotationInventorySource = quotation?.approvedAt
+    ? quotation?.inventory?.length > 0
+      ? quotation.inventory
+      : inventorySnapshot
+    : inventorySnapshot.length > 0
+      ? inventorySnapshot
+      : quotation?.inventory || [];
   const quotationInventory = quotationInventorySource.map((item) => {
     const unitPrice = resolveInventoryUnitPrice(item, inventoryCatalog, {
       snapshotOnly: Boolean(quotation?.approvedAt),
@@ -912,9 +918,11 @@ export function AdminProvider({ children }) {
       return "This enquiry is already booked, so its quotation is locked.";
     }
 
-    const inventory = enquiry.quote?.inventory?.length
-      ? enquiry.quote.inventory
-      : enquiry.inventorySnapshot || [];
+    const inventory = enquiry.inventorySnapshot?.length
+      ? enquiry.inventorySnapshot
+      : enquiry.quote?.inventory?.length
+        ? enquiry.quote.inventory
+        : [];
     const baseInventoryTotal = calculateInventorySubtotal(inventory);
     if (baseInventoryTotal === null) {
       return "Configure a price for every inventory item before saving this quotation.";

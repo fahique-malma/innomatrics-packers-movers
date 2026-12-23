@@ -37,6 +37,7 @@ const inventorySnapshotSchema = new mongoose.Schema(
     quantity: { type: Number, required: true, min: 0 },
     unitPrice: { type: Number, min: 0, default: null },
     totalPrice: { type: Number, min: 0, default: null },
+    priceOverridden: { type: Boolean },
   },
   { _id: false }
 );

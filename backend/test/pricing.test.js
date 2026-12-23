@@ -70,6 +70,18 @@ test("inventory pricing matches configured items by ID or normalized name", () =
     2000
   );
   assert.equal(
+    resolveInventoryUnitPrice(
+      {
+        itemId: "catalog-1",
+        name: "Legacy sofa",
+        unitPrice: 3200,
+        priceOverridden: true,
+      },
+      catalog
+    ),
+    3200
+  );
+  assert.equal(
     resolveInventoryUnitPrice({
       name: "Legacy sofa",
       quantity: 2,

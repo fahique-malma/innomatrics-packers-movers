@@ -426,6 +426,67 @@ export const updateEnquiry = asyncHandler(async (request, response) => {
   }
   if (body.notes !== undefined) enquiry.notes = body.notes;
   if (body.inv !== undefined) enquiry.inventory = body.inv;
+  if (body.inventoryItemPrice !== undefined) {
+    const update = body.inventoryItemPrice;
+    const itemIndex = Number(update?.index);
+    const submittedUnitPrice = update?.unitPrice;
+    const unitPrice = Number(submittedUnitPrice);
+    if (!Number.isInteger(itemIndex) || itemIndex < 0) {
+      throw new ApiError(422, "Inventory item index is invalid.");
+    }
+    if (
+      submittedUnitPrice === undefined ||
+      submittedUnitPrice === null ||
+      String(submittedUnitPrice).trim() === "" ||
+      !Number.isFinite(unitPrice) ||
+      unitPrice < 0
+    ) {
+      throw new ApiError(
+        422,
+        "Inventory price per item must be a non-negative amount."
+      );
+    }
+    const sourceSnapshot = enquiry.inventorySnapshot?.length
+      ? enquiry.inventorySnapshot.map((item) => ({
+          itemId: item.itemId || null,
+          name: item.name,
+          category: item.category || "",
+          description: item.description || "",
+          quantity: item.quantity,
+          unitPrice: item.unitPrice ?? null,
+          totalPrice: item.totalPrice ?? null,
+          ...(item.priceOverridden ? { priceOverridden: true } : {}),
+        }))
+      : (
+          enquiry.inventory instanceof Map
+            ? Array.from(enquiry.inventory.entries())
+            : Object.entries(enquiry.inventory || {})
+        )
+          .filter(([, quantity]) => Number(quantity) > 0)
+          .map(([name, quantity]) => ({
+            itemId: null,
+            name,
+            category: "",
+            description: "",
+            quantity: Number(quantity),
+            unitPrice: null,
+            totalPrice: null,
+          }));
+    if (itemIndex >= sourceSnapshot.length) {
+      throw new ApiError(422, "Inventory item could not be found.");
+    }
+    const roundedUnitPrice = Math.round(unitPrice * 100) / 100;
+    sourceSnapshot[itemIndex] = {
+      ...sourceSnapshot[itemIndex],
+      unitPrice: roundedUnitPrice,
+      totalPrice:
+        Math.round(
+          roundedUnitPrice * Number(sourceSnapshot[itemIndex].quantity) * 100
+        ) / 100,
+      priceOverridden: true,
+    };
+    enquiry.inventorySnapshot = sourceSnapshot;
+  }
 
   await enquiry.save();
   response.json({ success: true, data: enquiry });
@@ -610,6 +671,7 @@ export const saveQuotation = asyncHandler(async (request, response) => {
       quantity: item.quantity,
       unitPrice,
       totalPrice: Math.round(unitPrice * item.quantity * 100) / 100,
+      ...(item.priceOverridden ? { priceOverridden: true } : {}),
     };
   });
   const additionalLines = submittedLines.filter(
@@ -652,9 +714,7 @@ export const saveQuotation = asyncHandler(async (request, response) => {
     amountOverrides.packing ?? (chargeEstimate.packingCost || 0);
   const unpackingAmount =
     amountOverrides.unpacking ?? (chargeEstimate.unpackingCost || 0);
-  const baseInventoryAmount =
-    resolveInventorySubtotal(inventory, enquiry.quotation?.inventoryTotal) ||
-    0;
+  const baseInventoryAmount = resolveInventorySubtotal(inventory) || 0;
   const inventoryAmount =
     amountOverrides.inventoryTotal ?? baseInventoryAmount;
   const baseInsuranceAmount = enquiry.extras?.insurance
