@@ -2774,6 +2774,7 @@ const Admn = ({ section = "dashboard" }) => {
                             insuranceCharge +
                             unpackingCharge,
                           total,
+                          totalLabel: "Payable",
                           terms: selectedEnquiry.quote?.terms,
                           paymentInformation:
                             selectedEnquiry.quote?.paymentInformation,
@@ -2828,6 +2829,7 @@ const Admn = ({ section = "dashboard" }) => {
                             insuranceCharge +
                             unpackingCharge,
                           total,
+                          totalLabel: "Payable",
                           terms: selectedEnquiry.quote?.terms,
                           paymentInformation:
                             selectedEnquiry.quote?.paymentInformation,

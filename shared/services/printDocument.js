@@ -98,6 +98,7 @@ function getPricingRows({
   showDiscount,
   advanceAmount = 0,
   total,
+  grandTotalLabel = "Grand total",
 }) {
   return [
     {
@@ -122,7 +123,7 @@ function getPricingRows({
       : []),
     ...(showDiscount ? [{ description: "Discount", amount: discount }] : []),
     {
-      description: "Grand total",
+      description: grandTotalLabel,
       amount: total,
       grandTotal: true,
     },
@@ -218,6 +219,7 @@ export async function downloadBusinessDocument(options) {
     inventory = [],
     lines = [],
     total,
+    totalLabel = "Grand total",
     breakdownTotal,
     discount = 0,
     showDiscount = false,
@@ -382,7 +384,7 @@ export async function downloadBusinessDocument(options) {
         indent: contentWidth * 0.45,
       });
     }
-    addHeading("Grand total");
+    addHeading(totalLabel);
     addText(pdfCurrency(total), { size: 13, bold: true });
   } else if (inventory.length) {
     addHeading("Inventory");
@@ -421,6 +423,7 @@ export async function downloadBusinessDocument(options) {
       showDiscount,
       advanceAmount,
       total,
+      grandTotalLabel: totalLabel,
     }).map((row) => ({
       ...row,
       bold: row.grandTotal,
@@ -481,6 +484,7 @@ export function printBusinessDocument({
   additionalTotal,
   subtotal,
   total,
+  totalLabel = "Grand total",
   terms,
   paymentInformation,
   customerSummaryOnly = false,
@@ -526,6 +530,7 @@ export function printBusinessDocument({
     showDiscount,
     advanceAmount,
     total,
+    grandTotalLabel: totalLabel,
   });
   const finalPricingRowCount =
     2 + (showDiscount ? 1 : 0) + (Number(advanceAmount) > 0 ? 1 : 0);
@@ -535,7 +540,7 @@ export function printBusinessDocument({
   );
   const pricingFinalRows = pricingRows.slice(-finalPricingRowCount);
   const pricingContent = customerSummaryOnly
-    ? `<section class="totals">${Number(advanceAmount) > 0 ? `<div><span>Advance amount</span><b>${escapeHtml(formatCurrency(advanceAmount))}</b></div>` : ""}${showDiscount ? `<div><span>Discount</span><b>${escapeHtml(formatCurrency(discount))}</b></div>` : ""}<div class="grand"><span>Grand total</span><span>${escapeHtml(formatCurrency(total))}</span></div></section>`
+    ? `<section class="totals">${Number(advanceAmount) > 0 ? `<div><span>Advance amount</span><b>${escapeHtml(formatCurrency(advanceAmount))}</b></div>` : ""}${showDiscount ? `<div><span>Discount</span><b>${escapeHtml(formatCurrency(discount))}</b></div>` : ""}<div class="grand"><span>${escapeHtml(totalLabel)}</span><span>${escapeHtml(formatCurrency(total))}</span></div></section>`
     : `
         ${inventoryTable}
         <h2>${title === "Quotation" ? "Pricing" : "Pricing details"}</h2>
