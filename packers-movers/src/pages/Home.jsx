@@ -12,10 +12,6 @@ import {
 } from "@shared/data/mockData";
 import "../styles/home.css";
 
-// SEO meta - these are added via the document head in main.jsx
-// but we'll set the page title here
-document.title = "Naavika Movers - Professional Packers and Movers in India";
-
 const HOW_IT_WORKS_STEPS = [
   ["Share details", "Tell us what you are moving."],
   [
@@ -618,7 +614,7 @@ const Home = () => {
                     <span className="estimate-pass-kicker">
                       Move details · free quote
                     </span>
-                    <h3>Plan your move</h3>
+                    <h2>Plan your move</h2>
                   </div>
                   <span className="estimate-card-icon" aria-hidden="true">
                     <Truck size={19} />

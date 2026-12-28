@@ -66,7 +66,7 @@ const Navbar = () => {
         <Link to="/" className="logo" onClick={() => setMenuOpen(false)}>
           <img
             src="/naavika-movers-logo.jpeg"
-            alt={`${brand} logo`}
+            alt={`${brand} – Packers and Movers home`}
             className="brand-logo"
           />
         </Link>

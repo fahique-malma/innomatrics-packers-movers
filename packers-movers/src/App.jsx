@@ -28,6 +28,72 @@ const Dashboard = lazy(() => import("./pages/Dashboard"));
 const LegalPage = lazy(() => import("./pages/LegalPage"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 
+const DEFAULT_META = {
+  title: "Naavika Movers | Packers and Movers Across India",
+  description:
+    "Naavika Movers offers safe household shifting, office relocation, vehicle transport, packing, storage, and transit insurance across major Indian cities. Request a free moving quote today.",
+};
+
+const ROUTE_META = {
+  "/": DEFAULT_META,
+  "/about": {
+    title: "About Naavika Movers | Trusted Relocation Team",
+    description:
+      "Learn how Naavika Movers plans and coordinates safe household, office, and vehicle relocations across India.",
+  },
+  "/services": {
+    title: "Moving Services | Naavika Movers",
+    description:
+      "Explore household shifting, office relocation, vehicle transport, packing, storage, corporate shifting, international relocation, and transit insurance.",
+  },
+  "/works": {
+    title: "How It Works | Naavika Movers",
+    description:
+      "See our simple step-by-step moving process from quote request and packing to transit updates and safe delivery.",
+  },
+  "/quote": {
+    title: "Get a Free Moving Quote | Naavika Movers",
+    description:
+      "Request a tailored quotation for your home, office, or vehicle move with Naavika Movers.",
+  },
+  "/track": {
+    title: "Track Shipment | Naavika Movers",
+    description:
+      "Check the latest status and milestone updates for your Naavika Movers shipment.",
+  },
+  "/contact": {
+    title: "Contact Naavika Movers | Plan Your Move",
+    description:
+      "Get in touch with Naavika Movers to discuss your relocation schedule, route, or quotation.",
+  },
+  "/terms": {
+    title: "Terms & Conditions | Naavika Movers",
+    description: "Read the terms and conditions for using Naavika Movers services.",
+  },
+  "/privacy": {
+    title: "Privacy Policy | Naavika Movers",
+    description: "Learn how Naavika Movers handles and protects your personal information.",
+  },
+};
+
+function RouteMeta() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    const meta = ROUTE_META[pathname] || DEFAULT_META;
+    document.title = meta.title;
+    const setMeta = (selector, value) => {
+      const el = document.querySelector(selector);
+      if (el) el.setAttribute("content", value);
+    };
+    setMeta('meta[name="description"]', meta.description);
+    setMeta('meta[property="og:title"]', meta.title);
+    setMeta('meta[property="og:description"]', meta.description);
+    setMeta('meta[name="twitter:title"]', meta.title);
+    setMeta('meta[name="twitter:description"]', meta.description);
+  }, [pathname]);
+  return null;
+}
+
 function ScrollToTop() {
   const { pathname } = useLocation();
   useEffect(() => {
@@ -118,6 +184,7 @@ function AppRoutes() {
 
   return (
     <>
+      <RouteMeta />
       <ScrollToTop />
       <Navbar />
       <main

@@ -75,7 +75,7 @@ function Footer() {
           <div className="site-footer-main">
             <div className="site-footer-brand">
               <Link to="/" className="site-footer-logo" aria-label={`${brand} home`}>
-                <img src="/naavika-movers-logo.jpeg" alt={`${brand} logo`} />
+                <img src="/naavika-movers-logo.jpeg" alt={`${brand} – Packers and Movers logo`} />
               </Link>
               <span className="site-footer-tagline">PACKERS &amp; MOVERS</span>
               <p>

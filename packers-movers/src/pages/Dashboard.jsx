@@ -507,7 +507,7 @@ const Dashboard = () => {
                 <img
                     className="invoice-company-logo"
                     src="/naavika-movers-logo.jpeg"
-                    alt={`${previewInvoice.company.brand || "Company"} logo`}
+                    alt={`${previewInvoice.company.brand || "Company"} – invoice logo`}
                   />
                 <h2 id="customer-invoice-title">
                   {previewInvoice.company?.brand || "Invoice"}
@@ -607,7 +607,7 @@ const Dashboard = () => {
                 <img
                     className="invoice-company-logo"
                     src="/naavika-movers-logo.jpeg"
-                    alt={`${previewQuotation.quote.company.brand || BRAND} logo`}
+                    alt={`${previewQuotation.quote.company.brand || BRAND} – quotation logo`}
                   />
                 <h2 id="customer-quotation-title">
                   {previewQuotation.quote.company?.brand || BRAND}
