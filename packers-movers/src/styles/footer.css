@@ -79,17 +79,16 @@
 .footer-cta-truck {
   position: absolute;
   bottom: 21px;
-  left: 0;
+  left: 24px;
   display: grid;
   width: 70px;
   height: 48px;
   place-items: center;
   color: #fff;
-  animation: footer-truck-drive 14s linear infinite;
 }
 
 .footer-cta-truck svg {
-  filter: drop-shadow(0 3px 4px #07183240);
+  opacity: 0.92;
 }
 
 @keyframes footer-truck-drive {

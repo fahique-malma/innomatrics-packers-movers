@@ -126,7 +126,7 @@ const Works = () => {
 
       <div className="works-cta">
         <span>Ready for a smoother move?</span>
-        <h2>Let’s plan your next chapter.</h2>
+        <h2>Get a free quote for your move</h2>
         <Link className="b o" to="/quote">
           Start your quote
         </Link>

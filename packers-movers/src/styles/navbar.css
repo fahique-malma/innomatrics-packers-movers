@@ -1,10 +1,9 @@
 header.site-header {
   position: sticky;
   top: env(safe-area-inset-top, 0px);
-  background: #ffffffee;
+  background: #fffffff5;
   border-bottom: 1px solid var(--bd);
   z-index: 10;
-  backdrop-filter: blur(6px);
   transition:
     box-shadow 220ms ease,
     background-color 220ms ease;

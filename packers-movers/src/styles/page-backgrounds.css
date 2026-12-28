@@ -82,17 +82,12 @@ body {
     radial-gradient(circle at 12% 18%, #dcecff 0, transparent 34%),
     radial-gradient(circle at 88% 22%, #fff0df 0, transparent 30%),
     linear-gradient(135deg, #f9fbff 0%, #eef5ff 48%, #fff9f3 100%);
-  background-size: 160% 160%;
-  animation: page-backdrop-gradient 24s ease-in-out infinite;
 }
 
 .animated-page-backdrop__orb {
   position: absolute;
   border-radius: 50%;
-  filter: blur(3px);
   opacity: 0.7;
-  animation: page-backdrop-orb 16s ease-in-out infinite;
-  will-change: transform;
 }
 
 .animated-page-backdrop__orb.orb-one {
@@ -134,7 +129,6 @@ body {
     transparent 100%
   );
   opacity: 0.55;
-  animation: page-backdrop-dots 22s linear infinite;
 }
 
 .animated-page-backdrop__curves {
@@ -151,7 +145,6 @@ body {
   stroke-width: 1.2;
   stroke-dasharray: 8 13;
   vector-effect: non-scaling-stroke;
-  animation: page-backdrop-flow 14s ease-in-out infinite;
 }
 
 .animated-page-backdrop__curves .curve-two {
@@ -175,7 +168,6 @@ body {
     590px 64px #f07c1a55,
     760px 14px #315f9a66;
   opacity: 0.7;
-  animation: page-backdrop-particles 15s ease-in-out infinite;
 }
 
 .animated-page-backdrop--home {
@@ -268,9 +260,7 @@ body {
 .quote-page .c.w,
 .track-shipment-page .c.w,
 .contact-page .c.w {
-  background: #ffffffd9;
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background: #ffffffeb;
   box-shadow:
     0 1px 2px #13294b12,
     0 12px 32px #13294b10;

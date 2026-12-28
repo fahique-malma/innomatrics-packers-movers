@@ -1226,7 +1226,6 @@ tr:hover td {
 .works-page .works-step.route-section.is-visible {
   opacity: 1;
   transform: translate(0) scale(1);
-  filter: blur(0);
 }
 
 .works-page .works-step.route-section.is-visible em {

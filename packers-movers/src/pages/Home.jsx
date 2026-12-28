@@ -12,6 +12,10 @@ import {
 } from "@shared/data/mockData";
 import "../styles/home.css";
 
+// SEO meta - these are added via the document head in main.jsx
+// but we'll set the page title here
+document.title = "Naavika Movers - Professional Packers and Movers in India";
+
 const HOW_IT_WORKS_STEPS = [
   ["Share details", "Tell us what you are moving."],
   [
@@ -47,7 +51,7 @@ const WHY_CHOOSE_US = [
   ],
   [
     "mapPin",
-    "Live shipment tracking",
+    "Shipment status updates",
     "Follow the key stages of your shipment.",
     "Use the shipment timeline to check milestones such as pickup, transit, and delivery. Contact your coordinator if you need clarification on an update.",
   ],
@@ -330,24 +334,29 @@ const Home = () => {
 
   useEffect(() => {
     let frame = 0;
+    let scrollRange = 1;
+    let viewportWidth = window.innerWidth;
+    let lastHowProgress = -1;
     const prefersReducedMotion = window.matchMedia(
       "(prefers-reduced-motion: reduce), (max-width: 700px)",
     ).matches;
+
+    const measureLayout = () => {
+      scrollRange = Math.max(
+        document.documentElement.scrollHeight - window.innerHeight,
+        1,
+      );
+      viewportWidth = document.documentElement.clientWidth;
+    };
 
     const updateScrollMotion = () => {
       if (frame) return;
       frame = window.requestAnimationFrame(() => {
         frame = 0;
-        const scrollRange = Math.max(
-          document.documentElement.scrollHeight - window.innerHeight,
-          1,
-        );
-        const progress = Math.min(window.scrollY / scrollRange, 1);
-        const viewportWidth = document.documentElement.clientWidth;
+        const scrollY = window.scrollY;
+        const progress = Math.min(scrollY / scrollRange, 1);
         const fill = scrollProgressRef.current;
         const truck = scrollTruckRef.current;
-        const hero = heroRef.current;
-        const backdrop = heroBackdropRef.current;
         const howSteps = howStepsRef.current;
 
         if (fill) fill.style.transform = `scaleX(${progress})`;
@@ -356,21 +365,9 @@ const Home = () => {
             11 + progress * (viewportWidth - 22)
           }px, 0, 0) translateX(-50%)`;
         }
-        if (hero && !prefersReducedMotion) {
-          hero.style.setProperty(
-            "--hero-drift",
-            `${Math.min(window.scrollY * 0.08, 36)}px`,
-          );
-        }
-        if (backdrop && !prefersReducedMotion) {
-          backdrop.style.setProperty(
-            "--backdrop-drift",
-            `${Math.min(window.scrollY * 0.035, 26)}px`,
-          );
-        }
         if (howSteps && !prefersReducedMotion) {
           const bounds = howSteps.getBoundingClientRect();
-          const lineHeight = Math.max(howSteps.offsetHeight - 48, 0);
+          const lineHeight = Math.max(bounds.height - 48, 0);
           const lineProgress =
             lineHeight > 0
               ? Math.min(
@@ -381,18 +378,27 @@ const Home = () => {
                   1,
                 )
               : 0;
-          howSteps.style.setProperty("--how-progress", lineProgress);
+          if (Math.abs(lineProgress - lastHowProgress) > 0.005) {
+            lastHowProgress = lineProgress;
+            howSteps.style.setProperty("--how-progress", lineProgress);
+          }
         }
       });
     };
 
+    const handleResize = () => {
+      measureLayout();
+      updateScrollMotion();
+    };
+
+    measureLayout();
     updateScrollMotion();
     window.addEventListener("scroll", updateScrollMotion, { passive: true });
-    window.addEventListener("resize", updateScrollMotion, { passive: true });
+    window.addEventListener("resize", handleResize, { passive: true });
 
     return () => {
       window.removeEventListener("scroll", updateScrollMotion);
-      window.removeEventListener("resize", updateScrollMotion);
+      window.removeEventListener("resize", handleResize);
       window.cancelAnimationFrame(frame);
     };
   }, []);
@@ -421,8 +427,8 @@ const Home = () => {
       ),
     };
 
-    if (!fromCity) errors.from = "Choose a pickup city.";
-    if (!toCity) errors.to = "Choose a destination city.";
+    if (!fromCity) errors.from = "Please select a pickup city.";
+    if (!toCity) errors.to = "Please select a destination city.";
 
     setPassErrors(errors);
     if (Object.keys(errors).length) return;
@@ -554,9 +560,12 @@ const Home = () => {
         </div>
         <div className="hg">
           <div className="hl">
-            <h1 data-reveal="text" style={{ marginTop: "12px" }}>
+            <h1 data-reveal="text" style={{ marginTop: "12px", fontSize: "2.5rem", lineHeight: "1.2" }}>
               Move across India with a crew you can trust
             </h1>
+            <p className="home-hero-subtitle">
+              Reliable packing, insured transit, and timely delivery across 25+ cities
+            </p>
             <p>
               Careful packing, insured transit and live tracking for homes,
               offices and vehicles. Share your move details and request a
@@ -591,7 +600,7 @@ const Home = () => {
               </span>
               <span>
                 <UiIcon name="check" size={14} />
-                Live tracking
+                Shipment status updates
               </span>
             </div>
           </div>

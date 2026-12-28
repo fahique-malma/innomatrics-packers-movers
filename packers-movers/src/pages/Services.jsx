@@ -19,7 +19,7 @@ const Services = () => {
             Every move has a
             <span> different rhythm.</span>
           </h1>
-          <p>
+          <p className="mu">
             From a single room to a cross-border relocation, explore services
             shaped around your belongings, route, timing, and access.
           </p>
