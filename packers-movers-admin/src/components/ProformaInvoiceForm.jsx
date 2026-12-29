@@ -264,6 +264,7 @@ const ProformaInvoiceForm = ({ mode = "create" }) => {
     { description: "Unpacking charges", quantity: 1, rate: 0 },
   ]);
   const [discount, setDiscount] = useState(0);
+  const [advancePaid, setAdvancePaid] = useState(0);
   const [bankDetails, setBankDetails] = useState(paymentInformation || "");
   const [notes, setNotes] = useState(DEFAULT_NOTE);
   const [loading, setLoading] = useState(mode === "edit");
@@ -353,6 +354,7 @@ const ProformaInvoiceForm = ({ mode = "create" }) => {
             : [emptyRow()]
         );
         setDiscount(Number(doc.discount) || 0);
+        setAdvancePaid(Number(doc.advanceRequested) || 0);
         setBankDetails(doc.bankDetails || "");
         setNotes(doc.notes || DEFAULT_NOTE);
         setError("");
@@ -531,13 +533,20 @@ const ProformaInvoiceForm = ({ mode = "create" }) => {
     );
     const safeDiscount = roundCurrency(Math.max(0, Number(discount) || 0));
     const grandTotal = roundCurrency(Math.max(0, subtotal - safeDiscount));
+    const safeAdvancePaid = roundCurrency(
+      Math.max(0, Number(advancePaid) || 0)
+    );
+    const payableAmount = roundCurrency(
+      Math.max(0, grandTotal - safeAdvancePaid)
+    );
     return {
       subtotal,
       discount: safeDiscount,
       grandTotal,
-      payableAmount: grandTotal,
+      advancePaid: safeAdvancePaid,
+      payableAmount,
     };
-  }, [computedItems, discount]);
+  }, [computedItems, discount, advancePaid]);
 
   const previewRecord = useMemo(
     () => ({
@@ -564,6 +573,7 @@ const ProformaInvoiceForm = ({ mode = "create" }) => {
       subtotal: totals.subtotal,
       discount: totals.discount,
       grandTotal: totals.grandTotal,
+      advanceRequested: totals.advancePaid,
       payableAmount: totals.payableAmount,
       bankDetails,
       notes,
@@ -623,6 +633,9 @@ const ProformaInvoiceForm = ({ mode = "create" }) => {
     if (totals.discount > totals.subtotal) {
       return "Discount cannot exceed the total amount.";
     }
+    if (totals.advancePaid > totals.grandTotal) {
+      return "Advance paid cannot exceed the total amount.";
+    }
     return "";
   };
 
@@ -652,7 +665,7 @@ const ProformaInvoiceForm = ({ mode = "create" }) => {
     discount: totals.discount,
     taxType: "none",
     taxRate: 0,
-    advanceRequested: 0,
+    advanceRequested: totals.advancePaid,
     bankDetails,
     notes,
     ...(nextStatus ? { status: nextStatus } : {}),
@@ -1122,17 +1135,36 @@ const ProformaInvoiceForm = ({ mode = "create" }) => {
                 onChange={(event) => setDiscount(event.target.value)}
               />
             </label>
+            <label className="admin-pi-field">
+              <span>Advance Paid (₹)</span>
+              <input
+                type="number"
+                min="0"
+                step="any"
+                value={advancePaid}
+                disabled={isLocked}
+                onChange={(event) => setAdvancePaid(event.target.value)}
+              />
+            </label>
           </div>
 
           <div className="admin-pi-summary">
             {totals.discount > 0 && (
               <div>
                 <span>Discount</span>
-                <span>{formatMoney(totals.discount)}</span>
+                <span>− {formatMoney(totals.discount)}</span>
               </div>
             )}
-            <div className="admin-pi-summary-grand">
+            <div>
               <span>Total amount</span>
+              <span>{formatMoney(totals.grandTotal)}</span>
+            </div>
+            <div>
+              <span>Advance paid</span>
+              <span>− {formatMoney(totals.advancePaid)}</span>
+            </div>
+            <div className="admin-pi-summary-grand">
+              <span>Payable</span>
               <span>{formatMoney(totals.payableAmount)}</span>
             </div>
           </div>

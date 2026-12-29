@@ -48,13 +48,17 @@ function formatDate(value) {
 }
 
 function computePiAmounts(pi) {
-  const totalAmount = Number(pi.subtotal) || 0;
-  const advanceAmount = Number(pi.advanceRequested) || 0;
+  const subtotal = Number(pi.subtotal) || 0;
   const discount = Number(pi.discount) || 0;
+  const totalAmount =
+    pi.grandTotal !== undefined
+      ? Number(pi.grandTotal) || 0
+      : Math.max(0, subtotal - discount);
+  const advanceAmount = Number(pi.advanceRequested) || 0;
   const payableAmount =
     pi.payableAmount !== undefined
       ? Number(pi.payableAmount) || 0
-      : Math.max(0, totalAmount - discount - advanceAmount);
+      : Math.max(0, totalAmount - advanceAmount);
   const inventoryTotal =
     pi.inventoryTotal !== undefined && pi.inventoryTotal !== null
       ? Number(pi.inventoryTotal) || 0
@@ -116,7 +120,8 @@ function pdfFilename(value) {
 
 export function buildProformaShareText(pi, company = {}) {
   const brand = company.brand || pi.company?.brand || "Naavika movers";
-  const { discount, payableAmount } = computePiAmounts(pi);
+  const { totalAmount, advanceAmount, discount, payableAmount } =
+    computePiAmounts(pi);
   const linkedRef = [
     pi.bookingReference ? `Booking: ${pi.bookingReference}` : "",
     pi.quotationId ? `Quote: ${pi.quotationId}` : "",
@@ -134,8 +139,10 @@ export function buildProformaShareText(pi, company = {}) {
     linkedRef ? `Ref: ${linkedRef}` : "",
     `Issue Date: ${formatDate(pi.issueDate)} | Valid Until: ${formatDate(pi.validUntilDate)}`,
     pi.route ? `Route: ${pi.route}` : "",
-    discount > 0 ? `Discount: ${formatINR(discount)}` : "",
-    `Total Amount: ${formatINR(payableAmount)}`,
+    discount > 0 ? `Discount: - ${formatINR(discount)}` : "",
+    `Total Amount: ${formatINR(totalAmount)}`,
+    `Advance Paid: - ${formatINR(advanceAmount)}`,
+    `Payable: ${formatINR(payableAmount)}`,
     "",
     "Note: This is a Proforma Invoice, not a final tax invoice.",
   ]
@@ -147,7 +154,7 @@ export async function downloadProformaInvoicePdf(pi, company = {}) {
   const brand = company.brand || pi.company?.brand || "Naavika movers";
   const phone = company.phone || pi.company?.phone || "";
   const contactEmail = company.contactEmail || pi.company?.contactEmail || "";
-  const { discount, payableAmount, inventoryTotal } =
+  const { totalAmount, advanceAmount, discount, payableAmount, inventoryTotal } =
     computePiAmounts(pi);
   const logoUrl = `${window.location.origin}/naavika-movers-logo.jpeg`;
   const logo = await loadLogoData(logoUrl);
@@ -379,15 +386,21 @@ export async function downloadProformaInvoicePdf(pi, company = {}) {
       ],
     })),
     ...(discount > 0
-      ? [{ cells: ["Discount", "", "", pdfCurrency(discount)] }]
+      ? [{ cells: ["Discount", "", "", `- ${pdfCurrency(discount)}`] }]
       : []),
     {
-      cells: ["Total amount", "", "", pdfCurrency(payableAmount)],
+      cells: ["Total amount", "", "", pdfCurrency(totalAmount)],
+    },
+    {
+      cells: ["Advance paid", "", "", `- ${pdfCurrency(advanceAmount)}`],
+    },
+    {
+      cells: ["Payable", "", "", pdfCurrency(payableAmount)],
       bold: true,
       highlight: true,
     },
   ];
-  const keepCount = 1 + (discount > 0 ? 1 : 0);
+  const keepCount = 3 + (discount > 0 ? 1 : 0);
   addTable(
     [
       { label: "Description", align: "left" },
@@ -437,7 +450,7 @@ export function printProformaInvoice(pi, company = {}) {
   const brand = company.brand || pi.company?.brand || "Naavika movers";
   const phone = company.phone || pi.company?.phone || "";
   const contactEmail = company.contactEmail || pi.company?.contactEmail || "";
-  const { discount, payableAmount, inventoryTotal } =
+  const { totalAmount, advanceAmount, discount, payableAmount, inventoryTotal } =
     computePiAmounts(pi);
   const logoUrl = `${window.location.origin}/naavika-movers-logo.jpeg`;
 
@@ -539,8 +552,10 @@ export function printProformaInvoice(pi, company = {}) {
           <thead><tr><th>Description</th><th>Qty</th><th class="num">Rate</th><th class="num">Amount</th></tr></thead>
           <tbody>
             ${rowsHtml}
-            ${discount > 0 ? `<tr><td colspan="3">Discount</td><td class="num">${escapeHtml(formatINR(discount))}</td></tr>` : ""}
-            <tr class="highlight"><td colspan="3"><b>Total amount</b></td><td class="num"><b>${escapeHtml(formatINR(payableAmount))}</b></td></tr>
+            ${discount > 0 ? `<tr><td colspan="3">Discount</td><td class="num">&minus; ${escapeHtml(formatINR(discount))}</td></tr>` : ""}
+            <tr><td colspan="3">Total amount</td><td class="num">${escapeHtml(formatINR(totalAmount))}</td></tr>
+            <tr><td colspan="3">Advance paid</td><td class="num">&minus; ${escapeHtml(formatINR(advanceAmount))}</td></tr>
+            <tr class="highlight"><td colspan="3"><b>Payable</b></td><td class="num"><b>${escapeHtml(formatINR(payableAmount))}</b></td></tr>
           </tbody>
         </table>
         ${pi.notes ? `<div class="box"><b>Terms and conditions</b><br />${escapeHtml(pi.notes)}</div>` : ""}
