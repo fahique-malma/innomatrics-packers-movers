@@ -11,6 +11,7 @@ import { useAdminApp } from "../context/useAdminApp";
 import PricingSettings from "../components/PricingSettings";
 import ProformaInvoiceForm from "../components/ProformaInvoiceForm";
 import ProformaInvoiceList from "../components/ProformaInvoiceList";
+import ManualQuotationModal from "../components/ManualQuotationModal";
 import {
   ADMIN_TABS,
   SHIPMENT_STAGES,
@@ -254,6 +255,30 @@ function EnquiryDetailsCard({ enquiry }) {
           <span>Instructions</span>
           <b>{enquiry.notes || "—"}</b>
         </div>
+        {enquiry.leadSource && (
+          <div>
+            <span>Lead source</span>
+            <b>{enquiry.leadSource}</b>
+          </div>
+        )}
+        {enquiry.pickupAddress && (
+          <div>
+            <span>Pickup address</span>
+            <b>{enquiry.pickupAddress}</b>
+          </div>
+        )}
+        {enquiry.dropAddress && (
+          <div>
+            <span>Drop address</span>
+            <b>{enquiry.dropAddress}</b>
+          </div>
+        )}
+        {enquiry.adminRemarks && (
+          <div>
+            <span>Internal remarks</span>
+            <b>{enquiry.adminRemarks}</b>
+          </div>
+        )}
         {enquiry.source === "Contact" && (
           <div>
             <span>Message</span>
@@ -962,6 +987,7 @@ const Admn = ({ section = "dashboard" }) => {
   });
   const [passwordError, setPasswordError] = useState("");
   const [editingEnquiryId, setEditingEnquiryId] = useState("");
+  const [manualQuoteOpen, setManualQuoteOpen] = useState(false);
   const openInventoryAfterNavigationRef = useRef(false);
   const isProformaRoute = pathname.startsWith("/admin/proforma-invoices");
   const [proformaMenuOpen, setProformaMenuOpen] = useState(isProformaRoute);
@@ -2209,7 +2235,16 @@ const Admn = ({ section = "dashboard" }) => {
                   <h3>Quotation requests</h3>
                   <p className="mu">Review moving requests, quotation amounts, and current status.</p>
                 </div>
-                <span className="tag">{quotationMatches.length} records</span>
+                <div className="admin-management-heading-actions">
+                  <span className="tag">{quotationMatches.length} records</span>
+                  <button
+                    type="button"
+                    className="b s"
+                    onClick={() => setManualQuoteOpen(true)}
+                  >
+                    + Add Manual Quotation
+                  </button>
+                </div>
               </div>
               <ManagementFilters
                 id="quotation"
@@ -2287,6 +2322,17 @@ const Admn = ({ section = "dashboard" }) => {
                 <p className="mu admin-management-empty">No quotation requests match your search.</p>
               )}
             </section>
+
+            {manualQuoteOpen && (
+              <ManualQuotationModal
+                brand={brand}
+                showToast={showToast}
+                onClose={() => setManualQuoteOpen(false)}
+                onSaved={async () => {
+                  await refreshEnquiries({ background: true });
+                }}
+              />
+            )}
 
             {quotationDetailsOpen && (
               <DetailsDialog

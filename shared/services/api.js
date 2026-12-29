@@ -272,6 +272,13 @@ export async function acceptUserQuotation(enquiryId) {
   });
 }
 
+export async function createAdminManualQuotation(payload) {
+  return request("/admin/enquiries/manual", {
+    method: "POST",
+    body: payload,
+  });
+}
+
 export async function getAdminEnquiries() {
   const firstPage = await request("/admin/enquiries?page=1&limit=100");
   const pageCount = firstPage?.data?.pagination?.pages || 1;

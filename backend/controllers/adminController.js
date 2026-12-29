@@ -1103,3 +1103,209 @@ export const shareInvoice = asyncHandler(async (request, response) => {
   await invoice.save();
   response.json({ success: true, data: invoice });
 });
+
+export const createManualQuotation = asyncHandler(async (request, response) => {
+  const settings = await Settings.findOne({ key: "website" }).lean();
+  const customerName = String(request.body.customerName || "").trim();
+  const phone = normalizePhone(request.body.phone);
+  const email = String(request.body.email || "").trim().toLowerCase();
+  const leadSource = String(request.body.leadSource || "Phone Call").trim();
+  const fromCity = String(request.body.fromCity || "").trim();
+  const toCity = String(request.body.toCity || "").trim();
+  const pickupAddress = String(request.body.pickupAddress || "").trim();
+  const dropAddress = String(request.body.dropAddress || "").trim();
+  const movingDateInput = request.body.movingDate
+    ? new Date(request.body.movingDate)
+    : new Date();
+  const movingDate = Number.isNaN(movingDateInput.getTime())
+    ? new Date()
+    : movingDateInput;
+  const houseType = String(request.body.houseType || "Not specified").trim();
+  const rawPackingNotes = String(request.body.itemsSummary || "").trim();
+  const rawInventoryItems = Array.isArray(request.body.inventoryItems)
+    ? request.body.inventoryItems
+    : [];
+  const inventorySnapshot = rawInventoryItems
+    .map((item) => {
+      const name = String(item?.name || "").trim();
+      const quantity = Number(item?.quantity);
+      const unitPrice = Number(item?.price);
+      if (
+        !name ||
+        !Number.isFinite(quantity) ||
+        quantity <= 0 ||
+        !Number.isFinite(unitPrice) ||
+        unitPrice < 0
+      ) {
+        return null;
+      }
+      const cleanQty = Math.round(quantity * 100) / 100;
+      const cleanPrice = Math.round(unitPrice * 100) / 100;
+      return {
+        itemId: null,
+        name,
+        category: "Manual",
+        description: "",
+        quantity: cleanQty,
+        unitPrice: cleanPrice,
+        totalPrice: Math.round(cleanQty * cleanPrice * 100) / 100,
+      };
+    })
+    .filter(Boolean);
+  const inventoryTotal =
+    Math.round(
+      inventorySnapshot.reduce((sum, item) => sum + item.totalPrice, 0) * 100
+    ) / 100;
+  const inventoryMap = Object.fromEntries(
+    inventorySnapshot.map((item) => [item.name, item.quantity])
+  );
+  const autoItemsSummary = inventorySnapshot
+    .map((item) => `${item.name} ×${item.quantity}`)
+    .join(", ");
+  const itemsSummary = [autoItemsSummary, rawPackingNotes]
+    .filter(Boolean)
+    .join(autoItemsSummary && rawPackingNotes ? " | Notes: " : "");
+  const remarks = String(request.body.remarks || "").trim();
+  const status = String(request.body.status || "New").trim();
+  const customQuotationId = String(request.body.quotationId || "").trim();
+
+  const rawQuotationAmount = request.body.quotationAmount;
+  const hasQuotationAmount =
+    rawQuotationAmount !== undefined &&
+    rawQuotationAmount !== null &&
+    String(rawQuotationAmount).trim() !== "";
+  const quotationAmount = hasQuotationAmount
+    ? Math.round(Number(rawQuotationAmount) * 100) / 100
+    : inventorySnapshot.length
+      ? inventoryTotal
+      : 0;
+  if (hasQuotationAmount && (!Number.isFinite(quotationAmount) || quotationAmount < 0)) {
+    throw new ApiError(422, "Quotation amount must be a non-negative number.");
+  }
+
+  const rawAdditional = request.body.additionalCharges;
+  const hasAdditional =
+    rawAdditional !== undefined &&
+    rawAdditional !== null &&
+    String(rawAdditional).trim() !== "";
+  const additionalCharges = hasAdditional
+    ? Math.round(Number(rawAdditional) * 100) / 100
+    : 0;
+  if (hasAdditional && (!Number.isFinite(additionalCharges) || additionalCharges < 0)) {
+    throw new ApiError(422, "Additional charges / Tax must be a non-negative number.");
+  }
+
+  if (customQuotationId) {
+    const duplicate = await Enquiry.exists({
+      "quotation.id": customQuotationId,
+    });
+    if (duplicate) {
+      throw new ApiError(
+        409,
+        `Quotation ID "${customQuotationId}" already exists.`
+      );
+    }
+  }
+
+  const shouldCreateQuote =
+    hasQuotationAmount ||
+    hasAdditional ||
+    Boolean(customQuotationId) ||
+    inventorySnapshot.length > 0;
+  const quotationId = customQuotationId || `Q-${randomUUID()}`;
+  const total = Math.round((quotationAmount + additionalCharges) * 100) / 100;
+
+  let quotation = null;
+  if (shouldCreateQuote) {
+    const lines = [];
+    if (quotationAmount > 0 || additionalCharges === 0) {
+      lines.push({
+        description: "Quotation amount",
+        amount: quotationAmount,
+      });
+    }
+    if (additionalCharges > 0) {
+      lines.push({
+        description: "Additional charges / Tax (GST)",
+        amount: additionalCharges,
+      });
+    }
+    quotation = {
+      id: quotationId,
+      lines,
+      inventory: inventorySnapshot,
+      inventoryTotal,
+      estimateCharge: null,
+      amountOverrides: null,
+      housingDescription: `Housing charge · ${houseType}`,
+      housingAmount: 0,
+      breakdownTotal: total,
+      advanceAmount: 0,
+      discount: 0,
+      taxRate: 0,
+      taxAmount: 0,
+      distanceKm: null,
+      distanceRatePerKm: null,
+      transportAmount: null,
+      total,
+      savedAt: new Date(),
+      company: {
+        brand: normalizeBrand(settings?.brand),
+        phone: settings?.phone || "",
+        contactEmail: settings?.contactEmail || "",
+        logoUrl: settings?.logoUrl || "",
+      },
+      terms: settings?.quotationTerms || "",
+      validityDays: settings?.quotationValidityDays || 15,
+      paymentInformation: settings?.paymentInformation || "",
+    };
+  }
+
+  const now = new Date();
+  const reference = `ENQ-${randomUUID()}`;
+  const route = `${fromCity} → ${toCity}`;
+
+  const enquiry = await Enquiry.create({
+    reference,
+    name: customerName,
+    phone,
+    email,
+    pickup: { city: fromCity, pin: "" },
+    destination: { city: toCity, pin: "" },
+    route,
+    movingDate,
+    houseType,
+    packing: "Standard",
+    floor: 0,
+    lift: false,
+    extras: { insurance: false, unpacking: false },
+    notes: rawPackingNotes || itemsSummary,
+    inventory: inventoryMap,
+    inventorySnapshot,
+    leadSource,
+    pickupAddress,
+    dropAddress,
+    itemsSummary,
+    adminRemarks: remarks,
+    isManual: true,
+    status,
+    quotation,
+    statusHistory: [
+      {
+        status,
+        timestamp: now,
+        description: `Manual quotation created (${leadSource}).`,
+      },
+    ],
+    history: [
+      {
+        stage: quotation ? 1 : 0,
+        title: "Manual quotation added",
+        timestamp: now,
+        description: `Added manually via ${leadSource}${quotation ? ` (${quotation.id})` : ""}.`,
+      },
+    ],
+  });
+
+  response.status(201).json({ success: true, data: enquiry });
+});

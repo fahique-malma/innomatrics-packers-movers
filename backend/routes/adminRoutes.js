@@ -3,6 +3,7 @@ import { body, param, query } from "express-validator";
 import {
   approveBooking,
   createInvoice,
+  createManualQuotation,
   createTracking,
   dashboard,
   deleteEnquiry,
@@ -148,6 +149,39 @@ router.get(
   param("id").isMongoId(),
   validateRequest,
   getEnquiry
+);
+router.post(
+  "/enquiries/manual",
+  body("customerName").trim().isLength({ min: 2, max: 120 }),
+  body("phone").custom((value) => /^[6-9]\d{9}$/.test(normalizePhone(value))),
+  body("email").optional({ values: "falsy" }).isEmail().normalizeEmail(),
+  body("leadSource")
+    .optional()
+    .isIn(["Phone Call", "WhatsApp", "Walk-in", "Referral"]),
+  body("fromCity").trim().isLength({ min: 2, max: 120 }),
+  body("toCity").trim().isLength({ min: 2, max: 120 }),
+  body("pickupAddress").optional().isString().isLength({ max: 400 }),
+  body("dropAddress").optional().isString().isLength({ max: 400 }),
+  body("movingDate").optional({ values: "falsy" }).isISO8601(),
+  body("houseType").optional().trim().isLength({ max: 80 }),
+  body("itemsSummary").optional().isString().isLength({ max: 2000 }),
+  body("inventoryItems").optional().isArray({ max: 200 }),
+  body("inventoryItems.*.name").optional().trim().isLength({ min: 1, max: 120 }),
+  body("inventoryItems.*.quantity").optional().isFloat({ gt: 0 }).toFloat(),
+  body("inventoryItems.*.price").optional().isFloat({ min: 0 }).toFloat(),
+  body("quotationId").optional().trim().isLength({ max: 80 }),
+  body("quotationAmount")
+    .optional({ values: "null" })
+    .custom((value) => value === "" || (Number.isFinite(Number(value)) && Number(value) >= 0)),
+  body("additionalCharges")
+    .optional({ values: "null" })
+    .custom((value) => value === "" || (Number.isFinite(Number(value)) && Number(value) >= 0)),
+  body("status")
+    .optional()
+    .isIn(["New", "Contacted", "Quotation Sent", "Confirmed", "Cancelled"]),
+  body("remarks").optional().isString().isLength({ max: 2000 }),
+  validateRequest,
+  createManualQuotation
 );
 router.get(
   "/enquiries/:id/media/:fileId",

@@ -354,6 +354,12 @@ function mapEnquiry(enquiry, inventoryCatalog = DEFAULT_INVENTORY_ITEMS) {
       unp: Boolean(enquiry.extras?.unpacking),
     },
     notes: enquiry.notes || "",
+    leadSource: enquiry.leadSource || "",
+    pickupAddress: enquiry.pickupAddress || "",
+    dropAddress: enquiry.dropAddress || "",
+    itemsSummary: enquiry.itemsSummary || "",
+    adminRemarks: enquiry.adminRemarks || "",
+    isManual: Boolean(enquiry.isManual),
     files: enquiry.files || [],
     inv: Object.fromEntries(
       enquiry.inventory instanceof Map
@@ -368,7 +374,9 @@ function mapEnquiry(enquiry, inventoryCatalog = DEFAULT_INVENTORY_ITEMS) {
         ? enquiry.booking.reference || String(enquiry.booking._id || "")
         : String(enquiry.booking)
       : "",
-    requestType: "Quote request",
+    requestType: enquiry.isManual
+      ? enquiry.leadSource || "Manual"
+      : "Quote request",
     source: "Quote",
     lines: quoteLines.length
       ? quoteLines
