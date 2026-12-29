@@ -31,7 +31,6 @@ function initialForm() {
     houseType: "",
     packingNotes: "",
     quotationId: "",
-    quotationAmount: "",
     additionalCharges: "",
     status: "New",
     remarks: "",
@@ -68,7 +67,6 @@ function buildShareMessage(saved, brand) {
 const ManualQuotationModal = ({ brand, onClose, onSaved, showToast }) => {
   const [form, setForm] = useState(initialForm);
   const [items, setItems] = useState([emptyItemRow()]);
-  const [amountOverridden, setAmountOverridden] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [savedRecord, setSavedRecord] = useState(null);
@@ -93,37 +91,19 @@ const ManualQuotationModal = ({ brand, onClose, onSaved, showToast }) => {
   }, [items]);
 
   const hasAnyItemValue = useMemo(
-    () =>
-      items.some(
-        (row) => row.quantity !== "" && row.price !== ""
-      ),
+    () => items.some((row) => row.quantity !== "" && row.price !== ""),
     [items]
   );
 
-  const effectiveQuotationAmount = amountOverridden
-    ? form.quotationAmount
-    : hasAnyItemValue
-      ? String(itemsSubtotal)
-      : form.quotationAmount;
-
   const computedTotal = useMemo(() => {
-    const base =
-      effectiveQuotationAmount === "" ? 0 : Number(effectiveQuotationAmount);
     const extra =
       form.additionalCharges === "" ? 0 : Number(form.additionalCharges);
-    if (!Number.isFinite(base) || !Number.isFinite(extra)) return null;
-    return Math.round((Math.max(0, base) + Math.max(0, extra)) * 100) / 100;
-  }, [effectiveQuotationAmount, form.additionalCharges]);
+    if (!Number.isFinite(extra)) return null;
+    return Math.round((itemsSubtotal + Math.max(0, extra)) * 100) / 100;
+  }, [itemsSubtotal, form.additionalCharges]);
 
   const updateField = (field, value) => {
     setError("");
-    if (field === "quotationAmount") {
-      if (value === "") {
-        setAmountOverridden(false);
-      } else {
-        setAmountOverridden(true);
-      }
-    }
     setForm((prev) => ({ ...prev, [field]: value }));
   };
 
@@ -186,13 +166,6 @@ const ManualQuotationModal = ({ brand, onClose, onSaved, showToast }) => {
     }
 
     if (
-      effectiveQuotationAmount !== "" &&
-      (!Number.isFinite(Number(effectiveQuotationAmount)) ||
-        Number(effectiveQuotationAmount) < 0)
-    ) {
-      return "Quotation Amount must be a non-negative number.";
-    }
-    if (
       form.additionalCharges !== "" &&
       (!Number.isFinite(Number(form.additionalCharges)) ||
         Number(form.additionalCharges) < 0)
@@ -234,9 +207,7 @@ const ManualQuotationModal = ({ brand, onClose, onSaved, showToast }) => {
         inventoryItems: cleanItems,
         itemsSummary: form.packingNotes.trim(),
         quotationId: form.quotationId.trim(),
-        ...(effectiveQuotationAmount !== ""
-          ? { quotationAmount: Number(effectiveQuotationAmount) }
-          : {}),
+        ...(hasAnyItemValue ? { quotationAmount: itemsSubtotal } : {}),
         ...(form.additionalCharges !== ""
           ? { additionalCharges: Number(form.additionalCharges) }
           : {}),
@@ -504,66 +475,93 @@ const ManualQuotationModal = ({ brand, onClose, onSaved, showToast }) => {
                   <table className="admin-data-table admin-manual-items-table">
                     <thead>
                       <tr>
-                        <th>Item Name</th>
-                        <th style={{ width: "110px" }}>Quantity</th>
-                        <th style={{ width: "130px" }}>Price (₹)</th>
+                        <th>Item</th>
+                        <th style={{ width: "100px" }}>Quantity</th>
+                        <th style={{ width: "130px" }}>Price per item</th>
+                        <th style={{ width: "120px" }}>Total</th>
                         <th style={{ width: "52px" }} />
                       </tr>
                     </thead>
                     <tbody>
-                      {items.map((row, idx) => (
-                        <tr key={idx}>
-                          <td>
-                            <input
-                              type="text"
-                              aria-label={`Item ${idx + 1} name`}
-                              value={row.name}
-                              placeholder="e.g., 3-Seater Sofa"
-                              onChange={(event) =>
-                                updateItemRow(idx, "name", event.target.value)
-                              }
-                            />
-                          </td>
-                          <td>
-                            <input
-                              type="number"
-                              min="1"
-                              step="1"
-                              aria-label={`Item ${idx + 1} quantity`}
-                              value={row.quantity}
-                              placeholder="1"
-                              onChange={(event) =>
-                                updateItemRow(idx, "quantity", event.target.value)
-                              }
-                            />
-                          </td>
-                          <td>
-                            <input
-                              type="number"
-                              min="0"
-                              step="any"
-                              aria-label={`Item ${idx + 1} price`}
-                              value={row.price}
-                              placeholder="2500"
-                              onChange={(event) =>
-                                updateItemRow(idx, "price", event.target.value)
-                              }
-                            />
-                          </td>
-                          <td>
-                            <button
-                              type="button"
-                              className="b s"
-                              aria-label={`Remove item ${idx + 1}`}
-                              disabled={items.length <= 1}
-                              onClick={() => removeItemRow(idx)}
-                            >
-                              <Trash2 size={14} />
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
+                      {items.map((row, idx) => {
+                        const qty = Number(row.quantity);
+                        const price = Number(row.price);
+                        const rowTotal =
+                          row.quantity !== "" &&
+                          row.price !== "" &&
+                          Number.isFinite(qty) &&
+                          Number.isFinite(price) &&
+                          qty > 0 &&
+                          price >= 0
+                            ? Math.round(qty * price * 100) / 100
+                            : null;
+                        return (
+                          <tr key={idx}>
+                            <td>
+                              <input
+                                type="text"
+                                aria-label={`Item ${idx + 1} name`}
+                                value={row.name}
+                                placeholder="e.g., 3-Seater Sofa"
+                                onChange={(event) =>
+                                  updateItemRow(idx, "name", event.target.value)
+                                }
+                              />
+                            </td>
+                            <td>
+                              <input
+                                type="number"
+                                min="1"
+                                step="1"
+                                aria-label={`Item ${idx + 1} quantity`}
+                                value={row.quantity}
+                                placeholder="1"
+                                onChange={(event) =>
+                                  updateItemRow(idx, "quantity", event.target.value)
+                                }
+                              />
+                            </td>
+                            <td>
+                              <input
+                                type="number"
+                                min="0"
+                                step="any"
+                                aria-label={`Item ${idx + 1} price per item`}
+                                value={row.price}
+                                placeholder="2500"
+                                onChange={(event) =>
+                                  updateItemRow(idx, "price", event.target.value)
+                                }
+                              />
+                            </td>
+                            <td>
+                              <b>{rowTotal === null ? "—" : formatINR(rowTotal)}</b>
+                            </td>
+                            <td>
+                              <button
+                                type="button"
+                                className="b s"
+                                aria-label={`Remove item ${idx + 1}`}
+                                disabled={items.length <= 1}
+                                onClick={() => removeItemRow(idx)}
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
+                    <tfoot>
+                      <tr>
+                        <td colSpan="3">
+                          <b>Inventory subtotal</b>
+                        </td>
+                        <td colSpan="2">
+                          <b>{formatINR(itemsSubtotal)}</b>
+                        </td>
+                      </tr>
+                    </tfoot>
                   </table>
                 </div>
 
@@ -575,9 +573,6 @@ const ManualQuotationModal = ({ brand, onClose, onSaved, showToast }) => {
                   >
                     <Plus size={14} /> Add Item
                   </button>
-                  <div className="admin-manual-items-subtotal">
-                    Items Subtotal: <b>{formatINR(itemsSubtotal)}</b>
-                  </div>
                 </div>
 
                 <label className="admin-pi-field" style={{ marginTop: "12px" }}>
@@ -595,7 +590,7 @@ const ManualQuotationModal = ({ brand, onClose, onSaved, showToast }) => {
 
               <section className="admin-manual-quote-section">
                 <h3>4. Quotation & Pricing</h3>
-                <div className="admin-pi-grid admin-pi-grid-2">
+                <div className="admin-pi-grid admin-pi-grid-3">
                   <label className="admin-pi-field">
                     <span>Quotation ID</span>
                     <input
@@ -623,39 +618,6 @@ const ManualQuotationModal = ({ brand, onClose, onSaved, showToast }) => {
                     </select>
                   </label>
                   <label className="admin-pi-field">
-                    <span>
-                      Quotation Amount (₹)
-                      {hasAnyItemValue && !amountOverridden
-                        ? " · synced from items"
-                        : ""}
-                    </span>
-                    <input
-                      type="number"
-                      min="0"
-                      step="any"
-                      value={effectiveQuotationAmount}
-                      placeholder=""
-                      onChange={(event) =>
-                        updateField("quotationAmount", event.target.value)
-                      }
-                    />
-                    {hasAnyItemValue && amountOverridden && (
-                      <button
-                        type="button"
-                        className="admin-text-link admin-manual-sync-btn"
-                        onClick={() => {
-                          setAmountOverridden(false);
-                          setForm((prev) => ({
-                            ...prev,
-                            quotationAmount: "",
-                          }));
-                        }}
-                      >
-                        Reset to Items Subtotal ({formatINR(itemsSubtotal)})
-                      </button>
-                    )}
-                  </label>
-                  <label className="admin-pi-field">
                     <span>Additional Charges / Tax (GST) (Optional)</span>
                     <input
                       type="number"
@@ -669,8 +631,7 @@ const ManualQuotationModal = ({ brand, onClose, onSaved, showToast }) => {
                     />
                   </label>
                 </div>
-                {(effectiveQuotationAmount !== "" ||
-                  form.additionalCharges !== "") &&
+                {(hasAnyItemValue || form.additionalCharges !== "") &&
                   computedTotal !== null && (
                     <p className="admin-manual-total-preview">
                       Estimated Total: <b>{formatINR(computedTotal)}</b>

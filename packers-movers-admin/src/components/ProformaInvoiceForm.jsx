@@ -147,7 +147,10 @@ function buildRowsAndTotalsFromEnquiry(enquiry, { rates, insuranceRate }) {
   let rows = [];
   if (quote?.lines?.length) {
     rows = quote.lines
-      .filter((line) => String(line.d || "").trim())
+      .filter((line) => {
+        const desc = String(line.d || "").trim();
+        return desc && !/^quotation amount$/i.test(desc);
+      })
       .map((line) => {
         const desc = String(line.d).trim();
         return {
@@ -199,14 +202,12 @@ function buildRowsAndTotalsFromEnquiry(enquiry, { rates, insuranceRate }) {
   }
 
   const discount = roundCurrency(Number(quote?.discount) || 0);
-  const advanceRequested = roundCurrency(Number(quote?.advanceAmount) || 0);
 
   return {
     rows: rows.length ? rows : [emptyRow()],
     movingItems,
     inventoryTotal,
     discount,
-    advanceRequested,
   };
 }
 
@@ -263,7 +264,6 @@ const ProformaInvoiceForm = ({ mode = "create" }) => {
     { description: "Unpacking charges", quantity: 1, rate: 0 },
   ]);
   const [discount, setDiscount] = useState(0);
-  const [advanceRequested, setAdvanceRequested] = useState(0);
   const [bankDetails, setBankDetails] = useState(paymentInformation || "");
   const [notes, setNotes] = useState(DEFAULT_NOTE);
   const [loading, setLoading] = useState(mode === "edit");
@@ -353,7 +353,6 @@ const ProformaInvoiceForm = ({ mode = "create" }) => {
             : [emptyRow()]
         );
         setDiscount(Number(doc.discount) || 0);
-        setAdvanceRequested(Number(doc.advanceRequested) || 0);
         setBankDetails(doc.bankDetails || "");
         setNotes(doc.notes || DEFAULT_NOTE);
         setError("");
@@ -426,7 +425,6 @@ const ProformaInvoiceForm = ({ mode = "create" }) => {
           setInventoryTotal(data.inventoryTotal);
           setItems(data.rows);
           setDiscount(data.discount);
-          setAdvanceRequested(data.advanceRequested);
           if (linkedEnquiry.quote?.terms) {
             setNotes(`${linkedEnquiry.quote.terms}\n\n${DEFAULT_NOTE}`);
           }
@@ -444,7 +442,6 @@ const ProformaInvoiceForm = ({ mode = "create" }) => {
             },
           ]);
           setDiscount(0);
-          setAdvanceRequested(0);
         }
         showToast(`Auto-filled exact details from booking ${booking.id}.`);
       } else if (kind === "enquiry") {
@@ -480,7 +477,6 @@ const ProformaInvoiceForm = ({ mode = "create" }) => {
         setInventoryTotal(data.inventoryTotal);
         setItems(data.rows);
         setDiscount(data.discount);
-        setAdvanceRequested(data.advanceRequested);
         if (enquiry.quote?.terms) {
           setNotes(`${enquiry.quote.terms}\n\n${DEFAULT_NOTE}`);
         }
@@ -535,18 +531,13 @@ const ProformaInvoiceForm = ({ mode = "create" }) => {
     );
     const safeDiscount = roundCurrency(Math.max(0, Number(discount) || 0));
     const grandTotal = roundCurrency(Math.max(0, subtotal - safeDiscount));
-    const safeAdvance = roundCurrency(
-      Math.max(0, Number(advanceRequested) || 0)
-    );
-    const payableAmount = roundCurrency(Math.max(0, grandTotal - safeAdvance));
     return {
       subtotal,
       discount: safeDiscount,
       grandTotal,
-      advanceRequested: safeAdvance,
-      payableAmount,
+      payableAmount: grandTotal,
     };
-  }, [computedItems, discount, advanceRequested]);
+  }, [computedItems, discount]);
 
   const previewRecord = useMemo(
     () => ({
@@ -573,7 +564,6 @@ const ProformaInvoiceForm = ({ mode = "create" }) => {
       subtotal: totals.subtotal,
       discount: totals.discount,
       grandTotal: totals.grandTotal,
-      advanceRequested: totals.advanceRequested,
       payableAmount: totals.payableAmount,
       bankDetails,
       notes,
@@ -633,9 +623,6 @@ const ProformaInvoiceForm = ({ mode = "create" }) => {
     if (totals.discount > totals.subtotal) {
       return "Discount cannot exceed the total amount.";
     }
-    if (totals.advanceRequested > totals.grandTotal) {
-      return "Advance amount cannot exceed the total amount.";
-    }
     return "";
   };
 
@@ -665,7 +652,7 @@ const ProformaInvoiceForm = ({ mode = "create" }) => {
     discount: totals.discount,
     taxType: "none",
     taxRate: 0,
-    advanceRequested: totals.advanceRequested,
+    advanceRequested: 0,
     bankDetails,
     notes,
     ...(nextStatus ? { status: nextStatus } : {}),
@@ -1125,17 +1112,6 @@ const ProformaInvoiceForm = ({ mode = "create" }) => {
           <h3>5. Total Summary</h3>
           <div className="admin-pi-grid admin-pi-grid-2">
             <label className="admin-pi-field">
-              <span>Advance amount (₹)</span>
-              <input
-                type="number"
-                min="0"
-                step="any"
-                value={advanceRequested}
-                disabled={isLocked}
-                onChange={(event) => setAdvanceRequested(event.target.value)}
-              />
-            </label>
-            <label className="admin-pi-field">
               <span>Discount (₹)</span>
               <input
                 type="number"
@@ -1149,14 +1125,6 @@ const ProformaInvoiceForm = ({ mode = "create" }) => {
           </div>
 
           <div className="admin-pi-summary">
-            <div>
-              <span>Total amount</span>
-              <b>{formatMoney(totals.subtotal)}</b>
-            </div>
-            <div>
-              <span>Advance amount</span>
-              <span>{formatMoney(totals.advanceRequested)}</span>
-            </div>
             {totals.discount > 0 && (
               <div>
                 <span>Discount</span>
@@ -1164,7 +1132,7 @@ const ProformaInvoiceForm = ({ mode = "create" }) => {
               </div>
             )}
             <div className="admin-pi-summary-grand">
-              <span>Payable</span>
+              <span>Total amount</span>
               <span>{formatMoney(totals.payableAmount)}</span>
             </div>
           </div>

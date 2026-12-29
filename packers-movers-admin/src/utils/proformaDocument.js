@@ -116,8 +116,7 @@ function pdfFilename(value) {
 
 export function buildProformaShareText(pi, company = {}) {
   const brand = company.brand || pi.company?.brand || "Naavika movers";
-  const { totalAmount, advanceAmount, discount, payableAmount } =
-    computePiAmounts(pi);
+  const { discount, payableAmount } = computePiAmounts(pi);
   const linkedRef = [
     pi.bookingReference ? `Booking: ${pi.bookingReference}` : "",
     pi.quotationId ? `Quote: ${pi.quotationId}` : "",
@@ -135,10 +134,8 @@ export function buildProformaShareText(pi, company = {}) {
     linkedRef ? `Ref: ${linkedRef}` : "",
     `Issue Date: ${formatDate(pi.issueDate)} | Valid Until: ${formatDate(pi.validUntilDate)}`,
     pi.route ? `Route: ${pi.route}` : "",
-    `Total Amount: ${formatINR(totalAmount)}`,
-    advanceAmount > 0 ? `Advance Amount: ${formatINR(advanceAmount)}` : "",
     discount > 0 ? `Discount: ${formatINR(discount)}` : "",
-    `Payable: ${formatINR(payableAmount)}`,
+    `Total Amount: ${formatINR(payableAmount)}`,
     "",
     "Note: This is a Proforma Invoice, not a final tax invoice.",
   ]
@@ -150,7 +147,7 @@ export async function downloadProformaInvoicePdf(pi, company = {}) {
   const brand = company.brand || pi.company?.brand || "Naavika movers";
   const phone = company.phone || pi.company?.phone || "";
   const contactEmail = company.contactEmail || pi.company?.contactEmail || "";
-  const { totalAmount, advanceAmount, discount, payableAmount, inventoryTotal } =
+  const { discount, payableAmount, inventoryTotal } =
     computePiAmounts(pi);
   const logoUrl = `${window.location.origin}/naavika-movers-logo.jpeg`;
   const logo = await loadLogoData(logoUrl);
@@ -381,23 +378,16 @@ export async function downloadProformaInvoicePdf(pi, company = {}) {
         pdfCurrency(item.amount),
       ],
     })),
-    {
-      cells: ["Total amount", "", "", pdfCurrency(totalAmount)],
-      bold: true,
-    },
-    {
-      cells: ["Advance amount", "", "", pdfCurrency(advanceAmount)],
-    },
     ...(discount > 0
       ? [{ cells: ["Discount", "", "", pdfCurrency(discount)] }]
       : []),
     {
-      cells: ["Payable", "", "", pdfCurrency(payableAmount)],
+      cells: ["Total amount", "", "", pdfCurrency(payableAmount)],
       bold: true,
       highlight: true,
     },
   ];
-  const keepCount = 3 + (discount > 0 ? 1 : 0);
+  const keepCount = 1 + (discount > 0 ? 1 : 0);
   addTable(
     [
       { label: "Description", align: "left" },
@@ -447,7 +437,7 @@ export function printProformaInvoice(pi, company = {}) {
   const brand = company.brand || pi.company?.brand || "Naavika movers";
   const phone = company.phone || pi.company?.phone || "";
   const contactEmail = company.contactEmail || pi.company?.contactEmail || "";
-  const { totalAmount, advanceAmount, discount, payableAmount, inventoryTotal } =
+  const { discount, payableAmount, inventoryTotal } =
     computePiAmounts(pi);
   const logoUrl = `${window.location.origin}/naavika-movers-logo.jpeg`;
 
@@ -549,10 +539,8 @@ export function printProformaInvoice(pi, company = {}) {
           <thead><tr><th>Description</th><th>Qty</th><th class="num">Rate</th><th class="num">Amount</th></tr></thead>
           <tbody>
             ${rowsHtml}
-            <tr><td colspan="3"><b>Total amount</b></td><td class="num"><b>${escapeHtml(formatINR(totalAmount))}</b></td></tr>
-            <tr><td colspan="3">Advance amount</td><td class="num">${escapeHtml(formatINR(advanceAmount))}</td></tr>
             ${discount > 0 ? `<tr><td colspan="3">Discount</td><td class="num">${escapeHtml(formatINR(discount))}</td></tr>` : ""}
-            <tr class="highlight"><td colspan="3"><b>Payable</b></td><td class="num"><b>${escapeHtml(formatINR(payableAmount))}</b></td></tr>
+            <tr class="highlight"><td colspan="3"><b>Total amount</b></td><td class="num"><b>${escapeHtml(formatINR(payableAmount))}</b></td></tr>
           </tbody>
         </table>
         ${pi.notes ? `<div class="box"><b>Terms and conditions</b><br />${escapeHtml(pi.notes)}</div>` : ""}

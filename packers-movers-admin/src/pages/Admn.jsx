@@ -34,7 +34,7 @@ function isStandardQuotationLine(description) {
   const value = String(description || "").trim();
   return (
     /^transport(?:ation)?\b/i.test(value) ||
-    /^(packing charges|housing charge|inventory total|insurance charges|unpacking charges)$/i.test(
+    /^(packing charges|housing charge|inventory total|insurance charges|unpacking charges|quotation amount)$/i.test(
       value
     )
   );
@@ -2575,16 +2575,6 @@ const Admn = ({ section = "dashboard" }) => {
                                 : null,
                           })
                         )}
-                        <tr>
-                          <td><b>Total amount</b></td>
-                          <td><b>{breakdownTotal === null ? "—" : formatINR(breakdownTotal)}</b></td>
-                          <td>—</td>
-                        </tr>
-                        {renderBreakdownRow({
-                          rowKey: "advance",
-                          description: "Advance amount",
-                          amount: advanceAmount,
-                        })}
                         {estimateCharge && (
                           <tr>
                             <td>Discount</td>
@@ -2593,7 +2583,7 @@ const Admn = ({ section = "dashboard" }) => {
                           </tr>
                         )}
                         <tr>
-                          <td><b>Payable</b></td>
+                          <td><b>Total amount</b></td>
                           <td><b>{total === null ? "—" : formatINR(total)}</b></td>
                           <td>—</td>
                         </tr>
@@ -2620,7 +2610,7 @@ const Admn = ({ section = "dashboard" }) => {
               )}
               <p>
                 <b>
-                  Payable: {total === null ? "—" : formatINR(total)}
+                  Total amount: {total === null ? "—" : formatINR(total)}
                 </b>
                 {" "}·{" "}
                 <span>{statusText}</span>
@@ -2766,12 +2756,10 @@ const Admn = ({ section = "dashboard" }) => {
                             </td>
                           </tr>
                         ))}
-                        <tr><td><b>Total amount</b></td><td><b>{breakdownTotal === null ? "—" : formatINR(breakdownTotal)}</b></td></tr>
-                        <tr><td>Advance amount</td><td>{formatINR(advanceAmount)}</td></tr>
                         {estimateCharge && (
                           <tr><td>Discount</td><td>{formatINR(discount)}</td></tr>
                         )}
-                        <tr><td><b>Payable</b></td><td><b>{total === null ? "—" : formatINR(total)}</b></td></tr>
+                        <tr><td><b>Total amount</b></td><td><b>{total === null ? "—" : formatINR(total)}</b></td></tr>
                       </tbody>
                     </table>
                   </div>
@@ -2835,7 +2823,7 @@ const Admn = ({ section = "dashboard" }) => {
                             insuranceCharge +
                             unpackingCharge,
                           total,
-                          totalLabel: "Payable",
+                          totalLabel: "Total amount",
                           terms: selectedEnquiry.quote?.terms,
                           paymentInformation:
                             selectedEnquiry.quote?.paymentInformation,
@@ -2890,7 +2878,7 @@ const Admn = ({ section = "dashboard" }) => {
                             insuranceCharge +
                             unpackingCharge,
                           total,
-                          totalLabel: "Payable",
+                          totalLabel: "Total amount",
                           terms: selectedEnquiry.quote?.terms,
                           paymentInformation:
                             selectedEnquiry.quote?.paymentInformation,

@@ -1218,9 +1218,14 @@ export const createManualQuotation = asyncHandler(async (request, response) => {
   let quotation = null;
   if (shouldCreateQuote) {
     const lines = [];
-    if (quotationAmount > 0 || additionalCharges === 0) {
+    if (inventorySnapshot.length > 0 && quotationAmount === inventoryTotal) {
       lines.push({
-        description: "Quotation amount",
+        description: "Inventory total",
+        amount: inventoryTotal,
+      });
+    } else if (quotationAmount > 0 || additionalCharges === 0) {
+      lines.push({
+        description: "Base relocation charges",
         amount: quotationAmount,
       });
     }

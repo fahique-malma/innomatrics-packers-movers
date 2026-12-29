@@ -1714,6 +1714,12 @@
   margin: 0;
 }
 
+.admin-manual-items-table tfoot td {
+  background: #f5f7fb;
+  border-top: 2px solid #dfe4ec;
+  color: #14284b;
+}
+
 .admin-manual-items-footer {
   display: flex;
   flex-wrap: wrap;
