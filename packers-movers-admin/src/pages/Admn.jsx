@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
+import { ChevronDown, FileSpreadsheet } from "lucide-react";
 import UiIcon from "@shared/components/UiIcon";
 import { getAdminEnquiryMedia } from "@shared/services/api";
 import {
@@ -8,6 +9,8 @@ import {
 } from "@shared/services/printDocument";
 import { useAdminApp } from "../context/useAdminApp";
 import PricingSettings from "../components/PricingSettings";
+import ProformaInvoiceForm from "../components/ProformaInvoiceForm";
+import ProformaInvoiceList from "../components/ProformaInvoiceList";
 import {
   ADMIN_TABS,
   SHIPMENT_STAGES,
@@ -960,9 +963,14 @@ const Admn = ({ section = "dashboard" }) => {
   const [passwordError, setPasswordError] = useState("");
   const [editingEnquiryId, setEditingEnquiryId] = useState("");
   const openInventoryAfterNavigationRef = useRef(false);
+  const isProformaRoute = pathname.startsWith("/admin/proforma-invoices");
+  const [proformaMenuOpen, setProformaMenuOpen] = useState(isProformaRoute);
 
   useEffect(() => {
     setMobileNavOpen(false);
+    if (pathname.startsWith("/admin/proforma-invoices")) {
+      setProformaMenuOpen(true);
+    }
   }, [pathname]);
 
   useEffect(() => {
@@ -1022,7 +1030,14 @@ const Admn = ({ section = "dashboard" }) => {
       (enquiry) => enquiry.id === activeShipmentBooking?.enq
     ) || null;
   const activeTab = ADMIN_TABS.find((tab) => tab.path === pathname);
-  const sectionTitle = activeTab?.label || "Dashboard";
+  const sectionTitle =
+    section === "proforma-create"
+      ? "Proforma Invoices / Create PI"
+      : section === "proforma-edit"
+        ? "Proforma Invoices / Edit PI"
+        : section === "proforma-list"
+          ? "Proforma Invoices / PI List"
+          : activeTab?.label || "Dashboard";
   const newEnquiryCount = useMemo(
     () => enquiries.filter((enquiry) => enquiry.status === "New").length,
     [enquiries]
@@ -2859,6 +2874,21 @@ const Admn = ({ section = "dashboard" }) => {
                   Approve and convert to booking
                 </button>
               )}
+              {selectedEnquiry.mongoId && (
+                <button
+                  type="button"
+                  className="b s"
+                  onClick={() =>
+                    navigate(
+                      `/admin/proforma-invoices/new?enquiryId=${encodeURIComponent(
+                        selectedEnquiry.mongoId
+                      )}`
+                    )
+                  }
+                >
+                  Generate PI
+                </button>
+              )}
                 </div>
 
               </DetailsDialog>
@@ -2883,6 +2913,7 @@ const Admn = ({ section = "dashboard" }) => {
                       <th>Move date</th>
                       <th>Quote</th>
                       <th>Tracking ID</th>
+                      <th>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -2916,6 +2947,21 @@ const Admn = ({ section = "dashboard" }) => {
                               Generate tracking ID
                             </button>
                           )}
+                        </td>
+                        <td data-label="Actions">
+                          <button
+                            type="button"
+                            className="b s"
+                            onClick={() =>
+                              navigate(
+                                `/admin/proforma-invoices/new?bookingId=${encodeURIComponent(
+                                  b.mongoId
+                                )}`
+                              )
+                            }
+                          >
+                            Generate PI
+                          </button>
                         </td>
                       </tr>
                     ))}
@@ -3087,6 +3133,15 @@ const Admn = ({ section = "dashboard" }) => {
           </>
         );
       }
+
+      case "proforma-list":
+        return <ProformaInvoiceList />;
+
+      case "proforma-create":
+        return <ProformaInvoiceForm mode="create" />;
+
+      case "proforma-edit":
+        return <ProformaInvoiceForm mode="edit" />;
 
       case "invoices":
         return (
@@ -3751,15 +3806,28 @@ const Admn = ({ section = "dashboard" }) => {
                 </div>
                 <div className="admin-quick-links">
                   {ADMIN_TABS.filter((tab) => !tab.end).map((tab) => (
-                    <Link to={tab.path} key={tab.path}>
-                      <span aria-hidden="true">
-                        <UiIcon name={tab.icon} size={17} />
-                      </span>
-                      <span>{tab.label}</span>
-                      <span aria-hidden="true">
-                        <UiIcon name="arrowRight" size={15} />
-                      </span>
-                    </Link>
+                    <React.Fragment key={tab.path}>
+                      <Link to={tab.path}>
+                        <span aria-hidden="true">
+                          <UiIcon name={tab.icon} size={17} />
+                        </span>
+                        <span>{tab.label}</span>
+                        <span aria-hidden="true">
+                          <UiIcon name="arrowRight" size={15} />
+                        </span>
+                      </Link>
+                      {tab.path === "/admin/shipments" && (
+                        <Link to="/admin/proforma-invoices">
+                          <span aria-hidden="true">
+                            <FileSpreadsheet size={17} />
+                          </span>
+                          <span>Proforma Invoices</span>
+                          <span aria-hidden="true">
+                            <UiIcon name="arrowRight" size={15} />
+                          </span>
+                        </Link>
+                      )}
+                    </React.Fragment>
                   ))}
                 </div>
               </div>
@@ -3808,21 +3876,69 @@ const Admn = ({ section = "dashboard" }) => {
           aria-label="Admin navigation"
         >
           {ADMIN_TABS.map((tab) => (
-            <NavLink
-              key={tab.path}
-              to={tab.path}
-              end={tab.end}
-              onClick={() => setMobileNavOpen(false)}
-              className={({ isActive }) => (isActive ? "active" : undefined)}
-            >
-              <span className="admin-nav-icon" aria-hidden="true">
-                <UiIcon name={tab.icon} size={18} />
-              </span>
-              <span>{tab.label}</span>
-              {tab.path === "/admin/enquiries" && newEnquiryCount > 0 && (
-                <span className="admin-nav-count">{newEnquiryCount}</span>
+            <React.Fragment key={tab.path}>
+              <NavLink
+                to={tab.path}
+                end={tab.end}
+                onClick={() => setMobileNavOpen(false)}
+                className={({ isActive }) => (isActive ? "active" : undefined)}
+              >
+                <span className="admin-nav-icon" aria-hidden="true">
+                  <UiIcon name={tab.icon} size={18} />
+                </span>
+                <span>{tab.label}</span>
+                {tab.path === "/admin/enquiries" && newEnquiryCount > 0 && (
+                  <span className="admin-nav-count">{newEnquiryCount}</span>
+                )}
+              </NavLink>
+              {tab.path === "/admin/shipments" && (
+                <div className="admin-nav-group">
+                  <button
+                    type="button"
+                    className={`admin-nav-group-toggle${
+                      isProformaRoute ? " active" : ""
+                    }`}
+                    aria-expanded={proformaMenuOpen}
+                    onClick={() => setProformaMenuOpen((open) => !open)}
+                  >
+                    <span className="admin-nav-icon" aria-hidden="true">
+                      <FileSpreadsheet size={18} />
+                    </span>
+                    <span>Proforma Invoices</span>
+                    <ChevronDown
+                      size={16}
+                      aria-hidden="true"
+                      className={`admin-nav-chevron${
+                        proformaMenuOpen ? " is-open" : ""
+                      }`}
+                    />
+                  </button>
+                  {proformaMenuOpen && (
+                    <div className="admin-nav-submenu">
+                      <NavLink
+                        to="/admin/proforma-invoices/new"
+                        onClick={() => setMobileNavOpen(false)}
+                        className={({ isActive }) =>
+                          isActive ? "active" : undefined
+                        }
+                      >
+                        <span>Create PI</span>
+                      </NavLink>
+                      <NavLink
+                        to="/admin/proforma-invoices"
+                        end
+                        onClick={() => setMobileNavOpen(false)}
+                        className={({ isActive }) =>
+                          isActive ? "active" : undefined
+                        }
+                      >
+                        <span>PI List</span>
+                      </NavLink>
+                    </div>
+                  )}
+                </div>
               )}
-            </NavLink>
+            </React.Fragment>
           ))}
         </nav>
         <div className="admin-sidebar-footer">

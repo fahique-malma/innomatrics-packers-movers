@@ -26,6 +26,16 @@ import {
   updateUserStatus,
 } from "../controllers/adminController.js";
 import {
+  convertProformaToInvoice,
+  createProformaInvoice,
+  deleteProformaInvoice,
+  getNextProformaNumber,
+  getProformaInvoice,
+  listProformaInvoices,
+  updateProformaInvoice,
+  updateProformaInvoiceStatus,
+} from "../controllers/proformaInvoiceController.js";
+import {
   adminCreateFaq,
   adminCreateService,
   adminDeleteFaq,
@@ -443,6 +453,113 @@ router.patch(
   body("status").isIn(["New", "Reviewed", "Closed"]),
   validateRequest,
   adminUpdateContact
+);
+
+router.get(
+  "/proforma-invoices/next-number",
+  query("issueDate").optional().isISO8601(),
+  validateRequest,
+  getNextProformaNumber
+);
+router.get(
+  "/proforma-invoices",
+  query("search").optional().isString().isLength({ max: 120 }),
+  query("status")
+    .optional()
+    .isIn(["All", "Draft", "Sent", "Approved", "Converted", "Expired"]),
+  query("fromDate").optional({ values: "falsy" }).isISO8601(),
+  query("toDate").optional({ values: "falsy" }).isISO8601(),
+  validateRequest,
+  listProformaInvoices
+);
+router.get(
+  "/proforma-invoices/:id",
+  param("id").isMongoId(),
+  validateRequest,
+  getProformaInvoice
+);
+router.post(
+  "/proforma-invoices",
+  body("bookingId").optional({ values: "falsy" }).isMongoId(),
+  body("enquiryId").optional({ values: "falsy" }).isMongoId(),
+  body("customerName").trim().isLength({ min: 2, max: 120 }),
+  body("customerPhone").optional({ values: "falsy" }).trim().isLength({ max: 30 }),
+  body("customerEmail").optional({ values: "falsy" }).isEmail().normalizeEmail(),
+  body("pickupAddress").optional().isString().isLength({ max: 300 }),
+  body("dropAddress").optional().isString().isLength({ max: 300 }),
+  body("route").optional().isString().isLength({ max: 200 }),
+  body("houseType").optional().isString().isLength({ max: 80 }),
+  body("packing").optional().isString().isLength({ max: 80 }),
+  body("movingDate").optional({ values: "falsy" }).isISO8601(),
+  body("movingItems").optional().isArray({ max: 200 }),
+  body("inventoryTotal").optional({ values: "null" }).isFloat({ min: 0 }).toFloat(),
+  body("issueDate").optional({ values: "falsy" }).isISO8601(),
+  body("validUntilDate").isISO8601(),
+  body("items").isArray({ min: 1, max: 100 }),
+  body("items.*.description").trim().isLength({ min: 1, max: 200 }),
+  body("items.*.quantity").isFloat({ gt: 0 }).toFloat(),
+  body("items.*.rate").isFloat({ min: 0 }).toFloat(),
+  body("discount").optional().isFloat({ min: 0 }).toFloat(),
+  body("taxType").optional().isIn(["none", "cgst_sgst", "igst"]),
+  body("taxRate").optional().isFloat({ min: 0, max: 100 }).toFloat(),
+  body("advanceRequested").optional().isFloat({ min: 0 }).toFloat(),
+  body("bankDetails").optional().isString().isLength({ max: 1500 }),
+  body("notes").optional().isString().isLength({ max: 2000 }),
+  body("status").optional().isIn(["Draft", "Sent"]),
+  validateRequest,
+  createProformaInvoice
+);
+router.put(
+  "/proforma-invoices/:id",
+  param("id").isMongoId(),
+  body("bookingId").optional({ values: "falsy" }).isMongoId(),
+  body("enquiryId").optional({ values: "falsy" }).isMongoId(),
+  body("customerName").optional().trim().isLength({ min: 2, max: 120 }),
+  body("customerPhone").optional({ values: "falsy" }).trim().isLength({ max: 30 }),
+  body("customerEmail").optional({ values: "falsy" }).isEmail().normalizeEmail(),
+  body("pickupAddress").optional().isString().isLength({ max: 300 }),
+  body("dropAddress").optional().isString().isLength({ max: 300 }),
+  body("route").optional().isString().isLength({ max: 200 }),
+  body("houseType").optional().isString().isLength({ max: 80 }),
+  body("packing").optional().isString().isLength({ max: 80 }),
+  body("movingDate").optional({ values: "falsy" }).isISO8601(),
+  body("movingItems").optional().isArray({ max: 200 }),
+  body("inventoryTotal").optional({ values: "null" }).isFloat({ min: 0 }).toFloat(),
+  body("issueDate").optional({ values: "falsy" }).isISO8601(),
+  body("validUntilDate").optional({ values: "falsy" }).isISO8601(),
+  body("items").optional().isArray({ min: 1, max: 100 }),
+  body("items.*.description").optional().trim().isLength({ min: 1, max: 200 }),
+  body("items.*.quantity").optional().isFloat({ gt: 0 }).toFloat(),
+  body("items.*.rate").optional().isFloat({ min: 0 }).toFloat(),
+  body("discount").optional().isFloat({ min: 0 }).toFloat(),
+  body("taxType").optional().isIn(["none", "cgst_sgst", "igst"]),
+  body("taxRate").optional().isFloat({ min: 0, max: 100 }).toFloat(),
+  body("advanceRequested").optional().isFloat({ min: 0 }).toFloat(),
+  body("bankDetails").optional().isString().isLength({ max: 1500 }),
+  body("notes").optional().isString().isLength({ max: 2000 }),
+  body("status").optional().isIn(["Draft", "Sent", "Approved", "Expired"]),
+  validateRequest,
+  updateProformaInvoice
+);
+router.patch(
+  "/proforma-invoices/:id/status",
+  param("id").isMongoId(),
+  body("status").isIn(["Draft", "Sent", "Approved", "Expired"]),
+  validateRequest,
+  updateProformaInvoiceStatus
+);
+router.post(
+  "/proforma-invoices/:id/convert",
+  param("id").isMongoId(),
+  validateRequest,
+  convertProformaToInvoice
+);
+router.delete(
+  "/proforma-invoices/:id",
+  param("id").isMongoId(),
+  body("confirm").equals("true"),
+  validateRequest,
+  deleteProformaInvoice
 );
 
 export default router;

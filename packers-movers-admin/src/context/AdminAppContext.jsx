@@ -140,6 +140,14 @@ function normalizeAdminSettings(settings = {}) {
       settings.taxRate === null || settings.taxRate === undefined
         ? 0
         : Number(settings.taxRate),
+    paymentInformation:
+      typeof settings.paymentInformation === "string"
+        ? settings.paymentInformation
+        : "",
+    quotationTerms:
+      typeof settings.quotationTerms === "string"
+        ? settings.quotationTerms
+        : "",
   };
 }
 
@@ -458,6 +466,8 @@ export function AdminProvider({ children }) {
     DEFAULT_RATE_PER_KM
   );
   const [taxRate, setTaxRate] = useState(0);
+  const [paymentInformation, setPaymentInformation] = useState("");
+  const [quotationTerms, setQuotationTerms] = useState("");
   const [enquiries, setEnquiries] = useState([]);
   const [customers, setCustomers] = useState([]);
   const [customersPagination, setCustomersPagination] = useState(null);
@@ -658,6 +668,8 @@ export function AdminProvider({ children }) {
         setDistancePricing(normalized.distancePricing);
         setDefaultRatePerKm(normalized.defaultRatePerKm);
         setTaxRate(normalized.taxRate);
+        setPaymentInformation(normalized.paymentInformation);
+        setQuotationTerms(normalized.quotationTerms);
         void fetchEnquiries({ inventoryCatalog: normalized.inventoryItems });
       })
       .catch((error) => {
@@ -843,6 +855,8 @@ export function AdminProvider({ children }) {
       setDistancePricing(nextSettings.distancePricing);
       setDefaultRatePerKm(nextSettings.defaultRatePerKm);
       setTaxRate(nextSettings.taxRate);
+      setPaymentInformation(nextSettings.paymentInformation);
+      setQuotationTerms(nextSettings.quotationTerms);
       void fetchEnquiries({
         background: true,
         inventoryCatalog: nextSettings.inventoryItems,
@@ -1365,6 +1379,8 @@ export function AdminProvider({ children }) {
     distancePricing,
     defaultRatePerKm,
     taxRate,
+    paymentInformation,
+    quotationTerms,
     enquiries,
     customers,
     customersPagination,

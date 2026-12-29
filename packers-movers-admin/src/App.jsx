@@ -181,6 +181,30 @@ const AdminRoutes = () => {
             }
           />
           <Route
+            path="/admin/proforma-invoices"
+            element={
+              <ProtectedRoute>
+                <Admn section="proforma-list" />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/proforma-invoices/new"
+            element={
+              <ProtectedRoute>
+                <Admn section="proforma-create" />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/proforma-invoices/:id/edit"
+            element={
+              <ProtectedRoute>
+                <Admn section="proforma-edit" />
+              </ProtectedRoute>
+            }
+          />
+          <Route
             path="/admin/invoices"
             element={
               <ProtectedRoute>

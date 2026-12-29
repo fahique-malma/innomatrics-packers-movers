@@ -468,3 +468,63 @@ export function getApiErrorMessage(error) {
     ? error.message
     : "The request could not be completed.";
 }
+
+export async function getAdminNextProformaNumber(issueDate) {
+  const params = issueDate
+    ? `?issueDate=${encodeURIComponent(issueDate)}`
+    : "";
+  return request(`/admin/proforma-invoices/next-number${params}`);
+}
+
+export async function getAdminProformaInvoices({
+  search = "",
+  status = "All",
+  fromDate = "",
+  toDate = "",
+} = {}) {
+  const params = new URLSearchParams();
+  if (search.trim()) params.set("search", search.trim());
+  if (status && status !== "All") params.set("status", status);
+  if (fromDate) params.set("fromDate", fromDate);
+  if (toDate) params.set("toDate", toDate);
+  const query = params.toString();
+  return request(`/admin/proforma-invoices${query ? `?${query}` : ""}`);
+}
+
+export async function getAdminProformaInvoice(id) {
+  return request(`/admin/proforma-invoices/${encodeURIComponent(id)}`);
+}
+
+export async function createAdminProformaInvoice(payload) {
+  return request("/admin/proforma-invoices", {
+    method: "POST",
+    body: payload,
+  });
+}
+
+export async function updateAdminProformaInvoice(id, payload) {
+  return request(`/admin/proforma-invoices/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    body: payload,
+  });
+}
+
+export async function updateAdminProformaInvoiceStatus(id, status) {
+  return request(`/admin/proforma-invoices/${encodeURIComponent(id)}/status`, {
+    method: "PATCH",
+    body: { status },
+  });
+}
+
+export async function convertAdminProformaToInvoice(id) {
+  return request(`/admin/proforma-invoices/${encodeURIComponent(id)}/convert`, {
+    method: "POST",
+  });
+}
+
+export async function deleteAdminProformaInvoice(id) {
+  return request(`/admin/proforma-invoices/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    body: { confirm: true },
+  });
+}
