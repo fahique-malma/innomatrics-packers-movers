@@ -48,17 +48,13 @@ function formatDate(value) {
 }
 
 function computePiAmounts(pi) {
-  const subtotal = Number(pi.subtotal) || 0;
+  const totalAmount = Number(pi.subtotal) || 0;
   const discount = Number(pi.discount) || 0;
-  const totalAmount =
-    pi.grandTotal !== undefined
-      ? Number(pi.grandTotal) || 0
-      : Math.max(0, subtotal - discount);
   const advanceAmount = Number(pi.advanceRequested) || 0;
   const payableAmount =
     pi.payableAmount !== undefined
       ? Number(pi.payableAmount) || 0
-      : Math.max(0, totalAmount - advanceAmount);
+      : Math.max(0, totalAmount - advanceAmount - discount);
   const inventoryTotal =
     pi.inventoryTotal !== undefined && pi.inventoryTotal !== null
       ? Number(pi.inventoryTotal) || 0
@@ -139,9 +135,9 @@ export function buildProformaShareText(pi, company = {}) {
     linkedRef ? `Ref: ${linkedRef}` : "",
     `Issue Date: ${formatDate(pi.issueDate)} | Valid Until: ${formatDate(pi.validUntilDate)}`,
     pi.route ? `Route: ${pi.route}` : "",
-    discount > 0 ? `Discount: - ${formatINR(discount)}` : "",
     `Total Amount: ${formatINR(totalAmount)}`,
     `Advance Paid: - ${formatINR(advanceAmount)}`,
+    `Discount: - ${formatINR(discount)}`,
     `Payable: ${formatINR(payableAmount)}`,
     "",
     "Note: This is a Proforma Invoice, not a final tax invoice.",
@@ -385,9 +381,6 @@ export async function downloadProformaInvoicePdf(pi, company = {}) {
         pdfCurrency(item.amount),
       ],
     })),
-    ...(discount > 0
-      ? [{ cells: ["Discount", "", "", `- ${pdfCurrency(discount)}`] }]
-      : []),
     {
       cells: ["Total amount", "", "", pdfCurrency(totalAmount)],
     },
@@ -395,12 +388,15 @@ export async function downloadProformaInvoicePdf(pi, company = {}) {
       cells: ["Advance paid", "", "", `- ${pdfCurrency(advanceAmount)}`],
     },
     {
+      cells: ["Discount", "", "", `- ${pdfCurrency(discount)}`],
+    },
+    {
       cells: ["Payable", "", "", pdfCurrency(payableAmount)],
       bold: true,
       highlight: true,
     },
   ];
-  const keepCount = 3 + (discount > 0 ? 1 : 0);
+  const keepCount = 4;
   addTable(
     [
       { label: "Description", align: "left" },
@@ -552,9 +548,9 @@ export function printProformaInvoice(pi, company = {}) {
           <thead><tr><th>Description</th><th>Qty</th><th class="num">Rate</th><th class="num">Amount</th></tr></thead>
           <tbody>
             ${rowsHtml}
-            ${discount > 0 ? `<tr><td colspan="3">Discount</td><td class="num">&minus; ${escapeHtml(formatINR(discount))}</td></tr>` : ""}
             <tr><td colspan="3">Total amount</td><td class="num">${escapeHtml(formatINR(totalAmount))}</td></tr>
             <tr><td colspan="3">Advance paid</td><td class="num">&minus; ${escapeHtml(formatINR(advanceAmount))}</td></tr>
+            <tr><td colspan="3">Discount</td><td class="num">&minus; ${escapeHtml(formatINR(discount))}</td></tr>
             <tr class="highlight"><td colspan="3"><b>Payable</b></td><td class="num"><b>${escapeHtml(formatINR(payableAmount))}</b></td></tr>
           </tbody>
         </table>

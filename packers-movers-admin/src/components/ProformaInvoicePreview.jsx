@@ -33,15 +33,11 @@ const ProformaInvoicePreview = ({ pi, company, onClose, showToast }) => {
   const status = pi.effectiveStatus || pi.status || "Draft";
   const subtotal = Number(pi.subtotal) || 0;
   const discount = Number(pi.discount) || 0;
-  const totalAmount =
-    pi.grandTotal !== undefined
-      ? Number(pi.grandTotal) || 0
-      : Math.max(0, subtotal - discount);
   const advancePaid = Number(pi.advanceRequested) || 0;
   const payableAmount =
     pi.payableAmount !== undefined
       ? Number(pi.payableAmount) || 0
-      : Math.max(0, totalAmount - advancePaid);
+      : Math.max(0, subtotal - advancePaid - discount);
   const inventoryTotal =
     pi.inventoryTotal !== undefined && pi.inventoryTotal !== null
       ? Number(pi.inventoryTotal) || 0
@@ -201,19 +197,17 @@ const ProformaInvoicePreview = ({ pi, company, onClose, showToast }) => {
                       <td>{formatMoney(item.amount)}</td>
                     </tr>
                   ))}
-                  {discount > 0 && (
-                    <tr>
-                      <td colSpan="3">Discount</td>
-                      <td>− {formatMoney(discount)}</td>
-                    </tr>
-                  )}
                   <tr>
                     <td colSpan="3">Total amount</td>
-                    <td>{formatMoney(totalAmount)}</td>
+                    <td>{formatMoney(subtotal)}</td>
                   </tr>
                   <tr>
                     <td colSpan="3">Advance paid</td>
                     <td>− {formatMoney(advancePaid)}</td>
+                  </tr>
+                  <tr>
+                    <td colSpan="3">Discount</td>
+                    <td>− {formatMoney(discount)}</td>
                   </tr>
                   <tr>
                     <td colSpan="3">

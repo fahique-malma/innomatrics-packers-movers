@@ -1125,17 +1125,6 @@ const ProformaInvoiceForm = ({ mode = "create" }) => {
           <h3>5. Total Summary</h3>
           <div className="admin-pi-grid admin-pi-grid-2">
             <label className="admin-pi-field">
-              <span>Discount (₹)</span>
-              <input
-                type="number"
-                min="0"
-                step="any"
-                value={discount}
-                disabled={isLocked}
-                onChange={(event) => setDiscount(event.target.value)}
-              />
-            </label>
-            <label className="admin-pi-field">
               <span>Advance Paid (₹)</span>
               <input
                 type="number"
@@ -1146,22 +1135,31 @@ const ProformaInvoiceForm = ({ mode = "create" }) => {
                 onChange={(event) => setAdvancePaid(event.target.value)}
               />
             </label>
+            <label className="admin-pi-field">
+              <span>Discount (₹)</span>
+              <input
+                type="number"
+                min="0"
+                step="any"
+                value={discount}
+                disabled={isLocked}
+                onChange={(event) => setDiscount(event.target.value)}
+              />
+            </label>
           </div>
 
           <div className="admin-pi-summary">
-            {totals.discount > 0 && (
-              <div>
-                <span>Discount</span>
-                <span>− {formatMoney(totals.discount)}</span>
-              </div>
-            )}
             <div>
               <span>Total amount</span>
-              <span>{formatMoney(totals.grandTotal)}</span>
+              <span>{formatMoney(totals.subtotal)}</span>
             </div>
             <div>
               <span>Advance paid</span>
               <span>− {formatMoney(totals.advancePaid)}</span>
+            </div>
+            <div>
+              <span>Discount</span>
+              <span>− {formatMoney(totals.discount)}</span>
             </div>
             <div className="admin-pi-summary-grand">
               <span>Payable</span>
